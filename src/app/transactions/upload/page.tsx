@@ -3,6 +3,9 @@ import { listProperties } from "@/actions/properties";
 import { CsvUpload } from "@/components/csv-upload";
 
 export const dynamic = "force-dynamic";
+// Headroom for the Claude categorization call on large statements (Vercel
+// default is short; Hobby allows up to 60s, Pro up to 300s).
+export const maxDuration = 60;
 
 export default async function UploadPage() {
   const properties = await listProperties();
