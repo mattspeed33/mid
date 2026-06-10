@@ -127,3 +127,68 @@ export async function updateTransaction(
   revalidatePath("/transactions");
   revalidatePath("/");
 }
+
+// ---------- V2: reconciliation ----------
+
+// Income transactions that could be the payout for a reservation: same
+// property (if the reservation's property is set), positive amount, dated near
+// the stay (check_in - 7d .. check_out + 30d), and not already linked elsewhere.
+export async function listCandidatePayouts(
+  reservationId: string,
+): Promise<Transaction[]> {
+  const { data: res, error: re } = await supabase
+    .from("reservations")
+    .select("property_id, check_in, check_out")
+    .eq("id", reservationId)
+    .maybeSingle();
+  if (re) throw new Error(re.message);
+  if (!res) return [];
+
+  const from = new Date(new Date(res.check_in).getTime() - 7 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const to = new Date(new Date(res.check_out).getTime() + 30 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+  let q = supabase
+    .from("transactions")
+    .select("*")
+    .gt("amount", 0)
+    .gte("date", from)
+    .lte("date", to)
+    .or(`reservation_id.is.null,reservation_id.eq.${reservationId}`);
+  if (res.property_id) q = q.eq("property_id", res.property_id);
+
+  const { data, error } = await q.order("date", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Transaction[];
+}
+
+// Link (or unlink with reservationId = null) a payout transaction to a reservation.
+export async function linkPayout(
+  transactionId: string,
+  reservationId: string | null,
+): Promise<void> {
+  const { error } = await supabase
+    .from("transactions")
+    .update({ reservation_id: reservationId })
+    .eq("id", transactionId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/transactions");
+  if (reservationId) revalidatePath(`/reservations/${reservationId}`);
+  revalidatePath("/reservations");
+}
+
+// Transactions already linked to a reservation (its payouts).
+export async function listLinkedPayouts(
+  reservationId: string,
+): Promise<Transaction[]> {
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("reservation_id", reservationId)
+    .order("date", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Transaction[];
+}

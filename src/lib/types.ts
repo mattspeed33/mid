@@ -72,6 +72,7 @@ export interface Transaction {
   balance: number | null;
   source: string | null;
   notes: string | null;
+  reservation_id: string | null; // V2: linked payout reconciliation
   created_at: string;
   updated_at: string;
 }
@@ -91,4 +92,50 @@ export interface ParsedTxn {
 export interface ReviewRow extends ParsedTxn {
   category: Category;
   property_id: string | null;
+}
+
+// ---------- V2: reservations & iCal feeds ----------
+// Mirrors supabase/migrations/20260611000000_reservations.sql.
+
+export const PLATFORMS = [
+  "Airbnb",
+  "Furnished Finder",
+  "VRBO",
+  "Direct",
+  "Other",
+] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
+export const RESERVATION_STATUSES = [
+  "Inquiry",
+  "Confirmed",
+  "Active",
+  "Completed",
+  "Cancelled",
+] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+export interface Reservation {
+  id: string;
+  property_id: string;
+  platform: Platform;
+  guest_name: string | null;
+  check_in: string; // ISO date
+  check_out: string; // ISO date (exclusive — nights = check_out - check_in)
+  status: ReservationStatus;
+  total_rent: number | null;
+  notes: string | null;
+  external_uid: string | null; // iCal UID; null for manual rows
+  feed_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IcalFeed {
+  id: string;
+  property_id: string;
+  platform: Platform;
+  url: string;
+  last_synced_at: string | null;
+  created_at: string;
 }

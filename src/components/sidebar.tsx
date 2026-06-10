@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
-  { href: "/properties", label: "Properties", icon: PropertiesIcon },
+  { href: "/calendar", label: "Calendar", icon: CalendarIcon },
+  { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
   { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
+  { href: "/properties", label: "Properties", icon: PropertiesIcon },
 ];
 
 export function Sidebar() {
@@ -71,6 +73,24 @@ function TransactionsIcon({ className }: { className?: string }) {
     <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
       <path d="M3 5h8M3 5l2.5-2.5M3 5l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M13 11H5m8 0-2.5-2.5M13 11l-2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <rect x="2.5" y="3" width="11" height="10.5" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M2.5 6h11M5.5 2v2.5M10.5 2v2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ReservationsIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M5 6.5h6M5 9h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }
