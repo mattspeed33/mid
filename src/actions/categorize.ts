@@ -16,7 +16,7 @@ const MODEL = "claude-sonnet-4-6";
 const apiKey = process.env.ANTHROPIC_API_KEY;
 
 // JSON-schema for structured output: one suggestion per transaction.
-function buildSchema(propertyIds: string[]) {
+function buildSchema() {
   return {
     type: "object",
     additionalProperties: false,
@@ -31,9 +31,12 @@ function buildSchema(propertyIds: string[]) {
             category: { type: "string", enum: [...CATEGORIES] },
             property_id: {
               // Either one of the known property ids, or null when unsure /
-              // not property-specific (e.g. a transfer).
+              // not property-specific (e.g. a transfer). We do NOT put the ids
+              // in an `enum` here: the API rejects a null literal inside an
+              // enum alongside a ["string","null"] type. The valid ids are
+              // listed in the system prompt, and categorize() validates the
+              // returned id against the real set (nulling anything unknown).
               type: ["string", "null"],
-              enum: [...propertyIds, null],
             },
           },
           required: ["index", "category", "property_id"],
@@ -120,7 +123,7 @@ export async function categorize(rows: ParsedTxn[]): Promise<ReviewRow[]> {
       output_config: {
         format: {
           type: "json_schema",
-          schema: buildSchema(properties.map((p) => p.id)),
+          schema: buildSchema(),
         },
       },
       messages: [
