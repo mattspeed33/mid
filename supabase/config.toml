@@ -1,0 +1,5 @@
+# Supabase project config. project_id is the project ref (the subdomain of
+# your project URL: https://ziesoymzlqnnqbrpvgnu.supabase.co). The GitHub
+# integration reads this and applies the timestamped files in
+# supabase/migrations/ to the linked database on push.
+project_id = "ziesoymzlqnnqbrpvgnu"
