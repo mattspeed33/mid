@@ -1,26 +1,56 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  Modernova design tokens — Attio-inspired. Restrained, tinted neutrals
+  (everything carries a faint cool hue, ~250). No pure #000/#fff. Color appears
+  only with purpose: status, income/expense, entity, interactive state.
+  Tokens are declared in @theme so Tailwind emits both the CSS variables and
+  matching utilities (bg-app, text-ink, border-line, ...).
+*/
+@theme {
+  --color-app: oklch(0.985 0.005 250); /* barely-tinted white background */
+  --color-sidebar: oklch(0.17 0.012 250); /* near-black, cool tint */
+  --color-sidebar-hover: oklch(0.24 0.014 250);
+  --color-sidebar-ink: oklch(0.82 0.01 250); /* sidebar label text */
+  --color-surface: oklch(0.975 0.005 250); /* subtle surface lift */
+  --color-hover: oklch(0.945 0.006 250); /* row hover / selected */
+  --color-ink: oklch(0.21 0.012 250); /* primary text */
+  --color-muted: oklch(0.55 0.01 250); /* secondary labels */
+  --color-faint: oklch(0.7 0.006 250); /* timestamps, metadata */
+  --color-line: oklch(0.9 0.005 250); /* subtle dividers */
+  --color-accent: oklch(0.55 0.15 250); /* primary interactive */
+  --color-income: oklch(0.52 0.13 155); /* green */
+  --color-expense: oklch(0.55 0.16 25); /* red */
+  --color-entity-a: oklch(0.55 0.13 280); /* Auto Nova */
+  --color-entity-b: oklch(0.55 0.12 200); /* Novus Holdings */
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* exponential ease-out — no bounce, no elastic */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-app);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tabular figures for money columns. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quiet, consistent focus ring on interactive surfaces. */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: oklch(0.55 0.15 250 / 0.18);
 }

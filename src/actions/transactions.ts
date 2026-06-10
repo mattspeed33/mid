@@ -1,0 +1,129 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { supabase } from "@/lib/supabase";
+import type { Entity, ReviewRow, Transaction } from "@/lib/types";
+
+export interface TxnFilters {
+  from?: string; // ISO date inclusive
+  to?: string; // ISO date inclusive
+  propertyId?: string;
+  entity?: Entity;
+}
+
+export async function listTransactions(
+  filters: TxnFilters = {},
+): Promise<Transaction[]> {
+  let q = supabase.from("transactions").select("*");
+  if (filters.from) q = q.gte("date", filters.from);
+  if (filters.to) q = q.lte("date", filters.to);
+  if (filters.propertyId) q = q.eq("property_id", filters.propertyId);
+  if (filters.entity) q = q.eq("entity", filters.entity);
+  const { data, error } = await q
+    .order("date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Transaction[];
+}
+
+// Given parsed rows, returns the indices of those that already exist
+// (matched on date + payee + amount). Used to warn before importing.
+export async function findDuplicates(
+  rows: { date: string; payee: string; amount: number }[],
+): Promise<number[]> {
+  if (rows.length === 0) return [];
+
+  const dates = Array.from(new Set(rows.map((r) => r.date)));
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("date, payee, amount")
+    .in("date", dates);
+  if (error) throw new Error(error.message);
+
+  const existing = new Set(
+    (data ?? []).map(
+      (r) => `${r.date}|${r.payee}|${Number(r.amount).toFixed(2)}`,
+    ),
+  );
+
+  const dupes: number[] = [];
+  rows.forEach((r, i) => {
+    const key = `${r.date}|${r.payee}|${r.amount.toFixed(2)}`;
+    if (existing.has(key)) dupes.push(i);
+  });
+  return dupes;
+}
+
+// Inserts the reviewed rows. `entity` is derived from each row's assigned
+// property. Returns the number of rows written.
+export async function saveTransactions(
+  rows: ReviewRow[],
+  source: string,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+
+  const propertyIds = Array.from(
+    new Set(rows.map((r) => r.property_id).filter((id): id is string => !!id)),
+  );
+
+  const entityByProperty = new Map<string, Entity>();
+  if (propertyIds.length) {
+    const { data, error } = await supabase
+      .from("properties")
+      .select("id, entity")
+      .in("id", propertyIds);
+    if (error) throw new Error(error.message);
+    for (const p of data ?? []) {
+      entityByProperty.set(p.id as string, p.entity as Entity);
+    }
+  }
+
+  const payload = rows.map((r) => ({
+    date: r.date,
+    payee: r.payee,
+    amount: r.amount,
+    transaction_type: r.transaction_type,
+    reference: r.reference,
+    category: r.category,
+    property_id: r.property_id,
+    entity: r.property_id ? (entityByProperty.get(r.property_id) ?? null) : null,
+    balance: r.balance,
+    source,
+  }));
+
+  const { error } = await supabase.from("transactions").insert(payload);
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/transactions");
+  revalidatePath("/");
+  return payload.length;
+}
+
+// Inline edits to a saved transaction (category / property reassignment).
+export async function updateTransaction(
+  id: string,
+  patch: Partial<
+    Pick<Transaction, "category" | "property_id" | "notes" | "entity">
+  >,
+): Promise<void> {
+  // Keep entity consistent if the property changed.
+  if ("property_id" in patch) {
+    if (patch.property_id) {
+      const { data } = await supabase
+        .from("properties")
+        .select("entity")
+        .eq("id", patch.property_id)
+        .maybeSingle();
+      patch.entity = (data?.entity as Entity) ?? null;
+    } else {
+      patch.entity = null;
+    }
+  }
+  const { error } = await supabase
+    .from("transactions")
+    .update(patch)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/transactions");
+  revalidatePath("/");
+}
