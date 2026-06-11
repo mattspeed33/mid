@@ -15,6 +15,7 @@ import {
   type Transaction,
 } from "@/lib/types";
 import { formatDate, formatMoney } from "@/lib/format";
+import { fieldLabel } from "@/lib/field-labels";
 import { platformColor } from "@/components/platform-badge";
 import {
   DangerRow,
@@ -26,6 +27,7 @@ import {
   RailHeader,
   RailSection,
   RecordBody,
+  RecordToast,
   RecordTopBar,
   SelectField,
   Tabs,
@@ -61,22 +63,40 @@ export function ReservationDetail({
   const router = useRouter();
   const [r, setR] = useState(reservation);
   const [notesDraft, setNotesDraft] = useState(reservation.notes ?? "");
+  const [toast, setToast] = useState<string | null>(null);
+  const [saving, setSaving] = useState<keyof Editable | null>(null);
   const [pending, startTransition] = useTransition();
 
   async function save<K extends keyof Editable>(key: K, value: Editable[K]) {
     if (r[key] === value) return;
+    setSaving(key);
     const prev = r;
     setR({ ...r, [key]: value });
     try {
       await updateReservation(r.id, { [key]: value } as Partial<Editable>);
     } catch (e) {
       setR(prev);
+      if (key === "notes") setNotesDraft(prev.notes ?? "");
+      setToast(`Couldn't save ${fieldLabel(key)} — check your connection.`);
       console.error(e);
+    } finally {
+      setSaving(null);
     }
   }
 
+  // Reject an inverted stay (check-out on or before check-in) before it persists.
+  function saveDate(key: "check_in" | "check_out", v: string) {
+    if (!v) return;
+    const ci = key === "check_in" ? v : r.check_in;
+    const co = key === "check_out" ? v : r.check_out;
+    if (Date.parse(co) <= Date.parse(ci)) {
+      setToast("Check-out must be after check-in.");
+      return;
+    }
+    save(key, v);
+  }
+
   function remove() {
-    if (!confirm("Delete this reservation? This cannot be undone.")) return;
     startTransition(async () => {
       await deleteReservation(r.id);
       router.push("/reservations");
@@ -127,6 +147,7 @@ export function ReservationDetail({
         <FieldRow icon="user" label="Guest">
           <TextField
             value={r.guest_name}
+            busy={saving === "guest_name"}
             onSave={(v) => save("guest_name", v)}
           />
         </FieldRow>
@@ -134,6 +155,7 @@ export function ReservationDetail({
           <SelectField
             value={r.platform}
             options={PLATFORMS}
+            busy={saving === "platform"}
             onSave={(v) => save("platform", v as Platform)}
             renderValue={(v) => (
               <span className="inline-flex items-center gap-1.5">
@@ -150,23 +172,30 @@ export function ReservationDetail({
           <SelectField
             value={r.status}
             options={RESERVATION_STATUSES}
+            busy={saving === "status"}
             onSave={(v) => save("status", v as ReservationStatus)}
             renderValue={(v) => v}
           />
         </FieldRow>
         <FieldRow icon="calendar" label="Check-in">
-          <DateField value={r.check_in} onSave={(v) => v && save("check_in", v)} />
+          <DateField
+            value={r.check_in}
+            busy={saving === "check_in"}
+            onSave={(v) => saveDate("check_in", v)}
+          />
         </FieldRow>
         <FieldRow icon="calendar" label="Check-out">
           <DateField
             value={r.check_out}
-            onSave={(v) => v && save("check_out", v)}
+            busy={saving === "check_out"}
+            onSave={(v) => saveDate("check_out", v)}
           />
         </FieldRow>
         <FieldRow icon="money" label="Total rent">
           <MoneyField
             value={r.total_rent}
             format={formatMoney}
+            busy={saving === "total_rent"}
             onSave={(v) => save("total_rent", v)}
           />
         </FieldRow>
@@ -279,6 +308,12 @@ export function ReservationDetail({
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   onBlur={() => save("notes", notesDraft.trim() || null)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setNotesDraft(r.notes ?? "");
+                      (e.target as HTMLTextAreaElement).blur();
+                    }
+                  }}
                   rows={8}
                   placeholder="Add notes…"
                   className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
@@ -288,6 +323,7 @@ export function ReservationDetail({
           ]}
         />
       </RecordBody>
+      <RecordToast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

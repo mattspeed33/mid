@@ -69,7 +69,7 @@ export function ActivityFeed({
             <span className="font-medium text-ink">{r.actor}</span>{" "}
             <span className="text-muted">{r.detail}</span>
           </div>
-          <time className="shrink-0 pt-px text-[12px] tabular-nums text-faint">
+          <time className="shrink-0 pt-px text-[12px] tabular-nums text-muted">
             {formatRelative(r.at)}
           </time>
         </li>

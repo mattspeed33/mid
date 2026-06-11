@@ -10,9 +10,9 @@ import {
   type PropertyInput,
 } from "@/lib/types";
 import { formatMoney } from "@/lib/format";
+import { fieldLabel } from "@/lib/field-labels";
 import {
   DangerRow,
-  DateField,
   FieldRow,
   Highlights,
   MainSection,
@@ -20,6 +20,7 @@ import {
   RailHeader,
   RailSection,
   RecordBody,
+  RecordToast,
   RecordTopBar,
   SelectField,
   Tabs,
@@ -55,6 +56,7 @@ export function PropertyDetail({
   const router = useRouter();
   const [p, setP] = useState(property);
   const [notesDraft, setNotesDraft] = useState(property.notes ?? "");
+  const [toast, setToast] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [saving, setSaving] = useState<keyof PropertyInput | null>(null);
 
@@ -70,6 +72,8 @@ export function PropertyDetail({
       await updateProperty(p.id, { [key]: value } as Partial<PropertyInput>);
     } catch (e) {
       setP(prev); // revert on failure
+      if (key === "notes") setNotesDraft(prev.notes ?? "");
+      setToast(`Couldn't save ${fieldLabel(key)} — check your connection.`);
       console.error(e);
     } finally {
       setSaving(null);
@@ -77,7 +81,6 @@ export function PropertyDetail({
   }
 
   function remove() {
-    if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
     startTransition(async () => {
       await deleteProperty(p.id);
       router.push("/properties");
@@ -101,6 +104,7 @@ export function PropertyDetail({
           <SelectField
             value={p.entity}
             options={ENTITIES}
+            busy={saving === "entity"}
             onSave={(v) => save("entity", v)}
             renderValue={(v) => (
               <span className="inline-flex items-center gap-1.5">
@@ -117,6 +121,7 @@ export function PropertyDetail({
           <SelectField
             value={p.strategy}
             options={STRATEGIES}
+            busy={saving === "strategy"}
             onSave={(v) => save("strategy", v)}
             renderValue={(v) => v}
           />
@@ -125,6 +130,7 @@ export function PropertyDetail({
           <SelectField
             value={p.status}
             options={PROPERTY_STATUSES}
+            busy={saving === "status"}
             onSave={(v) => save("status", v)}
             renderValue={(v) => v}
           />
@@ -242,6 +248,12 @@ export function PropertyDetail({
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   onBlur={() => save("notes", notesDraft.trim() || null)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setNotesDraft(p.notes ?? "");
+                      (e.target as HTMLTextAreaElement).blur();
+                    }
+                  }}
                   rows={8}
                   placeholder="Add notes…"
                   className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
@@ -251,6 +263,7 @@ export function PropertyDetail({
           ]}
         />
       </RecordBody>
+      <RecordToast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
