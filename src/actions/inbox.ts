@@ -96,6 +96,22 @@ export async function deleteThread(id: string): Promise<void> {
   revalidatePath("/inbox");
 }
 
+// Route an inbound reply (matched by its thread reply_token) into the thread as
+// a 'received' message. Returns false if no thread matches the token.
+export async function appendInboundReply(
+  replyToken: string,
+  body: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("message_threads")
+    .select("id")
+    .eq("reply_token", replyToken)
+    .maybeSingle();
+  if (!data) return false;
+  await addMessage(data.id as string, "received", body);
+  return true;
+}
+
 export async function addMessage(
   threadId: string,
   direction: MessageDirection,
