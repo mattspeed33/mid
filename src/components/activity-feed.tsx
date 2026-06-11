@@ -13,6 +13,7 @@ const VERB_COLOR: Record<string, string> = {
   unlinked: "var(--color-expense)",
   deleted: "var(--color-expense)",
   synced: "var(--color-entity-b)",
+  sent: "var(--color-accent)",
 };
 
 export function ActivityFeed({

@@ -359,6 +359,26 @@ export interface EmailTemplate {
   updated_at: string;
 }
 
+export const AUTOMATION_TRIGGERS = [
+  "before_check_in",
+  "on_check_in",
+  "before_check_out",
+] as const;
+export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
+
+export interface Automation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  template_id: string | null;
+  trigger: AutomationTrigger;
+  offset_days: number;
+  filter_platform: Platform | null;
+  filter_property_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EmailSend {
   id: string;
   reservation_id: string | null;

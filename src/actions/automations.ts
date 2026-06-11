@@ -1,0 +1,233 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { supabase } from "@/lib/supabase";
+import { getSettings } from "@/actions/settings";
+import { addMessage } from "@/actions/inbox";
+import { logEvent } from "@/actions/events";
+import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
+import { buildContext, renderTemplate } from "@/lib/email-vars";
+import type {
+  Automation,
+  EmailTemplate,
+  MessageThread,
+  Property,
+  Reservation,
+} from "@/lib/types";
+
+/* ---------- CRUD ---------- */
+
+export async function listAutomations(): Promise<Automation[]> {
+  try {
+    const { data, error } = await supabase
+      .from("automations")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) {
+      console.warn("listAutomations skipped:", error.message);
+      return [];
+    }
+    return (data ?? []) as Automation[];
+  } catch (err) {
+    console.warn("listAutomations failed:", err);
+    return [];
+  }
+}
+
+export async function createAutomation(): Promise<Automation> {
+  const { data, error } = await supabase
+    .from("automations")
+    .insert({ name: "New automation", trigger: "before_check_in", offset_days: 1 })
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  revalidatePath("/automations");
+  return data as Automation;
+}
+
+export async function updateAutomation(
+  id: string,
+  patch: Partial<
+    Pick<
+      Automation,
+      | "name"
+      | "enabled"
+      | "template_id"
+      | "trigger"
+      | "offset_days"
+      | "filter_platform"
+      | "filter_property_id"
+    >
+  >,
+): Promise<void> {
+  const { error } = await supabase.from("automations").update(patch).eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/automations");
+}
+
+export async function deleteAutomation(id: string): Promise<void> {
+  const { error } = await supabase.from("automations").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/automations");
+}
+
+/* ---------- the engine (called by the daily cron) ---------- */
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+function addDaysIso(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export interface AutomationRunResult {
+  sent: number;
+  skipped: number;
+  errors: string[];
+}
+
+// Evaluate every enabled automation against today's reservations and send any
+// due templated emails (deduped via email_sends). Safe to run repeatedly.
+export async function runDueAutomations(): Promise<AutomationRunResult> {
+  const result: AutomationRunResult = { sent: 0, skipped: 0, errors: [] };
+  const settings = await getSettings();
+  const from = settings.from_email
+    ? `${settings.from_name || settings.company_name} <${settings.from_email}>`
+    : null;
+  if (!emailConfigured() || !from) {
+    result.errors.push("Email not configured (key or sender address missing).");
+    return result;
+  }
+
+  const { data: autoRows } = await supabase
+    .from("automations")
+    .select("*")
+    .eq("enabled", true);
+  const today = todayIso();
+
+  for (const a of (autoRows ?? []) as Automation[]) {
+    if (!a.template_id) continue;
+    const { data: tpl } = await supabase
+      .from("email_templates")
+      .select("*")
+      .eq("id", a.template_id)
+      .maybeSingle();
+    const template = tpl as EmailTemplate | null;
+    if (!template || !template.enabled) continue;
+
+    const column = a.trigger === "before_check_out" ? "check_out" : "check_in";
+    const targetDate =
+      a.trigger === "on_check_in" ? today : addDaysIso(today, a.offset_days);
+
+    let q = supabase
+      .from("reservations")
+      .select("*")
+      .eq(column, targetDate)
+      .not("guest_email", "is", null)
+      .neq("status", "Cancelled");
+    if (a.filter_property_id) q = q.eq("property_id", a.filter_property_id);
+    if (a.filter_platform) q = q.eq("platform", a.filter_platform);
+    const { data: resRows } = await q;
+
+    for (const r of (resRows ?? []) as Reservation[]) {
+      try {
+        const { data: dupe } = await supabase
+          .from("email_sends")
+          .select("id")
+          .eq("automation_id", a.id)
+          .eq("reservation_id", r.id)
+          .limit(1);
+        if (dupe && dupe.length) {
+          result.skipped += 1;
+          continue;
+        }
+
+        let property: Property | null = null;
+        if (r.property_id) {
+          const { data } = await supabase
+            .from("properties")
+            .select("*")
+            .eq("id", r.property_id)
+            .maybeSingle();
+          property = (data as Property) ?? null;
+        }
+
+        // find or create the guest's thread for this reservation
+        const { data: threadRows } = await supabase
+          .from("message_threads")
+          .select("*")
+          .eq("reservation_id", r.id)
+          .order("created_at", { ascending: true })
+          .limit(1);
+        let thread = (threadRows?.[0] as MessageThread) ?? null;
+        if (!thread) {
+          const reply_token = crypto.randomUUID().replace(/-/g, "");
+          const { data: created } = await supabase
+            .from("message_threads")
+            .insert({
+              reservation_id: r.id,
+              guest_name: r.guest_name,
+              guest_email: r.guest_email,
+              property_id: r.property_id,
+              channel: r.platform,
+              reply_token,
+            })
+            .select("*")
+            .single();
+          thread = created as MessageThread;
+        }
+
+        const ctx = buildContext({ reservation: r, property, settings });
+        const subject = renderTemplate(template.subject, ctx);
+        const body = renderTemplate(template.body, ctx);
+        const replyTo =
+          settings.inbound_domain && thread.reply_token
+            ? `replies+${thread.reply_token}@${settings.inbound_domain}`
+            : settings.reply_to || undefined;
+
+        const sendRes = await sendEmail({
+          to: r.guest_email as string,
+          subject,
+          html: bodyToHtml(body, settings.company_name),
+          from,
+          replyTo,
+        });
+
+        await supabase.from("email_sends").insert({
+          reservation_id: r.id,
+          thread_id: thread.id,
+          automation_id: a.id,
+          template_id: template.id,
+          to_email: r.guest_email,
+          subject,
+          body,
+          status: sendRes.error ? "failed" : "sent",
+          provider_id: sendRes.id,
+          error: sendRes.error,
+        });
+
+        if (sendRes.error) {
+          result.errors.push(`${a.name} → ${r.guest_email}: ${sendRes.error}`);
+          continue;
+        }
+
+        await addMessage(thread.id, "sent", body);
+        await logEvent({
+          recordType: "reservation",
+          recordId: r.id,
+          verb: "sent",
+          detail: `Sent "${a.name}"`,
+          actor: "Automation",
+        });
+        result.sent += 1;
+      } catch (e) {
+        result.errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+  }
+
+  revalidatePath("/inbox");
+  return result;
+}
