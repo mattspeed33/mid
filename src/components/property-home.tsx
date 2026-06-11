@@ -5,6 +5,7 @@
 // Flooring. Each is a self-contained Collection (state + inline edit + activity
 // logging via the home.ts actions).
 
+import { useState } from "react";
 import {
   APPLIANCE_CATEGORIES,
   FLOORING_TYPES,
@@ -15,6 +16,8 @@ import {
   type PaintColor,
   type Utility,
 } from "@/lib/types";
+import { updateProperty } from "@/actions/properties";
+import { RecordToast } from "@/components/record-view";
 import {
   createAppliance,
   createFlooring,
@@ -76,15 +79,18 @@ export function PropertyHome({
   appliances,
   paintColors,
   flooring,
+  houseRules,
 }: {
   propertyId: string;
   utilities: Utility[];
   appliances: Appliance[];
   paintColors: PaintColor[];
   flooring: Flooring[];
+  houseRules: string | null;
 }) {
   return (
     <div className="-mt-2">
+      <HouseRules propertyId={propertyId} initial={houseRules ?? ""} />
       <Collection<Utility>
         icon={<BoltIcon />}
         title="Utilities"
@@ -134,6 +140,58 @@ export function PropertyHome({
   );
 }
 
+/* ---------- house rules (single guest-facing text block) ---------- */
+
+function HouseRules({
+  propertyId,
+  initial,
+}: {
+  propertyId: string;
+  initial: string;
+}) {
+  const [value, setValue] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [toast, setToast] = useState<string | null>(null);
+
+  async function save() {
+    const next = value.trim();
+    if (next === saved.trim()) return;
+    setSaved(next);
+    try {
+      await updateProperty(propertyId, { house_rules: next || null });
+    } catch (e) {
+      setToast("Couldn't save house rules. Check your connection.");
+      console.error(e);
+    }
+  }
+
+  return (
+    <section className="border-b border-line py-3">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="flex h-4 w-4 items-center justify-center text-muted">
+          <RulesIcon />
+        </span>
+        <span className="text-[13px] font-medium text-ink">House rules</span>
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setValue(saved);
+            (e.target as HTMLTextAreaElement).blur();
+          }
+        }}
+        rows={3}
+        placeholder="Quiet hours, pets, smoking, max occupancy, parking…"
+        className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
+      />
+      <RecordToast message={toast} onDismiss={() => setToast(null)} />
+    </section>
+  );
+}
+
 /* ---------- section icons (monochrome line, Attio-style) ---------- */
 
 const ip = {
@@ -170,6 +228,13 @@ function GridIcon() {
     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
       <rect x="2.5" y="2.5" width="11" height="11" rx="1" {...ip} />
       <path d="M2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11" {...ip} />
+    </svg>
+  );
+}
+function RulesIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
+      <path d="M4 2.5h8v11H4zM6 6h4M6 8.5h4M6 11h2.5" {...ip} />
     </svg>
   );
 }

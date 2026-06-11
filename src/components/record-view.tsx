@@ -402,7 +402,13 @@ export type IconName =
   | "user"
   | "globe"
   | "note"
-  | "hash";
+  | "hash"
+  | "clock"
+  | "bed"
+  | "bath"
+  | "car"
+  | "trash"
+  | "phone";
 
 export function FieldRow({
   icon,
@@ -522,6 +528,58 @@ export function MoneyField({
       empty={value == null}
     >
       <span className="tabular-nums">{value != null ? format(value) : EMPTY}</span>
+      {busy && <span className="ml-2 text-faint">…</span>}
+    </FieldButton>
+  );
+}
+
+export function NumberField({
+  value,
+  onSave,
+  busy,
+  suffix,
+}: {
+  value: number | null;
+  onSave: (v: number | null) => void;
+  busy?: boolean;
+  suffix?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value?.toString() ?? "");
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        inputMode="decimal"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          const n = parseFloat(draft.replace(/[^0-9.]/g, ""));
+          onSave(Number.isFinite(n) ? n : null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(value?.toString() ?? "");
+            setEditing(false);
+          }
+        }}
+        className="field-touch w-full rounded-md border border-accent bg-app px-1.5 py-1 text-[13px] tabular-nums text-ink outline-none"
+      />
+    );
+  }
+  return (
+    <FieldButton
+      onClick={() => {
+        setDraft(value?.toString() ?? "");
+        setEditing(true);
+      }}
+      empty={value == null}
+    >
+      <span className="tabular-nums">
+        {value != null ? `${value}${suffix ? ` ${suffix}` : ""}` : EMPTY}
+      </span>
       {busy && <span className="ml-2 text-faint">…</span>}
     </FieldButton>
   );
@@ -862,6 +920,50 @@ function FieldIcon({ name }: { name: IconName }) {
     case "hash":
       return wrap(
         <path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 5.5h10M2.5 10.5h10" {...p} />,
+      );
+    case "clock":
+      return wrap(
+        <>
+          <circle cx="8" cy="8" r="5.5" {...p} />
+          <path d="M8 5v3l2 1.5" {...p} />
+        </>,
+      );
+    case "bed":
+      return wrap(
+        <path
+          d="M2.5 5v8M2.5 8.5h11V13M13.5 8.5a2 2 0 0 0-2-2H7v2M2.5 11h11"
+          {...p}
+        />,
+      );
+    case "bath":
+      return wrap(
+        <>
+          <path d="M2.5 8.5h11v1.5a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5V8.5Z" {...p} />
+          <path d="M4 8.5V4.2A1.7 1.7 0 0 1 5.7 2.5c.9 0 1.3.5 1.5 1M4 13l-.7 1M12 13l.7 1" {...p} />
+        </>,
+      );
+    case "car":
+      return wrap(
+        <>
+          <path d="M2.5 10.5v-2l1.3-3a1.5 1.5 0 0 1 1.4-1h5.6a1.5 1.5 0 0 1 1.4 1l1.3 3v2" {...p} />
+          <path d="M2.5 10.5h11v2H2.5z" {...p} />
+          <circle cx="5" cy="12.5" r="1" {...p} />
+          <circle cx="11" cy="12.5" r="1" {...p} />
+        </>,
+      );
+    case "trash":
+      return wrap(
+        <path
+          d="M3 4.5h10M6.5 4.5V3.5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1M4.5 4.5l.5 8a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.5-8"
+          {...p}
+        />,
+      );
+    case "phone":
+      return wrap(
+        <path
+          d="M5 2.5 6.5 6 5 7.5a8 8 0 0 0 3.5 3.5L10 9.5 13.5 11v2a1 1 0 0 1-1.1 1A10.5 10.5 0 0 1 3 4.6 1 1 0 0 1 4 3.5h1Z"
+          {...p}
+        />,
       );
   }
 }

@@ -17,6 +17,7 @@ import {
   Highlights,
   MainSection,
   MoneyField,
+  NumberField,
   RailHeader,
   RailSection,
   RecordBody,
@@ -194,6 +195,84 @@ export function PropertyDetail({
             format={formatMoney}
             busy={saving === "mortgage_payment"}
             onSave={(v) => save("mortgage_payment", v)}
+          />
+        </FieldRow>
+      </RailSection>
+
+      <RailSection label="Stay">
+        <FieldRow icon="clock" label="Check-in">
+          <TextField
+            value={p.check_in_time}
+            busy={saving === "check_in_time"}
+            onSave={(v) => save("check_in_time", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="clock" label="Check-out">
+          <TextField
+            value={p.check_out_time}
+            busy={saving === "check_out_time"}
+            onSave={(v) => save("check_out_time", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="user" label="Guests">
+          <NumberField
+            value={p.max_guests}
+            suffix="guests"
+            busy={saving === "max_guests"}
+            onSave={(v) => save("max_guests", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="bed" label="Bedrooms">
+          <NumberField
+            value={p.bedrooms}
+            busy={saving === "bedrooms"}
+            onSave={(v) => save("bedrooms", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="bath" label="Bathrooms">
+          <NumberField
+            value={p.bathrooms}
+            busy={saving === "bathrooms"}
+            onSave={(v) => save("bathrooms", v)}
+          />
+        </FieldRow>
+      </RailSection>
+
+      <RailSection label="Turnover">
+        <FieldRow icon="money" label="Cleaning fee">
+          <MoneyField
+            value={p.cleaning_fee}
+            format={formatMoney}
+            busy={saving === "cleaning_fee"}
+            onSave={(v) => save("cleaning_fee", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="user" label="Cleaner">
+          <TextField
+            value={p.cleaner_name}
+            busy={saving === "cleaner_name"}
+            onSave={(v) => save("cleaner_name", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="phone" label="Cleaner ph.">
+          <TextField
+            value={p.cleaner_phone}
+            busy={saving === "cleaner_phone"}
+            onSave={(v) => save("cleaner_phone", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="trash" label="Trash day">
+          <TextField
+            value={p.trash_day}
+            busy={saving === "trash_day"}
+            onSave={(v) => save("trash_day", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="car" label="Parking">
+          <TextField
+            value={p.parking_notes}
+            busy={saving === "parking_notes"}
+            onSave={(v) => save("parking_notes", v)}
           />
         </FieldRow>
       </RailSection>

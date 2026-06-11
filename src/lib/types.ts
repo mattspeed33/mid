@@ -49,6 +49,18 @@ export interface Property {
   monthly_rent: number | null;
   mortgage_payment: number | null;
   notes: string | null;
+  // Hospitable-style stay & turnover fields.
+  check_in_time: string | null;
+  check_out_time: string | null;
+  max_guests: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  cleaning_fee: number | null;
+  cleaner_name: string | null;
+  cleaner_phone: string | null;
+  parking_notes: string | null;
+  trash_day: string | null;
+  house_rules: string | null;
   created_at: string;
   updated_at: string;
 }

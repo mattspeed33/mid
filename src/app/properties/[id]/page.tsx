@@ -99,6 +99,7 @@ export default async function PropertyPage({
           appliances={appliances}
           paintColors={paintColors}
           flooring={flooring}
+          houseRules={property.house_rules}
         />
       }
     />
