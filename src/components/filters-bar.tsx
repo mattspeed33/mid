@@ -3,6 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ENTITIES, type Property } from "@/lib/types";
 
+// Shared soft control: white surface, stronger hairline, gentle lift — matches
+// the card aesthetic instead of bare native inputs.
+const CONTROL =
+  "h-8 rounded-sm border border-line-strong bg-surface px-2.5 text-[13px] text-ink shadow-card outline-none transition-colors hover:border-faint focus:border-accent";
+
 // Shared filter bar for the dashboard and transactions list. Writes state to
 // the URL query string so the server components re-fetch with the filters.
 export function FiltersBar({ properties }: { properties: Property[] }) {
@@ -31,7 +36,7 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
           type="date"
           defaultValue={params.get("from") ?? ""}
           onChange={(e) => setParam("from", e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
+          className={`${CONTROL} tabular-nums`}
         />
       </Field>
       <Field label="To">
@@ -39,14 +44,14 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
           type="date"
           defaultValue={params.get("to") ?? ""}
           onChange={(e) => setParam("to", e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
+          className={`${CONTROL} tabular-nums`}
         />
       </Field>
       <Field label="Property">
         <select
           value={params.get("propertyId") ?? ""}
           onChange={(e) => setParam("propertyId", e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
+          className={CONTROL}
         >
           <option value="">All</option>
           {properties.map((p) => (
@@ -60,7 +65,7 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
         <select
           value={params.get("entity") ?? ""}
           onChange={(e) => setParam("entity", e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
+          className={CONTROL}
         >
           <option value="">All</option>
           {ENTITIES.map((e) => (
