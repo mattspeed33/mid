@@ -61,29 +61,42 @@ export function Collection<T extends Row>({
 }) {
   const [rows, setRows] = useState<T[]>(initial);
   const [open, setOpen] = useState(defaultOpen);
+  const [creating, setCreating] = useState(false);
+  const [autoEditId, setAutoEditId] = useState<string | null>(null);
 
   async function add() {
+    if (creating) return; // guard against rapid double-clicks
     setOpen(true);
+    setCreating(true);
     try {
       const created = await create();
       setRows((rs) => [...rs, created]);
+      setAutoEditId(created.id); // new row opens its first text cell for typing
     } catch (e) {
       onError(`Couldn't add to ${title}. Check your connection.`);
       console.error(e);
+    } finally {
+      setCreating(false);
     }
   }
 
-  async function commit(id: string, key: keyof T & string, value: unknown) {
+  async function commit(
+    id: string,
+    key: keyof T & string,
+    value: unknown,
+  ): Promise<boolean> {
     const prev = rows;
     setRows((rs) =>
       rs.map((r) => (r.id === id ? { ...r, [key]: value } : r)),
     );
     try {
       await update(id, { [key]: value } as Partial<T>);
+      return true;
     } catch (e) {
       setRows(prev);
       onError(`Couldn't save ${title}. Check your connection.`);
       console.error(e);
+      return false;
     }
   }
 
@@ -113,6 +126,7 @@ export function Collection<T extends Row>({
         rows={rows}
         columns={columns}
         empty={empty}
+        autoEditId={autoEditId}
         onCommit={commit}
         onDelete={del}
         onAdd={add}
@@ -125,6 +139,7 @@ function RelatedTable<T extends Row>({
   rows,
   columns,
   empty,
+  autoEditId,
   onCommit,
   onDelete,
   onAdd,
@@ -132,10 +147,33 @@ function RelatedTable<T extends Row>({
   rows: T[];
   columns: Col<T>[];
   empty: string;
-  onCommit: (id: string, key: keyof T & string, value: unknown) => void;
+  autoEditId: string | null;
+  onCommit: (id: string, key: keyof T & string, value: unknown) => Promise<boolean>;
   onDelete: (row: T) => void;
   onAdd: () => void;
 }) {
+  const [flash, setFlash] = useState<string | null>(null);
+  // First text-like column — the one a freshly added row should open for typing.
+  const firstEditIdx = Math.max(
+    0,
+    columns.findIndex(
+      (c) => c.type !== "pill" && c.type !== "select" && c.type !== "bool",
+    ),
+  );
+
+  async function handleCommit(
+    rowId: string,
+    key: keyof T & string,
+    value: unknown,
+  ) {
+    const ok = await onCommit(rowId, key, value);
+    if (ok) {
+      const cellKey = `${rowId}:${key}`;
+      setFlash(cellKey);
+      setTimeout(() => setFlash((f) => (f === cellKey ? null : f)), 700);
+    }
+  }
+
   if (rows.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line py-8 text-center">
@@ -175,23 +213,29 @@ function RelatedTable<T extends Row>({
               key={row.id}
               className="group border-b border-line/60 last:border-0 hover:bg-hover/50"
             >
-              {columns.map((c, i) => (
-                <td
-                  key={c.key}
-                  className={`px-2 py-1 align-middle ${c.align === "right" ? "text-right" : ""} ${
-                    i === 0 ? "sticky left-0 z-10 bg-app group-hover:bg-hover/50" : ""
-                  }`}
-                >
-                  <Cell
-                    type={c.type}
-                    value={row[c.key]}
-                    options={c.options}
-                    mono={c.mono}
-                    pill={c.pill}
-                    onCommit={(v) => onCommit(row.id, c.key, v)}
-                  />
-                </td>
-              ))}
+              {columns.map((c, i) => {
+                const lit = flash === `${row.id}:${c.key}`;
+                return (
+                  <td
+                    key={c.key}
+                    className={`px-2 py-1 align-middle transition-colors duration-500 ${
+                      c.align === "right" ? "text-right" : ""
+                    } ${i === 0 ? "sticky left-0 z-10 bg-app group-hover:bg-hover/50" : ""} ${
+                      lit ? "bg-income/10" : ""
+                    }`}
+                  >
+                    <Cell
+                      type={c.type}
+                      value={row[c.key]}
+                      options={c.options}
+                      mono={c.mono}
+                      pill={c.pill}
+                      autoEdit={row.id === autoEditId && i === firstEditIdx}
+                      onCommit={(v) => handleCommit(row.id, c.key, v)}
+                    />
+                  </td>
+                );
+              })}
               <td className="px-2 py-1 text-right">
                 <DeleteCell onDelete={() => onDelete(row)} />
               </td>
@@ -255,6 +299,7 @@ function Cell({
   options,
   mono,
   pill,
+  autoEdit,
   onCommit,
 }: {
   type: ColType;
@@ -262,6 +307,7 @@ function Cell({
   options?: readonly string[];
   mono?: boolean;
   pill?: boolean;
+  autoEdit?: boolean;
   onCommit: (v: unknown) => void;
 }) {
   if (type === "bool") {
@@ -286,11 +332,21 @@ function Cell({
   }
   if (type === "money") {
     return (
-      <MoneyCell value={value as number | null} onCommit={onCommit} />
+      <MoneyCell
+        value={value as number | null}
+        autoEdit={autoEdit}
+        onCommit={onCommit}
+      />
     );
   }
   if (type === "date") {
-    return <DateCell value={(value as string) ?? ""} onCommit={onCommit} />;
+    return (
+      <DateCell
+        value={(value as string) ?? ""}
+        autoEdit={autoEdit}
+        onCommit={onCommit}
+      />
+    );
   }
   // text / url
   return (
@@ -299,6 +355,7 @@ function Cell({
       mono={mono}
       url={type === "url"}
       pill={pill}
+      autoEdit={autoEdit}
       onCommit={onCommit}
     />
   );
@@ -309,20 +366,23 @@ function TextCell({
   mono,
   url,
   pill,
+  autoEdit,
   onCommit,
 }: {
   value: string;
   mono?: boolean;
   url?: boolean;
   pill?: boolean;
+  autoEdit?: boolean;
   onCommit: (v: string | null) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(Boolean(autoEdit));
   const [draft, setDraft] = useState(value);
   if (editing) {
     return (
       <input
         autoFocus
+        maxLength={500}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
@@ -381,12 +441,14 @@ function TextCell({
 
 function MoneyCell({
   value,
+  autoEdit,
   onCommit,
 }: {
   value: number | null;
+  autoEdit?: boolean;
   onCommit: (v: number | null) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(Boolean(autoEdit));
   const [draft, setDraft] = useState(value?.toString() ?? "");
   if (editing) {
     return (
@@ -428,12 +490,14 @@ function MoneyCell({
 
 function DateCell({
   value,
+  autoEdit,
   onCommit,
 }: {
   value: string;
+  autoEdit?: boolean;
   onCommit: (v: string | null) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(Boolean(autoEdit));
   if (editing) {
     return (
       <input
