@@ -1,18 +1,30 @@
 import type { Entity, PropertyStatus } from "@/lib/types";
 
+export type EntityPrefMap = Record<Entity, { label: string; color: string }>;
+
+const FALLBACK: EntityPrefMap = {
+  "Auto Nova": { label: "Auto Nova", color: "var(--color-entity-a)" },
+  "Novus Holdings": { label: "Novus Holdings", color: "var(--color-entity-b)" },
+};
+
 // Entity is the only place a brand-ish color shows up in lists: a small dot +
-// label, tinted per-LLC. No filled pills, no side stripes.
-export function EntityBadge({ entity }: { entity: Entity | null }) {
+// label, customizable per LLC via Settings (prefs override the fallback).
+export function EntityBadge({
+  entity,
+  prefs = FALLBACK,
+}: {
+  entity: Entity | null;
+  prefs?: EntityPrefMap;
+}) {
   if (!entity) return <span className="text-faint">—</span>;
-  const color =
-    entity === "Auto Nova" ? "var(--color-entity-a)" : "var(--color-entity-b)";
+  const { label, color } = prefs[entity] ?? FALLBACK[entity];
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-ink">
       <span
         className="h-2 w-2 rounded-full"
         style={{ backgroundColor: color }}
       />
-      {entity}
+      {label}
     </span>
   );
 }

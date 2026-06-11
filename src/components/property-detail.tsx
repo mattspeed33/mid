@@ -6,6 +6,7 @@ import {
   ENTITIES,
   PROPERTY_STATUSES,
   STRATEGIES,
+  type Entity,
   type Property,
   type PropertyInput,
 } from "@/lib/types";
@@ -30,11 +31,6 @@ import {
   useRouter,
 } from "@/components/record-view";
 
-const ENTITY_TINT: Record<string, string> = {
-  "Auto Nova": "var(--color-entity-a)",
-  "Novus Holdings": "var(--color-entity-b)",
-};
-
 export function PropertyDetail({
   property,
   siblingIds,
@@ -45,6 +41,7 @@ export function PropertyDetail({
   feedsSlot,
   activitySlot,
   homeSlot,
+  entityPrefs,
 }: {
   property: Property;
   siblingIds: string[];
@@ -55,7 +52,10 @@ export function PropertyDetail({
   feedsSlot: ReactNode;
   activitySlot: ReactNode;
   homeSlot: ReactNode;
+  entityPrefs: Record<Entity, { label: string; color: string }>;
 }) {
+  const entityColor = (e: Entity) => entityPrefs[e]?.color ?? "var(--color-entity-a)";
+  const entityName = (e: Entity) => entityPrefs[e]?.label ?? e;
   const router = useRouter();
   const [p, setP] = useState(property);
   const [notesDraft, setNotesDraft] = useState(property.notes ?? "");
@@ -96,7 +96,7 @@ export function PropertyDetail({
     <>
       <RailHeader
         initial={(p.name[0] || "?").toUpperCase()}
-        tint={ENTITY_TINT[p.entity]}
+        tint={entityColor(p.entity)}
         title={p.name}
         onRename={(v) => save("name", v || "Untitled property")}
         meta={`${p.strategy} · ${p.status}`}
@@ -113,9 +113,9 @@ export function PropertyDetail({
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: ENTITY_TINT[v] }}
+                  style={{ backgroundColor: entityColor(v) }}
                 />
-                {v}
+                {entityName(v)}
               </span>
             )}
           />

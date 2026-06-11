@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { logEvent, logPatch } from "@/actions/events";
+import { getSettings } from "@/actions/settings";
 import type { Property, PropertyInput } from "@/lib/types";
 
 export async function listProperties(): Promise<Property[]> {
@@ -27,13 +28,18 @@ export async function getProperty(id: string): Promise<Property | null> {
 // Creates a property with sensible defaults; the detail page handles the rest
 // via inline editing. Returns the new row.
 export async function createProperty(): Promise<Property> {
+  const settings = await getSettings();
   const { data, error } = await supabase
     .from("properties")
     .insert({
       name: "Untitled property",
-      entity: "Auto Nova",
+      entity: settings.default_entity ?? "Auto Nova",
       strategy: "MTR",
       status: "Active",
+      cleaning_fee: settings.default_cleaning_fee,
+      pet_fee: settings.default_pet_fee,
+      check_in_time: settings.default_check_in_time,
+      check_out_time: settings.default_check_out_time,
     })
     .select("*")
     .single();

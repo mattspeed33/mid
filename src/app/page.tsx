@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions, type TxnFilters } from "@/actions/transactions";
+import { getEntityPrefsMap } from "@/actions/settings";
 import { FiltersBar } from "@/components/filters-bar";
 import { PageHeader } from "@/components/page-header";
 import { Badge, StatusIcon, type BadgeTone, type StatusTone } from "@/components/status";
@@ -38,12 +39,17 @@ export default async function DashboardPage({
     entity: (sp.entity as Entity) || undefined,
   };
 
-  const [transactions, reservations, properties] = await Promise.all([
-    listTransactions(filters),
-    listReservations({ propertyId: filters.propertyId }),
-    listProperties(),
-  ]);
+  const [transactions, reservations, properties, entityPrefs] =
+    await Promise.all([
+      listTransactions(filters),
+      listReservations({ propertyId: filters.propertyId }),
+      listProperties(),
+      getEntityPrefsMap(),
+    ]);
   const propName = new Map(properties.map((p) => [p.id, p.name]));
+  const entityLabels = Object.fromEntries(
+    Object.entries(entityPrefs).map(([k, v]) => [k, v.label]),
+  );
 
   // Metric band window: the user's date filter if set, else the current month.
   const now = new Date();
@@ -135,7 +141,7 @@ export default async function DashboardPage({
       />
 
       <div className="mt-5">
-        <FiltersBar properties={properties} />
+        <FiltersBar properties={properties} entityLabels={entityLabels} />
       </div>
 
       {empty ? (
@@ -244,7 +250,7 @@ export default async function DashboardPage({
               title="By entity"
               cols={["Entity", "Income", "Expenses", "Net"]}
               rows={entities.map((e) => [
-                e.entity ?? "Unassigned",
+                e.entity ? entityPrefs[e.entity].label : "Unassigned",
                 formatMoney(e.income),
                 formatMoney(e.expense),
                 formatMoney(e.net),

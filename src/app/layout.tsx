@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Sidebar } from "@/components/sidebar";
+import { getSettings } from "@/actions/settings";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -13,15 +14,21 @@ export const metadata: Metadata = {
   description: "Property hub and expense tracking",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const settings = await getSettings();
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="flex min-h-full">
-        <Sidebar />
+        <Sidebar
+          brand={{
+            name: settings.company_name,
+            subtitle: settings.company_subtitle,
+          }}
+        />
         <main className="flex-1 overflow-x-hidden">{children}</main>
       </body>
     </html>

@@ -11,17 +11,23 @@ const NAV = [
   { href: "/properties", label: "Properties", icon: PropertiesIcon },
 ];
 
-export function Sidebar() {
+export function Sidebar({
+  brand,
+}: {
+  brand: { name: string; subtitle: string };
+}) {
   const pathname = usePathname();
+  const settingsActive =
+    pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-sidebar px-2.5 py-4">
       <div className="px-2 pb-5 pt-1">
         <div className="text-[14px] font-semibold tracking-tight text-sidebar-ink-active">
-          Modernova
+          {brand.name}
         </div>
         <div className="mt-0.5 text-[11px] text-sidebar-ink">
-          Property management
+          {brand.subtitle}
         </div>
       </div>
       <nav className="flex flex-col gap-px">
@@ -48,7 +54,38 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      <div className="mt-auto pt-2">
+        <Link
+          href="/settings"
+          aria-current={settingsActive ? "page" : undefined}
+          className={[
+            "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
+            settingsActive
+              ? "bg-surface font-medium text-accent shadow-card"
+              : "text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
+          ].join(" ")}
+          style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
+        >
+          <SettingsIcon className="h-[15px] w-[15px] shrink-0 opacity-90" />
+          Settings
+        </Link>
+      </div>
     </aside>
+  );
+}
+
+function SettingsIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <circle cx="8" cy="8" r="2.1" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M8 1.5v1.6M8 12.9v1.6M14.5 8h-1.6M3.1 8H1.5M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1M12.6 12.6l-1.1-1.1M4.5 4.5 3.4 3.4"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

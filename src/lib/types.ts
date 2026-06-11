@@ -267,3 +267,44 @@ export interface Flooring {
   created_at: string;
   updated_at: string;
 }
+
+// ---------- Settings (singleton) ----------
+// Mirrors supabase/migrations/20260616000000_settings.sql.
+
+export interface Settings {
+  company_name: string;
+  company_subtitle: string;
+  rent_days_basis: number;
+  default_cleaning_fee: number | null;
+  default_pet_fee: number | null;
+  default_check_in_time: string | null;
+  default_check_out_time: string | null;
+  auto_categorize: boolean;
+  default_category: Category;
+  default_entity: Entity | null;
+  fiscal_year_start_month: number;
+  updated_at: string;
+}
+
+// Sensible defaults used before the settings row is read (fail-soft).
+export const DEFAULT_SETTINGS: Settings = {
+  company_name: "Modernova",
+  company_subtitle: "Property management",
+  rent_days_basis: 30.5,
+  default_cleaning_fee: null,
+  default_pet_fee: null,
+  default_check_in_time: null,
+  default_check_out_time: null,
+  auto_categorize: true,
+  default_category: "Other",
+  default_entity: null,
+  fiscal_year_start_month: 1,
+  updated_at: "",
+};
+
+export interface EntityPref {
+  entity: Entity;
+  display_name: string | null;
+  color: string | null;
+  updated_at: string;
+}

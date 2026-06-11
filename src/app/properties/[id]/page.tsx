@@ -4,6 +4,7 @@ import { listFeeds } from "@/actions/feeds";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions } from "@/actions/transactions";
 import { listEvents } from "@/actions/events";
+import { getEntityPrefsMap } from "@/actions/settings";
 import {
   listAppliances,
   listFlooring,
@@ -43,6 +44,7 @@ export default async function PropertyPage({
     appliances,
     paintColors,
     flooring,
+    entityPrefs,
   ] = await Promise.all([
     listProperties(),
     listFeeds(id),
@@ -53,6 +55,7 @@ export default async function PropertyPage({
     listAppliances(id),
     listPaintColors(id),
     listFlooring(id),
+    getEntityPrefsMap(),
   ]);
 
   const now = new Date();
@@ -102,6 +105,7 @@ export default async function PropertyPage({
           houseRules={property.house_rules}
         />
       }
+      entityPrefs={entityPrefs}
     />
   );
 }

@@ -59,6 +59,7 @@ export function ReservationDetail({
   linkedPayouts,
   candidates,
   activitySlot,
+  basis,
 }: {
   reservation: Reservation;
   propertyName: string;
@@ -66,6 +67,7 @@ export function ReservationDetail({
   linkedPayouts: Transaction[];
   candidates: Transaction[];
   activitySlot: ReactNode;
+  basis: number;
 }) {
   const router = useRouter();
   const [r, setR] = useState(reservation);
@@ -85,9 +87,9 @@ export function ReservationDetail({
     if (key === "total_rent") {
       next.rent_is_custom = true;
     } else if (key === "rent_is_custom" && value === false) {
-      next.total_rent = computeReservationTotal(next);
+      next.total_rent = computeReservationTotal(next, basis);
     } else if (PRICING_INPUTS.includes(key) && !next.rent_is_custom) {
-      next.total_rent = computeReservationTotal(next);
+      next.total_rent = computeReservationTotal(next, basis);
     }
     setR(next);
     try {
@@ -253,6 +255,7 @@ export function ReservationDetail({
                     saving={saving}
                     onSave={save}
                     onRecalc={() => save("rent_is_custom", false)}
+                    basis={basis}
                   />
 
                   <MainSection
@@ -352,15 +355,17 @@ function PricingBreakdown({
   saving,
   onSave,
   onRecalc,
+  basis,
 }: {
   r: Reservation;
   saving: keyof Editable | null;
   onSave: <K extends keyof Editable>(key: K, value: Editable[K]) => void;
   onRecalc: () => void;
+  basis: number;
 }) {
   const n = nightsBetween(r.check_in, r.check_out);
-  const nightly = nightlyRate(r.monthly_rent);
-  const subtotal = rentSubtotal(r.monthly_rent, r.check_in, r.check_out);
+  const nightly = nightlyRate(r.monthly_rent, basis);
+  const subtotal = rentSubtotal(r.monthly_rent, r.check_in, r.check_out, basis);
 
   return (
     <MainSection

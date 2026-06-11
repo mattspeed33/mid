@@ -10,7 +10,13 @@ const CONTROL =
 
 // Shared filter bar for the dashboard and transactions list. Writes state to
 // the URL query string so the server components re-fetch with the filters.
-export function FiltersBar({ properties }: { properties: Property[] }) {
+export function FiltersBar({
+  properties,
+  entityLabels,
+}: {
+  properties: Property[];
+  entityLabels?: Partial<Record<string, string>>;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -102,7 +108,7 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
           <option value="">All</option>
           {ENTITIES.map((e) => (
             <option key={e} value={e}>
-              {e}
+              {entityLabels?.[e] ?? e}
             </option>
           ))}
         </select>

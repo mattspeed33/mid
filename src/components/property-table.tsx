@@ -1,10 +1,16 @@
 import Link from "next/link";
 import type { Property } from "@/lib/types";
 import { formatMoney } from "@/lib/format";
-import { EntityBadge, StatusBadge } from "./entity-badge";
+import { EntityBadge, StatusBadge, type EntityPrefMap } from "./entity-badge";
 
 // Properties as a record table (Attio paradigm), not a card grid.
-export function PropertyTable({ properties }: { properties: Property[] }) {
+export function PropertyTable({
+  properties,
+  entityPrefs,
+}: {
+  properties: Property[];
+  entityPrefs?: EntityPrefMap;
+}) {
   if (properties.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-line py-16 text-center">
@@ -47,7 +53,7 @@ export function PropertyTable({ properties }: { properties: Property[] }) {
                 {p.address || "—"}
               </td>
               <td className="px-3 py-2">
-                <EntityBadge entity={p.entity} />
+                <EntityBadge entity={p.entity} prefs={entityPrefs} />
               </td>
               <td className="px-3 py-2 text-muted">{p.strategy}</td>
               <td className="px-3 py-2">

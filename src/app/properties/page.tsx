@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createProperty, listProperties } from "@/actions/properties";
+import { getEntityPrefsMap } from "@/actions/settings";
 import { PageHeader } from "@/components/page-header";
 import { PropertyTable } from "@/components/property-table";
 
@@ -12,7 +13,10 @@ async function addProperty() {
 }
 
 export default async function PropertiesPage() {
-  const properties = await listProperties();
+  const [properties, entityPrefs] = await Promise.all([
+    listProperties(),
+    getEntityPrefsMap(),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
@@ -29,7 +33,7 @@ export default async function PropertiesPage() {
       />
 
       <div className="mt-6">
-        <PropertyTable properties={properties} />
+        <PropertyTable properties={properties} entityPrefs={entityPrefs} />
       </div>
     </div>
   );

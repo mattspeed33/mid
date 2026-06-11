@@ -2,6 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { supabase } from "@/lib/supabase";
+import { getSettings } from "@/actions/settings";
 import { CATEGORY_GUIDANCE, PAYEE_EXAMPLES } from "@/lib/schedule-e";
 import {
   CATEGORIES,
@@ -93,14 +94,19 @@ export async function categorize(rows: ParsedTxn[]): Promise<ReviewRow[]> {
   const properties = (data ?? []) as Property[];
   const validPropertyIds = new Set(properties.map((p) => p.id));
 
-  // Fall back to a safe default (uncategorized, no key) if Claude is unavailable.
+  const settings = await getSettings();
+
+  // Fall back to a safe default (income by sign, else the configured default
+  // category) when Claude is unavailable or auto-categorization is off.
   const fallback = (): ReviewRow[] =>
     rows.map((r) => ({
       ...r,
-      category: r.amount > 0 ? "Income" : "Other",
+      category: r.amount > 0 ? "Income" : settings.default_category,
       property_id: null,
     }));
 
+  // Respect the Settings toggle: skip the model entirely when off.
+  if (!settings.auto_categorize) return fallback();
   if (!apiKey) return fallback();
 
   const client = new Anthropic({ apiKey });

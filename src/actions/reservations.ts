@@ -5,6 +5,7 @@ import { logEvent, logPatch } from "@/actions/events";
 import { supabase } from "@/lib/supabase";
 import { fetchFeed, statusFromDates } from "@/lib/ical";
 import { computeReservationTotal } from "@/lib/pricing";
+import { getSettings } from "@/actions/settings";
 import type {
   IcalFeed,
   Platform,
@@ -93,11 +94,11 @@ export async function createReservation(
     .slice(0, 10);
   // Snapshot the property's pricing at booking and derive the prorated total.
   const pricing = await propertyPricing(propertyId);
-  const total_rent = computeReservationTotal({
-    ...pricing,
-    check_in: checkIn,
-    check_out: checkOut,
-  });
+  const basis = (await getSettings()).rent_days_basis;
+  const total_rent = computeReservationTotal(
+    { ...pricing, check_in: checkIn, check_out: checkOut },
+    basis,
+  );
   const { data, error } = await supabase
     .from("reservations")
     .insert({
@@ -146,15 +147,15 @@ export async function updateReservation(
       check_out: string;
       rent_is_custom: boolean;
     };
+    const needsRecompute =
+      ("total_rent" in patch === false &&
+        (patch.rent_is_custom === false ||
+          (PRICING_INPUTS.some((k) => k in patch) && !merged.rent_is_custom)));
     if ("total_rent" in patch) {
       finalPatch.rent_is_custom = true; // explicit override
-    } else if (patch.rent_is_custom === false) {
-      finalPatch.total_rent = computeReservationTotal(merged); // back to auto
-    } else if (
-      PRICING_INPUTS.some((k) => k in patch) &&
-      !merged.rent_is_custom
-    ) {
-      finalPatch.total_rent = computeReservationTotal(merged);
+    } else if (needsRecompute) {
+      const basis = (await getSettings()).rent_days_basis;
+      finalPatch.total_rent = computeReservationTotal(merged, basis);
     }
   }
 
@@ -199,6 +200,8 @@ export async function syncFeeds(propertyId?: string): Promise<SyncResult> {
   if (fe) throw new Error(fe.message);
   const feeds = (feedRows ?? []) as IcalFeed[];
 
+  const basis = (await getSettings()).rent_days_basis;
+
   const result: SyncResult = {
     added: 0,
     updated: 0,
@@ -239,11 +242,10 @@ export async function syncFeeds(propertyId?: string): Promise<SyncResult> {
             monthly_rent: pricing.monthly_rent,
             cleaning_fee: pricing.cleaning_fee,
             pet_fee: pricing.pet_fee,
-            total_rent: computeReservationTotal({
-              ...pricing,
-              check_in: ev.start,
-              check_out: ev.end,
-            }),
+            total_rent: computeReservationTotal(
+              { ...pricing, check_in: ev.start, check_out: ev.end },
+              basis,
+            ),
           });
         } else {
           const nextStatus = AUTO_STATUSES.has(ex.status as ReservationStatus)
@@ -263,13 +265,16 @@ export async function syncFeeds(propertyId?: string): Promise<SyncResult> {
               status: nextStatus,
             };
             if (datesChanged && !ex.rent_is_custom) {
-              update.total_rent = computeReservationTotal({
-                monthly_rent: ex.monthly_rent as number | null,
-                cleaning_fee: ex.cleaning_fee as number | null,
-                pet_fee: ex.pet_fee as number | null,
-                check_in: ev.start,
-                check_out: ev.end,
-              });
+              update.total_rent = computeReservationTotal(
+                {
+                  monthly_rent: ex.monthly_rent as number | null,
+                  cleaning_fee: ex.cleaning_fee as number | null,
+                  pet_fee: ex.pet_fee as number | null,
+                  check_in: ev.start,
+                  check_out: ev.end,
+                },
+                basis,
+              );
             }
             const { error: ue } = await supabase
               .from("reservations")
