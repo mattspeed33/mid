@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { logEvent } from "@/actions/events";
+import { getSettings } from "@/actions/settings";
 import { formatMoney } from "@/lib/format";
 import type { Entity, ReviewRow, Transaction } from "@/lib/types";
 
@@ -57,7 +58,8 @@ export async function findDuplicates(
 }
 
 // Inserts the reviewed rows. `entity` is derived from each row's assigned
-// property. Returns the number of rows written.
+// property; property-less rows fall back to the configured default entity.
+// Returns the number of rows written.
 export async function saveTransactions(
   rows: ReviewRow[],
   source: string,
@@ -80,6 +82,8 @@ export async function saveTransactions(
     }
   }
 
+  const defaultEntity = (await getSettings()).default_entity;
+
   const payload = rows.map((r) => ({
     date: r.date,
     payee: r.payee,
@@ -88,7 +92,9 @@ export async function saveTransactions(
     reference: r.reference,
     category: r.category,
     property_id: r.property_id,
-    entity: r.property_id ? (entityByProperty.get(r.property_id) ?? null) : null,
+    entity: r.property_id
+      ? (entityByProperty.get(r.property_id) ?? defaultEntity)
+      : defaultEntity,
     balance: r.balance,
     source,
   }));

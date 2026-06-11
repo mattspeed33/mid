@@ -2,7 +2,7 @@ import Link from "next/link";
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions, type TxnFilters } from "@/actions/transactions";
-import { getEntityPrefsMap } from "@/actions/settings";
+import { getEntityPrefsMap, getSettings } from "@/actions/settings";
 import { FiltersBar } from "@/components/filters-bar";
 import { PageHeader } from "@/components/page-header";
 import { Badge, StatusIcon, type BadgeTone, type StatusTone } from "@/components/status";
@@ -39,12 +39,13 @@ export default async function DashboardPage({
     entity: (sp.entity as Entity) || undefined,
   };
 
-  const [transactions, reservations, properties, entityPrefs] =
+  const [transactions, reservations, properties, entityPrefs, settings] =
     await Promise.all([
       listTransactions(filters),
       listReservations({ propertyId: filters.propertyId }),
       listProperties(),
       getEntityPrefsMap(),
+      getSettings(),
     ]);
   const propName = new Map(properties.map((p) => [p.id, p.name]));
   const entityLabels = Object.fromEntries(
@@ -141,7 +142,11 @@ export default async function DashboardPage({
       />
 
       <div className="mt-5">
-        <FiltersBar properties={properties} entityLabels={entityLabels} />
+        <FiltersBar
+          properties={properties}
+          entityLabels={entityLabels}
+          fiscalStartMonth={settings.fiscal_year_start_month}
+        />
       </div>
 
       {empty ? (

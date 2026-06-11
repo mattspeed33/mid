@@ -13,9 +13,11 @@ const CONTROL =
 export function FiltersBar({
   properties,
   entityLabels,
+  fiscalStartMonth = 1,
 }: {
   properties: Property[];
   entityLabels?: Partial<Record<string, string>>;
+  fiscalStartMonth?: number;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -43,7 +45,7 @@ export function FiltersBar({
     params.get("propertyId") ||
     params.get("entity");
 
-  const presets = buildPresets();
+  const presets = buildPresets(fiscalStartMonth);
   const activePreset = presets.find(
     (p) => p.from === params.get("from") && p.to === params.get("to"),
   )?.label;
@@ -126,8 +128,11 @@ export function FiltersBar({
   );
 }
 
-// Quick date ranges, computed relative to today.
-function buildPresets(): { label: string; from: string; to: string }[] {
+// Quick date ranges, computed relative to today. The year preset follows the
+// configured fiscal-year start (calendar year when it starts in January).
+function buildPresets(
+  fiscalStartMonth: number,
+): { label: string; from: string; to: string }[] {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const now = new Date();
   const y = now.getFullYear();
@@ -137,6 +142,9 @@ function buildPresets(): { label: string; from: string; to: string }[] {
     d.setDate(d.getDate() - days);
     return d;
   };
+  // Fiscal year containing today: starts in the year where month >= start.
+  const startIdx = Math.min(11, Math.max(0, fiscalStartMonth - 1));
+  const fyStartYear = m >= startIdx ? y : y - 1;
   return [
     {
       label: "This month",
@@ -146,9 +154,9 @@ function buildPresets(): { label: string; from: string; to: string }[] {
     { label: "Last 7 days", from: iso(minus(6)), to: iso(now) },
     { label: "Last 30 days", from: iso(minus(29)), to: iso(now) },
     {
-      label: "This year",
-      from: iso(new Date(y, 0, 1)),
-      to: iso(new Date(y, 11, 31)),
+      label: startIdx === 0 ? "This year" : "Fiscal year",
+      from: iso(new Date(fyStartYear, startIdx, 1)),
+      to: iso(new Date(fyStartYear + 1, startIdx, 0)),
     },
   ];
 }

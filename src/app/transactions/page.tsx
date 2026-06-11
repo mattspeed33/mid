@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listProperties } from "@/actions/properties";
 import { listTransactions, type TxnFilters } from "@/actions/transactions";
+import { getEntityPrefsMap, getSettings } from "@/actions/settings";
 import { FiltersBar } from "@/components/filters-bar";
 import { PageHeader } from "@/components/page-header";
 import { TransactionTable } from "@/components/transaction-table";
@@ -21,10 +22,15 @@ export default async function TransactionsPage({
     entity: (sp.entity as Entity) || undefined,
   };
 
-  const [transactions, properties] = await Promise.all([
+  const [transactions, properties, entityPrefs, settings] = await Promise.all([
     listTransactions(filters),
     listProperties(),
+    getEntityPrefsMap(),
+    getSettings(),
   ]);
+  const entityLabels = Object.fromEntries(
+    Object.entries(entityPrefs).map(([k, v]) => [k, v.label]),
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
@@ -46,7 +52,11 @@ export default async function TransactionsPage({
       )}
 
       <div className="mt-6">
-        <FiltersBar properties={properties} />
+        <FiltersBar
+          properties={properties}
+          entityLabels={entityLabels}
+          fiscalStartMonth={settings.fiscal_year_start_month}
+        />
       </div>
 
       <div className="mt-5">
