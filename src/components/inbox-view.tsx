@@ -9,10 +9,11 @@ import {
   deleteThread,
   updateThread,
 } from "@/actions/inbox";
-import { sendToThread } from "@/actions/email";
+import { renderTemplateForThread, sendToThread } from "@/actions/email";
 import {
   MESSAGE_DIRECTIONS,
   PLATFORMS,
+  type EmailTemplate,
   type Message,
   type MessageDirection,
   type MessageThread,
@@ -31,11 +32,13 @@ export function InboxView({
   threads,
   properties,
   reservations,
+  templates,
   selected,
 }: {
   threads: MessageThread[];
   properties: Property[];
   reservations: Reservation[];
+  templates: EmailTemplate[];
   selected: { thread: MessageThread; messages: Message[] } | null;
 }) {
   const router = useRouter();
@@ -122,6 +125,7 @@ export function InboxView({
             messages={selected.messages}
             properties={properties}
             reservations={reservations}
+            templates={templates}
             propName={propName}
             onError={setToast}
           />
@@ -142,6 +146,7 @@ function Conversation({
   messages,
   properties,
   reservations,
+  templates,
   propName,
   onError,
 }: {
@@ -149,6 +154,7 @@ function Conversation({
   messages: Message[];
   properties: Property[];
   reservations: Reservation[];
+  templates: EmailTemplate[];
   propName: Map<string, string>;
   onError: (m: string) => void;
 }) {
@@ -206,6 +212,20 @@ function Conversation({
         setSubject(subj);
         onError("Couldn't send. Check your connection.");
         console.error(e);
+      }
+    });
+  }
+
+  function applyTemplate(id: string) {
+    if (!id) return;
+    startTransition(async () => {
+      const r = await renderTemplateForThread(thread.id, id);
+      if (r) {
+        setSubject(r.subject);
+        setBody(r.body);
+        setDirection("sent");
+      } else {
+        onError("Couldn't load that template.");
       }
     });
   }
@@ -352,12 +372,30 @@ function Conversation({
           ))}
         </div>
         {emailMode && (
-          <input
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            placeholder="Subject"
-            className="mb-2 w-full rounded-md border border-line bg-app px-3 py-1.5 text-[13px] text-ink outline-none transition-colors focus:border-accent"
-          />
+          <div className="mb-2 space-y-2">
+            {templates.some((t) => t.enabled) && (
+              <select
+                value=""
+                onChange={(e) => applyTemplate(e.target.value)}
+                className={`${SELECT} w-full`}
+              >
+                <option value="">Insert a template…</option>
+                {templates
+                  .filter((t) => t.enabled)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Subject"
+              className="w-full rounded-md border border-line bg-app px-3 py-1.5 text-[13px] text-ink outline-none transition-colors focus:border-accent"
+            />
+          </div>
         )}
         <div className="flex items-end gap-2">
           <textarea

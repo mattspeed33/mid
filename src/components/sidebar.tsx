@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const NAV = [
   { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
   { href: "/inbox", label: "Inbox", icon: InboxIcon },
+  { href: "/automations", label: "Automations", icon: AutomationsIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
   { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
   { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
@@ -133,6 +134,19 @@ function InboxIcon({ className }: { className?: string }) {
         stroke="currentColor"
         strokeWidth="1.3"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function AutomationsIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M8.5 1.5 4 8.5h3l-.5 6 5-7.5H8l.5-5.5Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
       />
     </svg>
   );

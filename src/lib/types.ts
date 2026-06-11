@@ -338,6 +338,25 @@ export interface MessageThread {
   updated_at: string;
 }
 
+export const EMAIL_TEMPLATE_KINDS = [
+  "welcome",
+  "check_in",
+  "check_out",
+  "custom",
+] as const;
+export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
+
+export interface EmailTemplate {
+  id: string;
+  name: string;
+  subject: string;
+  body: string;
+  kind: EmailTemplateKind;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EmailSend {
   id: string;
   reservation_id: string | null;

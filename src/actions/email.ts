@@ -5,7 +5,14 @@ import { supabase } from "@/lib/supabase";
 import { getSettings } from "@/actions/settings";
 import { addMessage } from "@/actions/inbox";
 import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
-import type { MessageThread, Settings } from "@/lib/types";
+import { buildContext, renderTemplate } from "@/lib/email-vars";
+import type {
+  EmailTemplate,
+  MessageThread,
+  Property,
+  Reservation,
+  Settings,
+} from "@/lib/types";
 
 export interface SendOutcome {
   ok: boolean;
@@ -93,6 +100,48 @@ export async function sendToThread(
   await addMessage(threadId, "sent", body);
   revalidatePath("/inbox");
   return { ok: true };
+}
+
+// Render a template against a thread's linked reservation/property, for the
+// composer's template picker. Returns subject + body with {tokens} resolved.
+export async function renderTemplateForThread(
+  threadId: string,
+  templateId: string,
+): Promise<{ subject: string; body: string } | null> {
+  const [{ data: tplRow }, { data: threadRow }, settings] = await Promise.all([
+    supabase.from("email_templates").select("*").eq("id", templateId).maybeSingle(),
+    supabase.from("message_threads").select("*").eq("id", threadId).maybeSingle(),
+    getSettings(),
+  ]);
+  const tpl = tplRow as EmailTemplate | null;
+  const thread = threadRow as MessageThread | null;
+  if (!tpl || !thread) return null;
+
+  let reservation: Reservation | null = null;
+  let property: Property | null = null;
+  if (thread.reservation_id) {
+    const { data } = await supabase
+      .from("reservations")
+      .select("*")
+      .eq("id", thread.reservation_id)
+      .maybeSingle();
+    reservation = (data as Reservation) ?? null;
+  }
+  const propertyId = reservation?.property_id ?? thread.property_id;
+  if (propertyId) {
+    const { data } = await supabase
+      .from("properties")
+      .select("*")
+      .eq("id", propertyId)
+      .maybeSingle();
+    property = (data as Property) ?? null;
+  }
+
+  const ctx = buildContext({ reservation, property, settings });
+  return {
+    subject: renderTemplate(tpl.subject, ctx),
+    body: renderTemplate(tpl.body, ctx),
+  };
 }
 
 // One-off test send (Settings → Email "Send test").
