@@ -21,10 +21,7 @@ export function AddReservation({ properties }: { properties: Property[] }) {
 
   if (!open) {
     return (
-      <button
-        onClick={() => setOpen(true)}
-        className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
-      >
+      <button onClick={() => setOpen(true)} className="btn btn-primary">
         Add reservation
       </button>
     );
@@ -51,7 +48,7 @@ export function AddReservation({ properties }: { properties: Property[] }) {
             router.push(`/reservations/${r.id}`);
           })
         }
-        className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="btn btn-primary"
       >
         {pending ? "Creating…" : "Create"}
       </button>

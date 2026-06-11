@@ -3,6 +3,7 @@ import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions, type TxnFilters } from "@/actions/transactions";
 import { FiltersBar } from "@/components/filters-bar";
+import { PageHeader } from "@/components/page-header";
 import { formatDate, formatMoney, formatMonth } from "@/lib/format";
 import {
   byCategory,
@@ -81,9 +82,7 @@ export default async function DashboardPage({
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
-      <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-        Dashboard
-      </h1>
+      <PageHeader title="Dashboard" />
 
       <div className="mt-6">
         <FiltersBar properties={properties} />

@@ -18,10 +18,8 @@ export default async function UploadPage() {
       >
         ← Transactions
       </Link>
-      <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-        Upload statement
-      </h1>
-      <p className="mt-1 text-[13px] text-muted">
+      <h1 className="text-[15px] font-semibold text-ink">Upload statement</h1>
+      <p className="mt-1 text-[12px] text-muted">
         Claude reads each transaction and suggests a Schedule E category and
         property. You review before anything is saved.
       </p>

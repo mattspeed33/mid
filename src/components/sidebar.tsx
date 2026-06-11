@@ -15,13 +15,16 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col bg-sidebar px-3 py-5">
-      <div className="px-2 pb-6">
-        <span className="text-[17px] font-medium tracking-tight text-white">
+    <aside className="flex w-56 shrink-0 flex-col bg-sidebar px-2.5 py-4">
+      <div className="px-2 pb-5 pt-1">
+        <div className="text-[14px] font-semibold tracking-tight text-sidebar-ink-active">
           Modernova
-        </span>
+        </div>
+        <div className="mt-0.5 text-[11px] text-sidebar-ink">
+          Property management
+        </div>
       </div>
-      <nav className="flex flex-col gap-0.5">
+      <nav className="flex flex-col gap-px">
         {NAV.map(({ href, label, icon: Icon, exact }) => {
           const active = exact
             ? pathname === href
@@ -30,15 +33,16 @@ export function Sidebar() {
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={[
                 "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
                 active
-                  ? "bg-sidebar-hover text-white"
-                  : "text-sidebar-ink hover:bg-sidebar-hover hover:text-white",
+                  ? "bg-sidebar-hover font-medium text-sidebar-ink-active"
+                  : "text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
               ].join(" ")}
               style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
             >
-              <Icon className="h-4 w-4 shrink-0 opacity-80" />
+              <Icon className="h-[15px] w-[15px] shrink-0 opacity-90" />
               {label}
             </Link>
           );

@@ -4,6 +4,7 @@ import {
   type ReservationFilters,
 } from "@/actions/reservations";
 import { AddReservation } from "@/components/add-reservation";
+import { PageHeader } from "@/components/page-header";
 import { ReservationFiltersBar } from "@/components/reservation-filters";
 import { ReservationTable } from "@/components/reservation-table";
 import { SyncButton } from "@/components/sync-button";
@@ -32,21 +33,16 @@ export default async function ReservationsPage({
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
-      <header className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-            Reservations
-          </h1>
-          <p className="mt-1 text-[13px] text-muted">
-            {reservations.length}{" "}
-            {reservations.length === 1 ? "reservation" : "reservations"}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <SyncButton />
-          <AddReservation properties={properties} />
-        </div>
-      </header>
+      <PageHeader
+        title="Reservations"
+        meta={`${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`}
+        action={
+          <>
+            <SyncButton />
+            <AddReservation properties={properties} />
+          </>
+        }
+      />
 
       <div className="mt-6">
         <ReservationFiltersBar properties={properties} />

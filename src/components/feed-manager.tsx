@@ -84,11 +84,7 @@ export function FeedManager({
           placeholder="https://… iCal export URL"
           className="flex-1 rounded-md border border-line bg-app px-2 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
         />
-        <button
-          onClick={add}
-          disabled={pending || !url.trim()}
-          className="rounded-md border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:bg-hover disabled:opacity-50"
-        >
+        <button onClick={add} disabled={pending || !url.trim()} className="btn btn-secondary">
           Add feed
         </button>
       </div>

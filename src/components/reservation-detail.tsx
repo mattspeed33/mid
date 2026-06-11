@@ -82,7 +82,7 @@ export function ReservationDetail({
       </button>
 
       <div className="flex items-baseline justify-between">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">
+        <h1 className="text-[18px] font-semibold text-ink">
           {r.guest_name || "Reservation"}
         </h1>
         <span className="text-[13px] text-muted">{propertyName}</span>
@@ -246,7 +246,7 @@ function LinkPayout({
       <button
         disabled={!sel || disabled}
         onClick={() => sel && onLink(sel)}
-        className="rounded-md border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:bg-hover disabled:opacity-50"
+        className="btn btn-secondary"
       >
         Link
       </button>

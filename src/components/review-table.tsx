@@ -76,7 +76,7 @@ export function ReviewTable({
           <button
             onClick={checkThenMaybeSave}
             disabled={saving}
-            className="rounded-md bg-accent px-3.5 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="btn btn-primary"
           >
             {saving ? "Checking…" : "Save all"}
           </button>
@@ -99,14 +99,14 @@ export function ReviewTable({
             <button
               onClick={() => doSave(nonDupeRows)}
               disabled={saving || nonDupeRows.length === 0}
-              className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="btn btn-primary"
             >
               Skip duplicates, save {nonDupeRows.length}
             </button>
             <button
               onClick={() => doSave(rows)}
               disabled={saving}
-              className="rounded-md border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:bg-hover disabled:opacity-50"
+              className="btn btn-secondary"
             >
               Import all {rows.length} anyway
             </button>

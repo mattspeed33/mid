@@ -1,6 +1,7 @@
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { CalendarView } from "@/components/calendar-view";
+import { PageHeader } from "@/components/page-header";
 import { SyncButton } from "@/components/sync-button";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,9 @@ export default async function CalendarPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
-      <header className="mb-6 flex items-end justify-between">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-          Calendar
-        </h1>
-        <SyncButton />
-      </header>
+      <div className="mb-6">
+        <PageHeader title="Calendar" action={<SyncButton />} />
+      </div>
       <CalendarView reservations={reservations} properties={properties} />
     </div>
   );

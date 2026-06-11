@@ -213,7 +213,7 @@ function EditableHeading({
             setEditing(false);
           }
         }}
-        className="w-full border-b border-accent bg-transparent text-[22px] font-semibold tracking-tight text-ink outline-none"
+        className="w-full border-b border-accent bg-transparent text-[18px] font-semibold text-ink outline-none"
       />
     );
   }
@@ -223,7 +223,7 @@ function EditableHeading({
         setDraft(value);
         setEditing(true);
       }}
-      className="cursor-text text-[22px] font-semibold tracking-tight text-ink"
+      className="cursor-text text-[18px] font-semibold text-ink"
     >
       {value}
     </h1>

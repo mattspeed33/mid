@@ -111,7 +111,7 @@ export function CsvUpload({ properties }: { properties: Property[] }) {
         <button
           onClick={runCategorize}
           disabled={parsed.length === 0 || !source.trim() || phase === "categorizing"}
-          className="rounded-md bg-accent px-3.5 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="btn btn-primary"
         >
           {phase === "categorizing"
             ? "Categorizing with Claude…"

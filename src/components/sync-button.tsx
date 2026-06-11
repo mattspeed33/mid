@@ -38,11 +38,7 @@ export function SyncButton({ propertyId }: { propertyId?: string }) {
 
   return (
     <div className="flex items-center gap-3">
-      <button
-        onClick={run}
-        disabled={pending}
-        className="rounded-md border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:bg-hover disabled:opacity-50"
-      >
+      <button onClick={run} disabled={pending} className="btn btn-secondary">
         {pending ? "Syncing…" : "Sync feeds"}
       </button>
       {msg && (

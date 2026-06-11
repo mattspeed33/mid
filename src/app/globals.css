@@ -1,33 +1,42 @@
 @import "tailwindcss";
 
 /*
-  Modernova design tokens — Attio-inspired. Restrained, tinted neutrals
-  (everything carries a faint cool hue, ~250). No pure #000/#fff. Color appears
-  only with purpose: status, income/expense, entity, interactive state.
-  Tokens are declared in @theme so Tailwind emits both the CSS variables and
-  matching utilities (bg-app, text-ink, border-line, ...).
+  Modernova design tokens — Attio-aligned product UI. Restrained cool-tinted
+  neutrals (hue ~258). No pure #000/#fff. Color appears only with purpose:
+  status, income/expense, entity/platform, interactive + selection state.
+  Declared in @theme so Tailwind emits both the CSS variables and the matching
+  utilities (bg-app, text-ink, border-line, …). See DESIGN.md.
 */
 @theme {
-  --color-app: oklch(0.985 0.005 250); /* barely-tinted white background */
-  --color-sidebar: oklch(0.17 0.012 250); /* near-black, cool tint */
-  --color-sidebar-hover: oklch(0.24 0.014 250);
-  --color-sidebar-ink: oklch(0.82 0.01 250); /* sidebar label text */
-  --color-surface: oklch(0.975 0.005 250); /* subtle surface lift */
-  --color-hover: oklch(0.945 0.006 250); /* row hover / selected */
-  --color-ink: oklch(0.21 0.012 250); /* primary text */
-  --color-muted: oklch(0.55 0.01 250); /* secondary labels */
-  --color-faint: oklch(0.7 0.006 250); /* timestamps, metadata */
-  --color-line: oklch(0.9 0.005 250); /* subtle dividers */
-  --color-accent: oklch(0.55 0.15 250); /* primary interactive */
-  --color-income: oklch(0.52 0.13 155); /* green */
-  --color-expense: oklch(0.55 0.16 25); /* red */
-  --color-entity-a: oklch(0.55 0.13 280); /* Auto Nova */
-  --color-entity-b: oklch(0.55 0.12 200); /* Novus Holdings */
+  --color-app: oklch(0.992 0.002 258); /* near-white content bg, barely tinted */
+  --color-sidebar: oklch(0.215 0.011 262); /* dark cool grey nav (not black) */
+  --color-sidebar-hover: oklch(0.275 0.012 262);
+  --color-sidebar-ink: oklch(0.72 0.012 262); /* resting sidebar label */
+  --color-sidebar-ink-active: oklch(0.98 0.002 262);
+
+  --color-surface: oklch(0.978 0.003 258); /* panel / subtle lift */
+  --color-hover: oklch(0.966 0.004 258); /* row / control hover */
+  --color-selected: oklch(0.95 0.022 258); /* selected row / active tint */
+
+  --color-ink: oklch(0.245 0.012 262); /* primary text (strong, readable) */
+  --color-muted: oklch(0.505 0.012 262); /* secondary labels */
+  --color-faint: oklch(0.64 0.008 262); /* metadata, timestamps */
+
+  --color-line: oklch(0.925 0.004 258); /* hairline divider */
+  --color-line-strong: oklch(0.87 0.005 258); /* control borders */
+
+  --color-accent: oklch(0.55 0.16 258); /* interactive + selection + focus */
+  --color-ink-btn: oklch(0.27 0.014 262); /* dark primary-button fill */
+  --color-ink-btn-hover: oklch(0.34 0.014 262);
+
+  --color-income: oklch(0.54 0.13 158); /* green — meaning only */
+  --color-expense: oklch(0.55 0.17 25); /* red — meaning only */
+  --color-entity-a: oklch(0.55 0.13 285); /* Auto Nova */
+  --color-entity-b: oklch(0.56 0.11 215); /* Novus Holdings */
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-
-  /* exponential ease-out — no bounce, no elastic */
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius: 7px;
 }
 
 html,
@@ -35,22 +44,82 @@ body {
   background: var(--color-app);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Tabular figures for money columns. */
+/* Headings: tight tracking, never display sizes (product register). */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.011em;
+}
+
+/* Tabular figures for money/date columns. */
 .tnum {
   font-variant-numeric: tabular-nums;
 }
 
-/* Quiet, consistent focus ring on interactive surfaces. */
+/* ---- shared button vocabulary (one set across the whole app) ---- */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: var(--radius);
+    padding: 0.375rem 0.75rem;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    transition:
+      background-color 150ms var(--ease-out-quint),
+      border-color 150ms var(--ease-out-quint),
+      opacity 150ms var(--ease-out-quint);
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* Primary = dark ink fill (Attio-style), NOT the blue accent. */
+  .btn-primary {
+    background: var(--color-ink-btn);
+    color: white;
+    border: 1px solid var(--color-ink-btn);
+  }
+  .btn-primary:not(:disabled):hover {
+    background: var(--color-ink-btn-hover);
+    border-color: var(--color-ink-btn-hover);
+  }
+  /* Secondary = hairline border, transparent fill. */
+  .btn-secondary {
+    background: transparent;
+    color: var(--color-ink);
+    border: 1px solid var(--color-line-strong);
+  }
+  .btn-secondary:not(:disabled):hover {
+    background: var(--color-hover);
+  }
+}
+
+/* Quiet, consistent keyboard focus ring. */
 :where(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
 ::selection {
-  background: oklch(0.55 0.15 250 / 0.18);
+  background: oklch(0.55 0.16 258 / 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
