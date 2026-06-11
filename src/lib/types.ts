@@ -61,6 +61,7 @@ export interface Property {
   parking_notes: string | null;
   trash_day: string | null;
   house_rules: string | null;
+  pet_fee: number | null; // per-property default pet fee
   created_at: string;
   updated_at: string;
 }
@@ -136,6 +137,12 @@ export interface Reservation {
   check_out: string; // ISO date (exclusive — nights = check_out - check_in)
   status: ReservationStatus;
   total_rent: number | null;
+  // Pricing: snapshots of the property's values at booking time; total_rent is
+  // derived from these + the stay length on a 30.5-day month, unless overridden.
+  monthly_rent: number | null;
+  cleaning_fee: number | null;
+  pet_fee: number | null;
+  rent_is_custom: boolean;
   notes: string | null;
   external_uid: string | null; // iCal UID; null for manual rows
   feed_id: string | null;

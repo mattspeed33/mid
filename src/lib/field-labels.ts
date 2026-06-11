@@ -27,6 +27,7 @@ export const FIELD_LABELS: Record<string, string> = {
   parking_notes: "Parking",
   trash_day: "Trash day",
   house_rules: "House rules",
+  pet_fee: "Pet fee",
   guest_name: "Guest",
   platform: "Platform",
   check_in: "Check-in",

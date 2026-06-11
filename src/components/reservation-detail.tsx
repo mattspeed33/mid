@@ -16,6 +16,12 @@ import {
 } from "@/lib/types";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
+import {
+  computeReservationTotal,
+  nightlyRate,
+  nightsBetween,
+  rentSubtotal,
+} from "@/lib/pricing";
 import { platformColor } from "@/components/platform-badge";
 import {
   DangerRow,
@@ -38,12 +44,13 @@ import {
 
 type Editable = Omit<Reservation, "id" | "created_at" | "updated_at">;
 
-function nights(checkIn: string, checkOut: string): number {
-  return Math.max(
-    0,
-    Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000),
-  );
-}
+const PRICING_INPUTS: (keyof Editable)[] = [
+  "check_in",
+  "check_out",
+  "monthly_rent",
+  "cleaning_fee",
+  "pet_fee",
+];
 
 export function ReservationDetail({
   reservation,
@@ -71,7 +78,18 @@ export function ReservationDetail({
     if (r[key] === value) return;
     setSaving(key);
     const prev = r;
-    setR({ ...r, [key]: value });
+    // Mirror the server's pricing rules locally for instant feedback (same pure
+    // formula, so they agree): editing the total marks it custom; clearing that
+    // flag or changing a pricing input re-derives the total.
+    const next = { ...r, [key]: value };
+    if (key === "total_rent") {
+      next.rent_is_custom = true;
+    } else if (key === "rent_is_custom" && value === false) {
+      next.total_rent = computeReservationTotal(next);
+    } else if (PRICING_INPUTS.includes(key) && !next.rent_is_custom) {
+      next.total_rent = computeReservationTotal(next);
+    }
+    setR(next);
     try {
       await updateReservation(r.id, { [key]: value } as Partial<Editable>);
     } catch (e) {
@@ -191,14 +209,6 @@ export function ReservationDetail({
             onSave={(v) => saveDate("check_out", v)}
           />
         </FieldRow>
-        <FieldRow icon="money" label="Total rent">
-          <MoneyField
-            value={r.total_rent}
-            format={formatMoney}
-            busy={saving === "total_rent"}
-            onSave={(v) => save("total_rent", v)}
-          />
-        </FieldRow>
       </RailSection>
 
       <DangerRow label="Delete reservation" onConfirm={remove} />
@@ -225,10 +235,10 @@ export function ReservationDetail({
                     items={[
                       {
                         label: "Nights",
-                        value: nights(r.check_in, r.check_out),
+                        value: nightsBetween(r.check_in, r.check_out),
                       },
                       {
-                        label: "Total rent",
+                        label: "Total",
                         value:
                           r.total_rent != null
                             ? formatMoney(r.total_rent)
@@ -236,6 +246,13 @@ export function ReservationDetail({
                       },
                       { label: "Payout", value: paidState, tone: paidTone },
                     ]}
+                  />
+
+                  <PricingBreakdown
+                    r={r}
+                    saving={saving}
+                    onSave={save}
+                    onRecalc={() => save("rent_is_custom", false)}
                   />
 
                   <MainSection
@@ -324,6 +341,116 @@ export function ReservationDetail({
         />
       </RecordBody>
       <RecordToast message={toast} onDismiss={() => setToast(null)} />
+    </div>
+  );
+}
+
+/* ---------- pricing breakdown ---------- */
+
+function PricingBreakdown({
+  r,
+  saving,
+  onSave,
+  onRecalc,
+}: {
+  r: Reservation;
+  saving: keyof Editable | null;
+  onSave: <K extends keyof Editable>(key: K, value: Editable[K]) => void;
+  onRecalc: () => void;
+}) {
+  const n = nightsBetween(r.check_in, r.check_out);
+  const nightly = nightlyRate(r.monthly_rent);
+  const subtotal = rentSubtotal(r.monthly_rent, r.check_in, r.check_out);
+
+  return (
+    <MainSection
+      title="Pricing"
+      action={
+        r.rent_is_custom ? (
+          <button
+            onClick={onRecalc}
+            className="text-[12px] text-accent transition-opacity hover:opacity-80"
+          >
+            Recalculate
+          </button>
+        ) : (
+          <span className="text-[12px] text-faint">Auto · 30.5-day month</span>
+        )
+      }
+    >
+      <div className="divide-y divide-line rounded-lg border border-line text-[13px]">
+        <PriceLine label="Monthly rent" hint="basis">
+          <MoneyField
+            value={r.monthly_rent}
+            format={formatMoney}
+            busy={saving === "monthly_rent"}
+            onSave={(v) => onSave("monthly_rent", v)}
+          />
+        </PriceLine>
+        <PriceLine
+          label="Rent"
+          hint={`${n} ${n === 1 ? "night" : "nights"} × ${formatMoney(nightly)}`}
+        >
+          <span className="block px-1.5 py-1 tabular-nums text-ink">
+            {formatMoney(subtotal)}
+          </span>
+        </PriceLine>
+        <PriceLine label="Cleaning fee">
+          <MoneyField
+            value={r.cleaning_fee}
+            format={formatMoney}
+            busy={saving === "cleaning_fee"}
+            onSave={(v) => onSave("cleaning_fee", v)}
+          />
+        </PriceLine>
+        <PriceLine label="Pet fee">
+          <MoneyField
+            value={r.pet_fee}
+            format={formatMoney}
+            busy={saving === "pet_fee"}
+            onSave={(v) => onSave("pet_fee", v)}
+          />
+        </PriceLine>
+        <PriceLine label="Total" strong>
+          <span className="flex items-center gap-2">
+            {r.rent_is_custom && (
+              <span className="rounded bg-hover px-1 text-[11px] text-muted">
+                custom
+              </span>
+            )}
+            <MoneyField
+              value={r.total_rent}
+              format={formatMoney}
+              busy={saving === "total_rent"}
+              onSave={(v) => onSave("total_rent", v)}
+            />
+          </span>
+        </PriceLine>
+      </div>
+    </MainSection>
+  );
+}
+
+function PriceLine({
+  label,
+  hint,
+  strong,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  strong?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-3 py-1.5">
+      <div className="min-w-0">
+        <span className={strong ? "font-medium text-ink" : "text-muted"}>
+          {label}
+        </span>
+        {hint && <span className="ml-2 text-[12px] text-faint">{hint}</span>}
+      </div>
+      <div className="w-40 shrink-0">{children}</div>
     </div>
   );
 }

@@ -247,6 +247,14 @@ export function PropertyDetail({
             onSave={(v) => save("cleaning_fee", v)}
           />
         </FieldRow>
+        <FieldRow icon="money" label="Pet fee">
+          <MoneyField
+            value={p.pet_fee}
+            format={formatMoney}
+            busy={saving === "pet_fee"}
+            onSave={(v) => save("pet_fee", v)}
+          />
+        </FieldRow>
         <FieldRow icon="user" label="Cleaner">
           <TextField
             value={p.cleaner_name}
