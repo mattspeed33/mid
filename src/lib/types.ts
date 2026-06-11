@@ -144,6 +144,8 @@ export interface Reservation {
   cleaning_fee: number | null;
   pet_fee: number | null;
   rent_is_custom: boolean;
+  lease_url: string | null;
+  checkout_url: string | null; // manual Stripe Payment Link for now
   notes: string | null;
   external_uid: string | null; // iCal UID; null for manual rows
   feed_id: string | null;

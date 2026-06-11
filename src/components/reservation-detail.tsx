@@ -220,6 +220,23 @@ export function ReservationDetail({
         </FieldRow>
       </RailSection>
 
+      <RailSection label="Booking links">
+        <FieldRow icon="note" label="Lease URL">
+          <TextField
+            value={r.lease_url}
+            busy={saving === "lease_url"}
+            onSave={(v) => save("lease_url", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="money" label="Payment link">
+          <TextField
+            value={r.checkout_url}
+            busy={saving === "checkout_url"}
+            onSave={(v) => save("checkout_url", v)}
+          />
+        </FieldRow>
+      </RailSection>
+
       <DangerRow label="Delete reservation" onConfirm={remove} />
     </>
   );

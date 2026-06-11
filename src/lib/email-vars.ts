@@ -26,6 +26,8 @@ export const EMAIL_VARIABLES: { token: string; label: string }[] = [
   { token: "trash_day", label: "Trash day" },
   { token: "house_rules", label: "House rules" },
   { token: "company_name", label: "Company name" },
+  { token: "lease_link", label: "Lease link" },
+  { token: "stripe_checkout_link", label: "Stripe checkout link" },
 ];
 
 function wifi(network: string | null, password: string | null): string {
@@ -69,6 +71,8 @@ export function buildContext({
     trash_day: property?.trash_day ?? "",
     house_rules: property?.house_rules ?? "",
     company_name: settings.company_name,
+    lease_link: reservation?.lease_url ?? "",
+    stripe_checkout_link: reservation?.checkout_url ?? "",
   };
 }
 
@@ -92,6 +96,8 @@ export const SAMPLE_CONTEXT: Record<string, string> = {
   trash_day: "Tuesday",
   house_rules: "No smoking · Quiet hours 10pm–8am",
   company_name: "Modernova",
+  lease_link: "https://modernovahomes.com/lease/abc123",
+  stripe_checkout_link: "https://checkout.stripe.com/c/pay/abc123",
 };
 
 export function renderTemplate(
