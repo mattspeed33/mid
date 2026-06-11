@@ -408,7 +408,8 @@ export type IconName =
   | "bath"
   | "car"
   | "trash"
-  | "phone";
+  | "phone"
+  | "mail";
 
 export function FieldRow({
   icon,
@@ -964,6 +965,13 @@ function FieldIcon({ name }: { name: IconName }) {
           d="M5 2.5 6.5 6 5 7.5a8 8 0 0 0 3.5 3.5L10 9.5 13.5 11v2a1 1 0 0 1-1.1 1A10.5 10.5 0 0 1 3 4.6 1 1 0 0 1 4 3.5h1Z"
           {...p}
         />,
+      );
+    case "mail":
+      return wrap(
+        <>
+          <rect x="2" y="3.5" width="12" height="9" rx="1.5" {...p} />
+          <path d="M2.5 4.5 8 8.5l5.5-4" {...p} />
+        </>,
       );
   }
 }

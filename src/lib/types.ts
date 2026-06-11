@@ -136,6 +136,7 @@ export interface Reservation {
   check_in: string; // ISO date
   check_out: string; // ISO date (exclusive — nights = check_out - check_in)
   status: ReservationStatus;
+  guest_email: string | null;
   total_rent: number | null;
   // Pricing: snapshots of the property's values at booking time; total_rent is
   // derived from these + the stay length on a 30.5-day month, unless overridden.
@@ -283,6 +284,10 @@ export interface Settings {
   default_category: Category;
   default_entity: Entity | null;
   fiscal_year_start_month: number;
+  from_name: string | null;
+  from_email: string | null;
+  reply_to: string | null;
+  inbound_domain: string | null;
   updated_at: string;
 }
 
@@ -299,6 +304,10 @@ export const DEFAULT_SETTINGS: Settings = {
   default_category: "Other",
   default_entity: null,
   fiscal_year_start_month: 1,
+  from_name: null,
+  from_email: null,
+  reply_to: null,
+  inbound_domain: null,
   updated_at: "",
 };
 
@@ -318,13 +327,30 @@ export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
 export interface MessageThread {
   id: string;
   guest_name: string | null;
+  guest_email: string | null;
   property_id: string | null;
   reservation_id: string | null;
   channel: Platform;
+  reply_token: string | null;
   archived: boolean;
   last_message_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface EmailSend {
+  id: string;
+  reservation_id: string | null;
+  thread_id: string | null;
+  automation_id: string | null;
+  template_id: string | null;
+  to_email: string;
+  subject: string | null;
+  body: string | null;
+  status: string;
+  provider_id: string | null;
+  error: string | null;
+  created_at: string;
 }
 
 export interface Message {

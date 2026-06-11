@@ -171,6 +171,13 @@ export function ReservationDetail({
             onSave={(v) => save("guest_name", v)}
           />
         </FieldRow>
+        <FieldRow icon="mail" label="Email">
+          <TextField
+            value={r.guest_email}
+            busy={saving === "guest_email"}
+            onSave={(v) => save("guest_email", v)}
+          />
+        </FieldRow>
         <FieldRow icon="globe" label="Platform">
           <SelectField
             value={r.platform}

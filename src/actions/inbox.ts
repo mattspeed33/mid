@@ -54,9 +54,10 @@ export async function getThreadWithMessages(
 }
 
 export async function createThread(): Promise<MessageThread> {
+  const reply_token = crypto.randomUUID().replace(/-/g, "");
   const { data, error } = await supabase
     .from("message_threads")
-    .insert({ channel: "Other" })
+    .insert({ channel: "Other", reply_token })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -69,7 +70,12 @@ export async function updateThread(
   patch: Partial<
     Pick<
       MessageThread,
-      "guest_name" | "property_id" | "reservation_id" | "channel" | "archived"
+      | "guest_name"
+      | "guest_email"
+      | "property_id"
+      | "reservation_id"
+      | "channel"
+      | "archived"
     >
   >,
 ): Promise<void> {

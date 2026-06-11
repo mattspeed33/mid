@@ -12,6 +12,7 @@ import {
 } from "@/lib/types";
 import { formatMoney } from "@/lib/format";
 import { updateEntityPref, updateSettings } from "@/actions/settings";
+import { sendTest } from "@/actions/email";
 import {
   FieldRow,
   MoneyField,
@@ -53,9 +54,11 @@ const SELECT =
 export function SettingsView({
   settings,
   entityPrefs,
+  emailKeyConfigured,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
+  emailKeyConfigured: boolean;
 }) {
   const [s, setS] = useState(settings);
   const [prefs, setPrefs] = useState<Record<Entity, EntityPref | undefined>>(
@@ -66,6 +69,23 @@ export function SettingsView({
     },
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [testTo, setTestTo] = useState("");
+  const [testing, setTesting] = useState(false);
+
+  async function runTest() {
+    const to = testTo.trim();
+    if (!to) return;
+    setTesting(true);
+    try {
+      const res = await sendTest(to);
+      setToast(res.ok ? `Test sent to ${to}.` : res.error || "Test failed.");
+    } catch (e) {
+      setToast("Test failed.");
+      console.error(e);
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function save<K extends keyof Settings>(key: K, value: Settings[K]) {
     if (s[key] === value) return;
@@ -134,6 +154,77 @@ export function SettingsView({
                   />
                 </FieldRow>
               </Card>
+            ),
+          },
+          {
+            id: "email",
+            label: "Email",
+            content: (
+              <>
+                <div className="mb-3 flex items-center gap-2 text-[12px]">
+                  <span
+                    className={
+                      emailKeyConfigured ? "text-income" : "text-muted"
+                    }
+                  >
+                    {emailKeyConfigured
+                      ? "● API key configured"
+                      : "○ No API key — set RESEND_API_KEY in the environment"}
+                  </span>
+                </div>
+                <Card>
+                  <FieldRow icon="building" label="From name">
+                    <TextField
+                      value={s.from_name}
+                      onSave={(v) => save("from_name", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="mail" label="From email">
+                    <TextField
+                      value={s.from_email}
+                      onSave={(v) => save("from_email", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="mail" label="Reply-to">
+                    <TextField
+                      value={s.reply_to}
+                      onSave={(v) => save("reply_to", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="globe" label="Inbound domain">
+                    <TextField
+                      value={s.inbound_domain}
+                      onSave={(v) => save("inbound_domain", v)}
+                    />
+                  </FieldRow>
+                </Card>
+                <p className="mt-2 text-[12px] text-muted">
+                  From email must be on your verified Resend domain (e.g.
+                  hello@modernovahomes.com). Inbound domain powers reply capture
+                  later.
+                </p>
+                <div className="card mt-3 p-4">
+                  <div className="mb-2 text-[13px] font-medium text-ink">
+                    Send a test
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="email"
+                      value={testTo}
+                      onChange={(e) => setTestTo(e.target.value)}
+                      placeholder="you@email.com"
+                      className={`${SELECT} flex-1`}
+                    />
+                    <button
+                      onClick={runTest}
+                      disabled={testing || !testTo.trim()}
+                      className="btn btn-primary"
+                    >
+                      {testing ? "Sending…" : "Send test"}
+                    </button>
+                  </div>
+                </div>
+              </>
             ),
           },
           {

@@ -9,6 +9,7 @@ import {
   deleteThread,
   updateThread,
 } from "@/actions/inbox";
+import { sendToThread } from "@/actions/email";
 import {
   MESSAGE_DIRECTIONS,
   PLATFORMS,
@@ -154,9 +155,15 @@ function Conversation({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [guest, setGuest] = useState(thread.guest_name ?? "");
+  const [email, setEmail] = useState(thread.guest_email ?? "");
   const [body, setBody] = useState("");
+  const [subject, setSubject] = useState("");
   const [direction, setDirection] = useState<MessageDirection>("received");
   const [armed, setArmed] = useState(false);
+
+  // "Sent" with a guest email becomes a real outbound email; otherwise the
+  // composer just logs the message.
+  const emailMode = direction === "sent" && !!thread.guest_email;
 
   function patch(p: Parameters<typeof updateThread>[1]) {
     startTransition(async () => {
@@ -173,13 +180,30 @@ function Conversation({
   function send() {
     const text = body.trim();
     if (!text) return;
+    const subj = subject.trim();
     setBody("");
+    setSubject("");
     startTransition(async () => {
       try {
-        await addMessage(thread.id, direction, text);
+        if (emailMode) {
+          const res = await sendToThread(
+            thread.id,
+            subj || `Message from your host`,
+            text,
+          );
+          if (!res.ok) {
+            setBody(text);
+            setSubject(subj);
+            onError(res.error || "Couldn't send the email.");
+            return;
+          }
+        } else {
+          await addMessage(thread.id, direction, text);
+        }
         router.refresh();
       } catch (e) {
         setBody(text);
+        setSubject(subj);
         onError("Couldn't send. Check your connection.");
         console.error(e);
       }
@@ -242,6 +266,14 @@ function Conversation({
             )}
           </div>
         </div>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onBlur={() => patch({ guest_email: email.trim() || null })}
+          placeholder="guest@email.com"
+          className="mt-1 w-full bg-transparent text-[13px] text-muted outline-none placeholder:text-faint"
+        />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <select
             value={thread.channel}
@@ -319,6 +351,14 @@ function Conversation({
             </button>
           ))}
         </div>
+        {emailMode && (
+          <input
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Subject"
+            className="mb-2 w-full rounded-md border border-line bg-app px-3 py-1.5 text-[13px] text-ink outline-none transition-colors focus:border-accent"
+          />
+        )}
         <div className="flex items-end gap-2">
           <textarea
             value={body}
@@ -331,7 +371,9 @@ function Conversation({
               direction === "note"
                 ? "Log an internal note…"
                 : direction === "sent"
-                  ? "What you sent the guest…"
+                  ? emailMode
+                    ? "Write the email to the guest…"
+                    : "What you sent the guest… (add an email above to send)"
                   : "What the guest said…"
             }
             className="min-h-[40px] flex-1 resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
@@ -341,7 +383,7 @@ function Conversation({
             disabled={!body.trim()}
             className="btn btn-primary"
           >
-            Add
+            {emailMode ? "Send email" : "Add"}
           </button>
         </div>
       </div>
