@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { logEvent, logPatch } from "@/actions/events";
 import { supabase } from "@/lib/supabase";
 import { fetchFeed, statusFromDates } from "@/lib/ical";
 import type {
@@ -74,6 +75,12 @@ export async function createReservation(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+  await logEvent({
+    recordType: "reservation",
+    recordId: data.id,
+    verb: "created",
+    detail: "Created reservation",
+  });
   revalidatePath("/reservations");
   revalidatePath("/calendar");
   return data as Reservation;
@@ -90,6 +97,7 @@ export async function updateReservation(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+  await logPatch("reservation", id, patch);
   revalidatePath("/reservations");
   revalidatePath(`/reservations/${id}`);
   revalidatePath("/calendar");
@@ -176,16 +184,35 @@ export async function syncFeeds(propertyId?: string): Promise<SyncResult> {
               })
               .eq("id", ex.id);
             if (ue) throw new Error(ue.message);
+            await logEvent({
+              recordType: "reservation",
+              recordId: ex.id as string,
+              verb: "synced",
+              detail: "Updated from iCal feed",
+              actor: "iCal sync",
+            });
             result.updated += 1;
           }
         }
       }
 
       if (toInsert.length) {
-        const { error: ie } = await supabase
+        const { data: inserted, error: ie } = await supabase
           .from("reservations")
-          .insert(toInsert);
+          .insert(toInsert)
+          .select("id");
         if (ie) throw new Error(ie.message);
+        await Promise.all(
+          (inserted ?? []).map((row) =>
+            logEvent({
+              recordType: "reservation",
+              recordId: row.id as string,
+              verb: "synced",
+              detail: "Added from iCal feed",
+              actor: "iCal sync",
+            }),
+          ),
+        );
         result.added += toInsert.length;
       }
 

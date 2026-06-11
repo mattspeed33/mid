@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { logEvent, logPatch } from "@/actions/events";
 import type { Property, PropertyInput } from "@/lib/types";
 
 export async function listProperties(): Promise<Property[]> {
@@ -37,6 +38,12 @@ export async function createProperty(): Promise<Property> {
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+  await logEvent({
+    recordType: "property",
+    recordId: data.id,
+    verb: "created",
+    detail: "Created property",
+  });
   revalidatePath("/properties");
   return data as Property;
 }
@@ -53,6 +60,7 @@ export async function updateProperty(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+  await logPatch("property", id, patch);
   revalidatePath("/properties");
   revalidatePath(`/properties/${id}`);
   return data as Property;

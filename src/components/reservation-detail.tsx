@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition, type ReactNode } from "react";
 import {
   deleteReservation,
   updateReservation,
@@ -16,32 +15,62 @@ import {
   type Transaction,
 } from "@/lib/types";
 import { formatDate, formatMoney } from "@/lib/format";
+import { platformColor } from "@/components/platform-badge";
+import {
+  DangerRow,
+  DateField,
+  FieldRow,
+  Highlights,
+  MainSection,
+  MoneyField,
+  RailHeader,
+  RailSection,
+  RecordBody,
+  RecordTopBar,
+  SelectField,
+  Tabs,
+  TextField,
+  siblingNav,
+  useRouter,
+} from "@/components/record-view";
 
 type Editable = Omit<Reservation, "id" | "created_at" | "updated_at">;
+
+function nights(checkIn: string, checkOut: string): number {
+  return Math.max(
+    0,
+    Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000),
+  );
+}
 
 export function ReservationDetail({
   reservation,
   propertyName,
+  siblingIds,
   linkedPayouts,
   candidates,
+  activitySlot,
 }: {
   reservation: Reservation;
   propertyName: string;
+  siblingIds: string[];
   linkedPayouts: Transaction[];
   candidates: Transaction[];
+  activitySlot: ReactNode;
 }) {
   const router = useRouter();
   const [r, setR] = useState(reservation);
+  const [notesDraft, setNotesDraft] = useState(reservation.notes ?? "");
   const [pending, startTransition] = useTransition();
 
   async function save<K extends keyof Editable>(key: K, value: Editable[K]) {
     if (r[key] === value) return;
-    const next = { ...r, [key]: value };
-    setR(next);
+    const prev = r;
+    setR({ ...r, [key]: value });
     try {
       await updateReservation(r.id, { [key]: value } as Partial<Editable>);
     } catch (e) {
-      setR(r);
+      setR(prev);
       console.error(e);
     }
   }
@@ -65,146 +94,200 @@ export function ReservationDetail({
         : linkedPayouts.length
           ? "Partially paid"
           : "Unpaid";
-  const paidColor =
+  const paidTone: "income" | "expense" | undefined =
     paidState === "Paid"
-      ? "text-income"
+      ? "income"
       : paidState === "Unpaid"
-        ? "text-expense"
-        : "text-muted";
+        ? "expense"
+        : undefined;
 
-  return (
-    <div className="mx-auto max-w-3xl px-8 py-8">
-      <button
-        onClick={() => router.push("/reservations")}
-        className="mb-5 text-[13px] text-muted transition-colors hover:text-ink"
-      >
-        ← Reservations
-      </button>
+  const title = r.guest_name || "Reservation";
+  const nav = siblingNav(siblingIds, r.id, (id) => `/reservations/${id}`);
 
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-[18px] font-semibold text-ink">
-          {r.guest_name || "Reservation"}
-        </h1>
-        <span className="text-[13px] text-muted">{propertyName}</span>
-      </div>
-      {r.external_uid && (
-        <p className="mt-1 text-[12px] text-faint">
-          Synced from {r.platform} iCal · dates update automatically
-        </p>
-      )}
+  const rail = (
+    <>
+      <RailHeader
+        initial={(title[0] || "R").toUpperCase()}
+        tint={platformColor(r.platform)}
+        title={title}
+        onRename={(v) => save("guest_name", v || null)}
+        meta={
+          r.external_uid
+            ? `${propertyName} · synced from ${r.platform}`
+            : propertyName
+        }
+      />
 
-      {/* Details */}
-      <section className="mt-8">
-        <dl className="divide-y divide-line border-y border-line">
-          <TextRow
-            label="Guest"
+      <RailSection label="Record details">
+        <FieldRow icon="building" label="Property">
+          <span className="block px-1.5 py-1 text-[13px] text-ink">
+            {propertyName}
+          </span>
+        </FieldRow>
+        <FieldRow icon="user" label="Guest">
+          <TextField
             value={r.guest_name}
             onSave={(v) => save("guest_name", v)}
           />
-          <SelectRow
-            label="Platform"
+        </FieldRow>
+        <FieldRow icon="globe" label="Platform">
+          <SelectField
             value={r.platform}
             options={PLATFORMS}
             onSave={(v) => save("platform", v as Platform)}
+            renderValue={(v) => (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: platformColor(v) }}
+                />
+                {v}
+              </span>
+            )}
           />
-          <SelectRow
-            label="Status"
+        </FieldRow>
+        <FieldRow icon="status" label="Status">
+          <SelectField
             value={r.status}
             options={RESERVATION_STATUSES}
             onSave={(v) => save("status", v as ReservationStatus)}
+            renderValue={(v) => v}
           />
-          <DateRow
-            label="Check-in"
-            value={r.check_in}
-            onSave={(v) => v && save("check_in", v)}
-          />
-          <DateRow
-            label="Check-out"
+        </FieldRow>
+        <FieldRow icon="calendar" label="Check-in">
+          <DateField value={r.check_in} onSave={(v) => v && save("check_in", v)} />
+        </FieldRow>
+        <FieldRow icon="calendar" label="Check-out">
+          <DateField
             value={r.check_out}
             onSave={(v) => v && save("check_out", v)}
           />
-          <MoneyRow
-            label="Total rent"
+        </FieldRow>
+        <FieldRow icon="money" label="Total rent">
+          <MoneyField
             value={r.total_rent}
+            format={formatMoney}
             onSave={(v) => save("total_rent", v)}
           />
-        </dl>
-      </section>
+        </FieldRow>
+      </RailSection>
 
-      {/* Notes */}
-      <section className="mt-8">
-        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-faint">
-          Notes
-        </h2>
-        <NotesRow value={r.notes} onSave={(v) => save("notes", v)} />
-      </section>
+      <DangerRow label="Delete reservation" onConfirm={remove} />
+    </>
+  );
 
-      {/* Reconciliation */}
-      <section className="mt-9">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-            Payout reconciliation
-          </h2>
-          <span className={`text-[13px] font-medium ${paidColor}`}>
-            {paidState}
-            {r.total_rent != null && (
-              <span className="ml-2 font-normal text-faint">
-                {formatMoney(linkedTotal)} of {formatMoney(r.total_rent)}
-              </span>
-            )}
-          </span>
-        </div>
+  return (
+    <div className="flex min-h-full flex-col">
+      <RecordTopBar
+        parent={{ label: "Reservations", href: "/reservations" }}
+        title={title}
+        nav={nav}
+        favoriteKey={`reservation:${r.id}`}
+      />
+      <RecordBody rail={rail}>
+        <Tabs
+          tabs={[
+            {
+              id: "overview",
+              label: "Overview",
+              content: (
+                <>
+                  <Highlights
+                    items={[
+                      {
+                        label: "Nights",
+                        value: nights(r.check_in, r.check_out),
+                      },
+                      {
+                        label: "Total rent",
+                        value:
+                          r.total_rent != null
+                            ? formatMoney(r.total_rent)
+                            : "—",
+                      },
+                      { label: "Payout", value: paidState, tone: paidTone },
+                    ]}
+                  />
 
-        {linkedPayouts.length > 0 && (
-          <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
-            {linkedPayouts.map((t) => (
-              <li
-                key={t.id}
-                className="flex items-center justify-between px-3 py-2 text-[13px]"
-              >
-                <span className="text-muted tabular-nums">
-                  {formatDate(t.date)}
-                </span>
-                <span className="flex-1 px-3 text-ink">{t.payee}</span>
-                <span className="tabular-nums text-income">
-                  {formatMoney(t.amount)}
-                </span>
-                <button
-                  onClick={() =>
-                    startTransition(async () => {
-                      await linkPayout(t.id, null);
-                      router.refresh();
-                    })
-                  }
-                  className="ml-3 text-[12px] text-muted transition-colors hover:text-expense"
-                >
-                  Unlink
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                  <MainSection
+                    title="Payout reconciliation"
+                    action={
+                      r.total_rent != null && (
+                        <span className="text-[12px] text-faint tabular-nums">
+                          {formatMoney(linkedTotal)} of{" "}
+                          {formatMoney(r.total_rent)}
+                        </span>
+                      )
+                    }
+                  >
+                    {linkedPayouts.length > 0 && (
+                      <ul className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                        {linkedPayouts.map((t) => (
+                          <li
+                            key={t.id}
+                            className="flex items-center justify-between px-3 py-2 text-[13px]"
+                          >
+                            <span className="text-muted tabular-nums">
+                              {formatDate(t.date)}
+                            </span>
+                            <span className="flex-1 px-3 text-ink">
+                              {t.payee}
+                            </span>
+                            <span className="tabular-nums text-income">
+                              {formatMoney(t.amount)}
+                            </span>
+                            <button
+                              onClick={() =>
+                                startTransition(async () => {
+                                  await linkPayout(t.id, null);
+                                  router.refresh();
+                                })
+                              }
+                              className="ml-3 text-[12px] text-muted transition-colors hover:text-expense"
+                            >
+                              Unlink
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-        <LinkPayout
-          candidates={candidates}
-          disabled={pending}
-          onLink={(txnId) =>
-            startTransition(async () => {
-              await linkPayout(txnId, r.id);
-              router.refresh();
-            })
-          }
+                    <LinkPayout
+                      candidates={candidates}
+                      disabled={pending}
+                      onLink={(txnId) =>
+                        startTransition(async () => {
+                          await linkPayout(txnId, r.id);
+                          router.refresh();
+                        })
+                      }
+                    />
+                  </MainSection>
+                </>
+              ),
+            },
+            {
+              id: "activity",
+              label: "Activity",
+              content: <MainSection title="Activity">{activitySlot}</MainSection>,
+            },
+            {
+              id: "notes",
+              label: "Notes",
+              content: (
+                <textarea
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  onBlur={() => save("notes", notesDraft.trim() || null)}
+                  rows={8}
+                  placeholder="Add notes…"
+                  className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
+                />
+              ),
+            },
+          ]}
         />
-      </section>
-
-      <div className="mt-12 border-t border-line pt-5">
-        <button
-          onClick={remove}
-          className="text-[13px] text-expense transition-opacity hover:opacity-80"
-        >
-          Delete reservation
-        </button>
-      </div>
+      </RecordBody>
     </div>
   );
 }
@@ -223,9 +306,8 @@ function LinkPayout({
   const [sel, setSel] = useState("");
   if (candidates.length === 0) {
     return (
-      <p className="text-[13px] text-faint">
-        No matching income transactions found near these dates for this
-        property.
+      <p className="text-[13px] text-muted">
+        No matching income transactions found near these dates for this property.
       </p>
     );
   }
@@ -251,185 +333,5 @@ function LinkPayout({
         Link
       </button>
     </div>
-  );
-}
-
-/* ---------- field primitives ---------- */
-
-function Row({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-4 py-2.5">
-      <dt className="w-32 shrink-0 text-[13px] text-muted">{label}</dt>
-      <dd className="min-w-0 flex-1 text-[14px] text-ink">{children}</dd>
-    </div>
-  );
-}
-
-function TextRow({
-  label,
-  value,
-  onSave,
-}: {
-  label: string;
-  value: string | null;
-  onSave: (v: string | null) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value ?? "");
-  return (
-    <Row label={label}>
-      {editing ? (
-        <input
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            setEditing(false);
-            onSave(draft.trim() || null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            if (e.key === "Escape") {
-              setDraft(value ?? "");
-              setEditing(false);
-            }
-          }}
-          className="w-full rounded border border-accent bg-app px-2 py-1 text-[14px] text-ink outline-none"
-        />
-      ) : (
-        <button
-          onClick={() => {
-            setDraft(value ?? "");
-            setEditing(true);
-          }}
-          className={`-mx-2 w-full rounded px-2 py-1 text-left transition-colors hover:bg-hover ${value ? "text-ink" : "text-faint"}`}
-        >
-          {value || "Add"}
-        </button>
-      )}
-    </Row>
-  );
-}
-
-function SelectRow({
-  label,
-  value,
-  options,
-  onSave,
-}: {
-  label: string;
-  value: string;
-  options: readonly string[];
-  onSave: (v: string) => void;
-}) {
-  return (
-    <Row label={label}>
-      <select
-        value={value}
-        onChange={(e) => onSave(e.target.value)}
-        className="-ml-2 rounded border border-transparent bg-transparent px-2 py-1 text-[14px] text-ink transition-colors hover:border-line focus:border-accent"
-      >
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
-    </Row>
-  );
-}
-
-function DateRow({
-  label,
-  value,
-  onSave,
-}: {
-  label: string;
-  value: string;
-  onSave: (v: string) => void;
-}) {
-  return (
-    <Row label={label}>
-      <input
-        type="date"
-        value={value}
-        onChange={(e) => onSave(e.target.value)}
-        className="-ml-2 rounded border border-transparent bg-transparent px-2 py-1 text-[14px] tabular-nums text-ink transition-colors hover:border-line focus:border-accent"
-      />
-    </Row>
-  );
-}
-
-function MoneyRow({
-  label,
-  value,
-  onSave,
-}: {
-  label: string;
-  value: number | null;
-  onSave: (v: number | null) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value?.toString() ?? "");
-  return (
-    <Row label={label}>
-      {editing ? (
-        <input
-          autoFocus
-          inputMode="decimal"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            setEditing(false);
-            const n = parseFloat(draft.replace(/[$,\s]/g, ""));
-            onSave(Number.isFinite(n) ? n : null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            if (e.key === "Escape") {
-              setDraft(value?.toString() ?? "");
-              setEditing(false);
-            }
-          }}
-          className="w-40 rounded border border-accent bg-app px-2 py-1 text-[14px] tabular-nums text-ink outline-none"
-        />
-      ) : (
-        <button
-          onClick={() => {
-            setDraft(value?.toString() ?? "");
-            setEditing(true);
-          }}
-          className={`-mx-2 rounded px-2 py-1 text-left tabular-nums transition-colors hover:bg-hover ${value != null ? "text-ink" : "text-faint"}`}
-        >
-          {value != null ? formatMoney(value) : "Add"}
-        </button>
-      )}
-    </Row>
-  );
-}
-
-function NotesRow({
-  value,
-  onSave,
-}: {
-  value: string | null;
-  onSave: (v: string | null) => void;
-}) {
-  const [draft, setDraft] = useState(value ?? "");
-  return (
-    <textarea
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => onSave(draft.trim() || null)}
-      rows={3}
-      placeholder="Add notes…"
-      className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[14px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
-    />
   );
 }

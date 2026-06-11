@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { logEvent } from "@/actions/events";
+import { formatMoney } from "@/lib/format";
 import type { Entity, ReviewRow, Transaction } from "@/lib/types";
 
 export interface TxnFilters {
@@ -170,13 +172,43 @@ export async function linkPayout(
   transactionId: string,
   reservationId: string | null,
 ): Promise<void> {
+  // Capture the payout (and, when unlinking, the reservation it's leaving) so
+  // the activity log can describe what happened on the affected reservation.
+  const { data: txn } = await supabase
+    .from("transactions")
+    .select("payee, amount, reservation_id")
+    .eq("id", transactionId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("transactions")
     .update({ reservation_id: reservationId })
     .eq("id", transactionId);
   if (error) throw new Error(error.message);
+
+  if (txn) {
+    const summary = `${txn.payee} · ${formatMoney(Number(txn.amount))}`;
+    if (reservationId) {
+      await logEvent({
+        recordType: "reservation",
+        recordId: reservationId,
+        verb: "linked",
+        detail: `Linked payout — ${summary}`,
+      });
+    } else if (txn.reservation_id) {
+      await logEvent({
+        recordType: "reservation",
+        recordId: txn.reservation_id as string,
+        verb: "unlinked",
+        detail: `Unlinked payout — ${summary}`,
+      });
+    }
+  }
+
   revalidatePath("/transactions");
   if (reservationId) revalidatePath(`/reservations/${reservationId}`);
+  if (txn?.reservation_id)
+    revalidatePath(`/reservations/${txn.reservation_id}`);
   revalidatePath("/reservations");
 }
 

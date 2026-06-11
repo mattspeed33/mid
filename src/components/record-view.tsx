@@ -1,0 +1,723 @@
+"use client";
+
+// Attio-style record shell, shared by the property and reservation records.
+// Three zones: a full-width top bar (breadcrumb · prev/next · favorite), a
+// left "Record Details" rail of icon-led inline-editable fields, and a tabbed
+// main area. Field primitives live here so both records share one vocabulary.
+//
+// Density and chrome mirror Attio: 13px values, hairline dividers, leading
+// field icons, "Set a value…" empties (in `muted`, not `faint`, so they clear
+// the 4.5:1 contrast floor), and quiet state-only motion.
+
+import {
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+/* ============================ top bar ============================ */
+
+export function RecordTopBar({
+  parent,
+  title,
+  nav,
+  favoriteKey,
+}: {
+  parent: { label: string; href: string };
+  title: string;
+  nav?: { index: number; total: number; prevHref?: string; nextHref?: string };
+  favoriteKey?: string;
+}) {
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-5">
+      <Link
+        href={parent.href}
+        className="text-[13px] text-muted transition-colors hover:text-ink"
+      >
+        {parent.label}
+      </Link>
+      <span className="text-faint">/</span>
+      <span className="truncate text-[13px] text-ink">{title}</span>
+      {favoriteKey && <FavoriteStar recordKey={favoriteKey} />}
+
+      {nav && nav.total > 1 && (
+        <div className="ml-auto flex items-center gap-1 text-[12px] text-faint">
+          <NavArrow href={nav.prevHref} dir="prev" />
+          <span className="tabular-nums px-0.5">
+            {nav.index + 1} <span className="text-faint/70">of</span> {nav.total}
+          </span>
+          <NavArrow href={nav.nextHref} dir="next" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NavArrow({ href, dir }: { href?: string; dir: "prev" | "next" }) {
+  const path =
+    dir === "prev" ? "M9.5 3.5 5 8l4.5 4.5" : "M6.5 3.5 11 8l-4.5 4.5";
+  const cls =
+    "flex h-6 w-6 items-center justify-center rounded-md transition-colors";
+  const glyph = (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden>
+      <path
+        d={path}
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+  if (!href) {
+    return (
+      <span className={`${cls} cursor-not-allowed text-line-strong`} aria-disabled>
+        {glyph}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={href}
+      aria-label={dir === "prev" ? "Previous record" : "Next record"}
+      className={`${cls} text-muted hover:bg-hover hover:text-ink`}
+    >
+      {glyph}
+    </Link>
+  );
+}
+
+function FavoriteStar({ recordKey }: { recordKey: string }) {
+  const [on, setOn] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const set = JSON.parse(localStorage.getItem("mn:favorites") ?? "[]");
+      setOn(Array.isArray(set) && set.includes(recordKey));
+    } catch {
+      /* ignore malformed storage */
+    }
+    setReady(true);
+  }, [recordKey]);
+
+  function toggle() {
+    const next = !on;
+    setOn(next);
+    try {
+      const set: string[] = JSON.parse(
+        localStorage.getItem("mn:favorites") ?? "[]",
+      );
+      const updated = next
+        ? Array.from(new Set([...set, recordKey]))
+        : set.filter((k) => k !== recordKey);
+      localStorage.setItem("mn:favorites", JSON.stringify(updated));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <button
+      onClick={toggle}
+      aria-pressed={on}
+      aria-label={on ? "Remove from favorites" : "Add to favorites"}
+      className={`ml-1 flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-hover ${
+        ready ? "opacity-100" : "opacity-0"
+      } ${on ? "text-accent" : "text-faint hover:text-muted"}`}
+    >
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
+        <path
+          d="M8 1.8l1.78 3.84 4.22.52-3.1 2.9.82 4.14L8 11.2 4.28 13.2l.82-4.14-3.1-2.9 4.22-.52L8 1.8Z"
+          fill={on ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+/* ============================ layout ============================ */
+
+export function RecordBody({
+  rail,
+  children,
+}: {
+  rail: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-1 flex-col lg:flex-row">
+      <aside className="shrink-0 border-b border-line px-5 py-5 lg:w-[320px] lg:border-b-0 lg:border-r">
+        {rail}
+      </aside>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+export function RailHeader({
+  initial,
+  tint,
+  title,
+  onRename,
+  meta,
+}: {
+  initial: string;
+  tint?: string;
+  title: string;
+  onRename?: (v: string) => void;
+  meta?: ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex items-start gap-3">
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[15px] font-semibold text-white"
+        style={{ backgroundColor: tint ?? "var(--color-ink-btn)" }}
+      >
+        {initial}
+      </span>
+      <div className="min-w-0 flex-1">
+        {onRename ? (
+          <InlineTitle value={title} onSave={onRename} />
+        ) : (
+          <h1 className="truncate text-[16px] font-semibold text-ink">{title}</h1>
+        )}
+        {meta && <div className="mt-0.5 text-[12px] text-faint">{meta}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function RailSection({
+  label,
+  children,
+}: {
+  label?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-4 first:mt-0">
+      {label && (
+        <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-faint">
+          {label}
+        </h2>
+      )}
+      <dl>{children}</dl>
+    </section>
+  );
+}
+
+/* ============================ tabs ============================ */
+
+export function Tabs({
+  tabs,
+}: {
+  tabs: { id: string; label: string; count?: number; content: ReactNode }[];
+}) {
+  const [active, setActive] = useState(tabs[0]?.id);
+  return (
+    <>
+      <div className="flex h-11 items-center gap-1 border-b border-line px-5">
+        {tabs.map((t) => {
+          const on = t.id === active;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setActive(t.id)}
+              className={`relative flex h-11 items-center gap-1.5 px-2.5 text-[13px] transition-colors ${
+                on ? "text-ink" : "text-muted hover:text-ink"
+              }`}
+            >
+              {t.label}
+              {t.count != null && (
+                <span
+                  className={`tabular-nums rounded px-1 text-[11px] ${
+                    on ? "bg-selected text-accent" : "bg-hover text-faint"
+                  }`}
+                >
+                  {t.count}
+                </span>
+              )}
+              {on && (
+                <span className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-ink" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="px-6 py-6">
+        {tabs.map((t) => (
+          <div key={t.id} hidden={t.id !== active}>
+            {t.content}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/* ============================ highlights ============================ */
+
+export function Highlights({
+  items,
+}: {
+  items: { label: string; value: ReactNode; tone?: "income" | "expense" }[];
+}) {
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-faint">
+        Highlights
+      </h2>
+      <div className="grid grid-cols-2 gap-x-8 gap-y-5 border-y border-line py-4 sm:grid-cols-3">
+        {items.map((it) => (
+          <div key={it.label} className="min-w-0">
+            <div className="text-[12px] text-faint">{it.label}</div>
+            <div
+              className={`mt-1 tabular-nums text-[18px] font-semibold ${
+                it.tone === "income"
+                  ? "text-income"
+                  : it.tone === "expense"
+                    ? "text-expense"
+                    : "text-ink"
+              }`}
+            >
+              {it.value}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function MainSection({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mb-8 last:mb-0">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/* ============================ field rows ============================ */
+
+export type IconName =
+  | "building"
+  | "tag"
+  | "status"
+  | "pin"
+  | "wifi"
+  | "lock"
+  | "filter"
+  | "money"
+  | "calendar"
+  | "user"
+  | "globe"
+  | "note"
+  | "hash";
+
+export function FieldRow({
+  icon,
+  label,
+  children,
+}: {
+  icon: IconName;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="group flex items-center gap-2 py-px">
+      <span className="flex w-[18px] shrink-0 justify-center text-faint">
+        <FieldIcon name={icon} />
+      </span>
+      <span className="w-[104px] shrink-0 text-[13px] text-muted">{label}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+const EMPTY = "Set a value…";
+
+export function TextField({
+  value,
+  onSave,
+  mono,
+  busy,
+}: {
+  value: string | null;
+  onSave: (v: string | null) => void;
+  mono?: boolean;
+  busy?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          onSave(draft.trim() || null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(value ?? "");
+            setEditing(false);
+          }
+        }}
+        className={`w-full rounded-md border border-accent bg-app px-1.5 py-1 text-[13px] text-ink outline-none ${
+          mono ? "font-mono" : ""
+        }`}
+      />
+    );
+  }
+  return (
+    <FieldButton
+      onClick={() => {
+        setDraft(value ?? "");
+        setEditing(true);
+      }}
+      empty={!value}
+      mono={mono}
+    >
+      {value || EMPTY}
+      {busy && <span className="ml-2 text-faint">…</span>}
+    </FieldButton>
+  );
+}
+
+export function MoneyField({
+  value,
+  format,
+  onSave,
+  busy,
+}: {
+  value: number | null;
+  format: (n: number) => string;
+  onSave: (v: number | null) => void;
+  busy?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value?.toString() ?? "");
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        inputMode="decimal"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          const n = parseFloat(draft.replace(/[$,\s]/g, ""));
+          onSave(Number.isFinite(n) ? n : null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(value?.toString() ?? "");
+            setEditing(false);
+          }
+        }}
+        className="w-full rounded-md border border-accent bg-app px-1.5 py-1 text-[13px] tabular-nums text-ink outline-none"
+      />
+    );
+  }
+  return (
+    <FieldButton
+      onClick={() => {
+        setDraft(value?.toString() ?? "");
+        setEditing(true);
+      }}
+      empty={value == null}
+    >
+      <span className="tabular-nums">{value != null ? format(value) : EMPTY}</span>
+      {busy && <span className="ml-2 text-faint">…</span>}
+    </FieldButton>
+  );
+}
+
+export function DateField({
+  value,
+  onSave,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+}) {
+  return (
+    <input
+      type="date"
+      value={value}
+      onChange={(e) => onSave(e.target.value)}
+      className="-ml-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] tabular-nums text-ink transition-colors hover:bg-hover focus:border-accent focus:outline-none"
+    />
+  );
+}
+
+export function SelectField<T extends string>({
+  value,
+  options,
+  onSave,
+  renderValue,
+}: {
+  value: T;
+  options: readonly T[];
+  onSave: (v: T) => void;
+  renderValue?: (v: T) => ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  if (editing || !renderValue) {
+    return (
+      <select
+        autoFocus={editing}
+        value={value}
+        onChange={(e) => {
+          onSave(e.target.value as T);
+          setEditing(false);
+        }}
+        onBlur={() => setEditing(false)}
+        className="-ml-1.5 w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink transition-colors hover:bg-hover focus:border-accent focus:outline-none"
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <FieldButton onClick={() => setEditing(true)} empty={false}>
+      {renderValue(value)}
+    </FieldButton>
+  );
+}
+
+function FieldButton({
+  onClick,
+  empty,
+  mono,
+  children,
+}: {
+  onClick: () => void;
+  empty: boolean;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`-mx-1.5 flex w-full items-center rounded-md px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-hover ${
+        empty ? "text-muted" : "text-ink"
+      } ${mono ? "font-mono" : ""}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* inline title for the rail header */
+function InlineTitle({
+  value,
+  onSave,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          onSave(draft.trim());
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(value);
+            setEditing(false);
+          }
+        }}
+        className="w-full rounded-md border border-accent bg-app px-1 py-0.5 text-[16px] font-semibold text-ink outline-none"
+      />
+    );
+  }
+  return (
+    <h1
+      onClick={() => {
+        setDraft(value);
+        setEditing(true);
+      }}
+      className="-mx-1 cursor-text truncate rounded px-1 text-[16px] font-semibold text-ink transition-colors hover:bg-hover"
+    >
+      {value}
+    </h1>
+  );
+}
+
+/* ============================ delete affordance ============================ */
+
+export function DangerRow({
+  label,
+  onConfirm,
+}: {
+  label: string;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <button
+        onClick={onConfirm}
+        className="text-[13px] text-expense transition-opacity hover:opacity-80"
+      >
+        {label}
+      </button>
+    </div>
+  );
+}
+
+/* small util so pages can build sibling navigation */
+export function siblingNav(
+  ids: string[],
+  currentId: string,
+  hrefFor: (id: string) => string,
+) {
+  const index = ids.indexOf(currentId);
+  if (index === -1) return undefined;
+  return {
+    index,
+    total: ids.length,
+    prevHref: index > 0 ? hrefFor(ids[index - 1]) : undefined,
+    nextHref: index < ids.length - 1 ? hrefFor(ids[index + 1]) : undefined,
+  };
+}
+
+/* re-export router for callers that delete + redirect */
+export { useRouter };
+
+/* ============================ icons ============================ */
+
+function FieldIcon({ name }: { name: IconName }) {
+  const p = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.3,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  const wrap = (children: ReactNode) => (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
+      {children}
+    </svg>
+  );
+  switch (name) {
+    case "building":
+      return wrap(
+        <>
+          <rect x="3" y="2.5" width="7" height="11" rx="1" {...p} />
+          <path d="M10 6h3v7.5H10M5 5h3M5 7.5h3M5 10h3" {...p} />
+        </>,
+      );
+    case "tag":
+      return wrap(
+        <>
+          <path d="M8.5 2.5H3v5.5l5.5 5.5 5-5L8.5 2.5Z" {...p} />
+          <circle cx="5.4" cy="5.4" r="0.9" fill="currentColor" stroke="none" />
+        </>,
+      );
+    case "status":
+      return wrap(
+        <>
+          <circle cx="8" cy="8" r="5.5" {...p} />
+          <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" />
+        </>,
+      );
+    case "pin":
+      return wrap(
+        <>
+          <path d="M8 14s4.5-4 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10 8 14 8 14Z" {...p} />
+          <circle cx="8" cy="6.4" r="1.6" {...p} />
+        </>,
+      );
+    case "wifi":
+      return wrap(
+        <>
+          <path d="M2.5 6a8 8 0 0 1 11 0M4.5 8.5a4.5 4.5 0 0 1 7 0" {...p} />
+          <circle cx="8" cy="11.5" r="0.9" fill="currentColor" stroke="none" />
+        </>,
+      );
+    case "lock":
+      return wrap(
+        <>
+          <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" {...p} />
+          <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" {...p} />
+        </>,
+      );
+    case "filter":
+      return wrap(<path d="M3 4h10l-4 4.5v4l-2 1v-5L3 4Z" {...p} />);
+    case "money":
+      return wrap(
+        <>
+          <rect x="2.5" y="4" width="11" height="8" rx="1.4" {...p} />
+          <circle cx="8" cy="8" r="1.8" {...p} />
+        </>,
+      );
+    case "calendar":
+      return wrap(
+        <>
+          <rect x="2.5" y="3.5" width="11" height="10" rx="1.4" {...p} />
+          <path d="M2.5 6.2h11M5.5 2.5v2.4M10.5 2.5v2.4" {...p} />
+        </>,
+      );
+    case "user":
+      return wrap(
+        <>
+          <circle cx="8" cy="5.5" r="2.4" {...p} />
+          <path d="M3.5 13c.6-2.4 2.3-3.6 4.5-3.6S11.9 10.6 12.5 13" {...p} />
+        </>,
+      );
+    case "globe":
+      return wrap(
+        <>
+          <circle cx="8" cy="8" r="5.5" {...p} />
+          <path d="M2.5 8h11M8 2.5c1.8 1.6 1.8 9.4 0 11M8 2.5c-1.8 1.6-1.8 9.4 0 11" {...p} />
+        </>,
+      );
+    case "note":
+      return wrap(
+        <>
+          <path d="M4 2.5h8v11H4z" {...p} />
+          <path d="M6 6h4M6 8.5h4M6 11h2.5" {...p} />
+        </>,
+      );
+    case "hash":
+      return wrap(
+        <path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 5.5h10M2.5 10.5h10" {...p} />,
+      );
+  }
+}
