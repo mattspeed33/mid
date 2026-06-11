@@ -56,13 +56,18 @@ export async function getReservation(id: string): Promise<Reservation | null> {
   return (data as Reservation) ?? null;
 }
 
-// Creates a manual reservation (today → tomorrow) for the given property; the
-// detail page handles the rest via inline editing.
+// Creates a manual reservation for the given property, defaulting to today →
+// tomorrow. An optional startDate (YYYY-MM-DD) lets the calendar prefill the
+// clicked day; checkout is one night later. The detail page handles the rest
+// via inline editing.
 export async function createReservation(
   propertyId: string,
+  startDate?: string,
 ): Promise<Reservation> {
-  const checkIn = todayIso();
-  const checkOut = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const checkIn = startDate ?? todayIso();
+  const checkOut = new Date(Date.parse(`${checkIn}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   const { data, error } = await supabase
     .from("reservations")
     .insert({

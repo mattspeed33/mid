@@ -1,13 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Property, Reservation } from "@/lib/types";
+import { createReservation } from "@/actions/reservations";
 import { platformColor } from "./platform-badge";
 
 // Calendar across all units. Timeline (rows = properties, day columns, booking
 // bars) by default; toggle to a traditional month grid. Only Confirmed/Active/
 // Completed reservations are shown.
+//
+// The timeline uses Hospitable's half-day convention: each day is two sub-
+// columns, a stay runs from the afternoon of check-in to the morning of
+// check-out, so back-to-back bookings (turnovers) show a clean diagonal gap on
+// the shared day instead of overlapping.
 const SHOWN = new Set(["Confirmed", "Active", "Completed"]);
 
 function pad(n: number) {
@@ -30,9 +37,11 @@ export function CalendarView({
   properties: Property[];
 }) {
   const now = new Date();
+  const router = useRouter();
   const [view, setView] = useState<"timeline" | "month">("timeline");
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-based
+  const [pending, startTransition] = useTransition();
 
   const shown = useMemo(
     () => reservations.filter((r) => SHOWN.has(r.status)),
@@ -48,6 +57,27 @@ export function CalendarView({
   });
   const todayIso = new Date().toISOString().slice(0, 10);
 
+  // Overall month occupancy across all shown units (booked nights / available).
+  const occupancy = useMemo(() => {
+    if (properties.length === 0) return 0;
+    let covered = 0;
+    for (const p of properties) {
+      for (let d = 1; d <= daysInMonth; d++) {
+        const day = iso(year, month, d);
+        if (
+          shown.some(
+            (r) =>
+              r.property_id === p.id &&
+              r.check_in <= day &&
+              day < r.check_out,
+          )
+        )
+          covered += 1;
+      }
+    }
+    return Math.round((covered / (properties.length * daysInMonth)) * 100);
+  }, [properties, shown, daysInMonth, year, month]);
+
   function prev() {
     if (month === 0) {
       setYear(year - 1);
@@ -59,6 +89,18 @@ export function CalendarView({
       setYear(year + 1);
       setMonth(0);
     } else setMonth(month + 1);
+  }
+
+  function createOn(propertyId: string, dateIso: string) {
+    if (pending) return;
+    startTransition(async () => {
+      try {
+        const r = await createReservation(propertyId, dateIso);
+        router.push(`/reservations/${r.id}`);
+      } catch (e) {
+        console.error(e);
+      }
+    });
   }
 
   return (
@@ -89,6 +131,12 @@ export function CalendarView({
           >
             Today
           </button>
+          <span className="ml-2 text-[13px] text-muted">
+            <span className="tabular-nums font-medium text-ink">
+              {occupancy}%
+            </span>{" "}
+            occupied
+          </span>
         </div>
         <div className="flex rounded-md border border-line p-0.5">
           {(["timeline", "month"] as const).map((v) => (
@@ -113,6 +161,7 @@ export function CalendarView({
           monthStart={monthStart}
           monthEnd={monthEnd}
           todayIso={todayIso}
+          onCreate={createOn}
         />
       ) : (
         <MonthGrid
@@ -135,6 +184,7 @@ function Timeline({
   monthStart,
   monthEnd,
   todayIso,
+  onCreate,
 }: {
   properties: Property[];
   reservations: Reservation[];
@@ -142,19 +192,42 @@ function Timeline({
   monthStart: string;
   monthEnd: string;
   todayIso: string;
+  onCreate: (propertyId: string, dateIso: string) => void;
 }) {
-  const cols = `160px repeat(${daysInMonth}, minmax(22px, 1fr))`;
+  // Two sub-columns per day so stays can start/end at mid-day.
+  const cols = `160px repeat(${daysInMonth * 2}, minmax(11px, 1fr))`;
+  const dayPrefix = monthStart.slice(0, 8); // "YYYY-MM-"
   const todayCol =
     todayIso >= monthStart && todayIso <= monthEnd
       ? Number(todayIso.slice(8, 10))
       : null;
 
+  function occ(propertyId: string): number {
+    let covered = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const day = `${dayPrefix}${pad(d)}`;
+      if (
+        reservations.some(
+          (r) =>
+            r.property_id === propertyId &&
+            r.check_in <= day &&
+            day < r.check_out,
+        )
+      )
+        covered += 1;
+    }
+    return Math.round((covered / daysInMonth) * 100);
+  }
+
   return (
     <div className="overflow-x-auto rounded-lg border border-line">
       <div className="min-w-[760px]">
         {/* header: day numbers */}
-        <div className="grid border-b border-line" style={{ gridTemplateColumns: cols }}>
-          <div className="px-3 py-2 text-[11px] uppercase tracking-wider text-faint">
+        <div
+          className="grid border-b border-line"
+          style={{ gridTemplateColumns: cols }}
+        >
+          <div className="px-3 py-2 text-[11px] uppercase tracking-wider text-muted">
             Unit
           </div>
           {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
@@ -163,6 +236,7 @@ function Timeline({
               className={`py-2 text-center text-[11px] tabular-nums ${
                 d === todayCol ? "font-semibold text-accent" : "text-faint"
               }`}
+              style={{ gridColumn: `${2 * d} / span 2` }}
             >
               {d}
             </div>
@@ -177,37 +251,66 @@ function Timeline({
               className="grid items-center border-b border-line/60 last:border-0"
               style={{ gridTemplateColumns: cols, minHeight: "40px" }}
             >
-              <div className="truncate px-3 py-1.5 text-[13px] text-ink">
-                {p.name}
+              <div className="flex items-baseline justify-between gap-2 px-3 py-1.5">
+                <Link
+                  href={`/properties/${p.id}`}
+                  className="truncate text-[13px] text-ink hover:text-accent"
+                >
+                  {p.name}
+                </Link>
+                <span className="shrink-0 tabular-nums text-[11px] text-faint">
+                  {occ(p.id)}%
+                </span>
               </div>
-              {/* background day cells for subtle gridlines + today marker */}
+
+              {/* clickable background day cells (gridlines, today, create) */}
               {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
-                <div
+                <button
                   key={d}
-                  className={`h-full ${d === todayCol ? "bg-accent/5" : ""}`}
-                  style={{ gridColumn: d + 1, gridRow: 1 }}
-                />
+                  onClick={() => onCreate(p.id, `${dayPrefix}${pad(d)}`)}
+                  aria-label={`Add reservation on ${dayPrefix}${pad(d)}`}
+                  className={`group/cell relative h-full border-l border-line/40 first:border-l-0 transition-colors hover:bg-accent/5 ${
+                    d === todayCol ? "bg-accent/5" : ""
+                  }`}
+                  style={{ gridColumn: `${2 * d} / span 2`, gridRow: 1 }}
+                >
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[12px] text-faint opacity-0 transition-opacity group-hover/cell:opacity-100">
+                    +
+                  </span>
+                </button>
               ))}
-              {/* reservation bars */}
+
+              {/* reservation bars (half-day offsets) */}
               {rows.map((r) => {
-                const startIso = r.check_in < monthStart ? monthStart : r.check_in;
-                const lastOcc = addDaysIso(r.check_out, -1); // last night
-                const clippedLast = lastOcc > monthEnd ? monthEnd : lastOcc;
-                if (clippedLast < startIso) return null;
-                const firstCol = Number(startIso.slice(8, 10));
-                const lastCol = Number(clippedLast.slice(8, 10));
+                const lastNight = addDaysIso(r.check_out, -1);
+                if (lastNight < monthStart || r.check_in > monthEnd)
+                  return null;
+                const startCol =
+                  r.check_in >= monthStart
+                    ? 2 * Number(r.check_in.slice(8, 10)) + 1
+                    : 2;
+                const endCol =
+                  r.check_out <= monthEnd
+                    ? 2 * Number(r.check_out.slice(8, 10)) + 1
+                    : 2 * daysInMonth + 2;
+                const startsInMonth = r.check_in >= monthStart;
+                const endsInMonth = r.check_out <= monthEnd;
                 return (
                   <Link
                     key={r.id}
                     href={`/reservations/${r.id}`}
                     title={`${r.guest_name ?? r.platform}: ${r.check_in} → ${r.check_out}`}
-                    className="z-10 mx-0.5 flex items-center overflow-hidden rounded px-1.5 text-[11px] text-white"
+                    className="z-10 flex items-center overflow-hidden px-1.5 text-[11px] text-white"
                     style={{
-                      gridColumnStart: firstCol + 1,
-                      gridColumnEnd: lastCol + 2,
+                      gridColumnStart: startCol,
+                      gridColumnEnd: endCol,
                       gridRow: 1,
                       height: "24px",
                       backgroundColor: platformColor(r.platform),
+                      borderTopLeftRadius: startsInMonth ? 9999 : 0,
+                      borderBottomLeftRadius: startsInMonth ? 9999 : 0,
+                      borderTopRightRadius: endsInMonth ? 9999 : 0,
+                      borderBottomRightRadius: endsInMonth ? 9999 : 0,
                     }}
                   >
                     <span className="truncate">
