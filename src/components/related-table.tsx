@@ -9,7 +9,6 @@
 import { useState, type ReactNode } from "react";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Pill } from "@/components/pill";
-import { RecordToast } from "@/components/record-view";
 import { RelatedSection } from "@/components/related-section";
 
 export type ColType =
@@ -29,6 +28,8 @@ export interface Col<T> {
   mono?: boolean;
   align?: "right";
   width?: string;
+  // render a free-text value as a soft tinted pill (still edited as text)
+  pill?: boolean;
 }
 
 type Row = { id: string };
@@ -44,6 +45,7 @@ export function Collection<T extends Row>({
   create,
   update,
   remove,
+  onError,
 }: {
   icon: ReactNode;
   title: string;
@@ -55,10 +57,10 @@ export function Collection<T extends Row>({
   create: () => Promise<T>;
   update: (id: string, patch: Partial<T>) => Promise<unknown>;
   remove: (id: string, label?: string) => Promise<unknown>;
+  onError: (message: string) => void;
 }) {
   const [rows, setRows] = useState<T[]>(initial);
   const [open, setOpen] = useState(defaultOpen);
-  const [toast, setToast] = useState<string | null>(null);
 
   async function add() {
     setOpen(true);
@@ -66,7 +68,7 @@ export function Collection<T extends Row>({
       const created = await create();
       setRows((rs) => [...rs, created]);
     } catch (e) {
-      setToast(`Couldn't add to ${title}. Check your connection.`);
+      onError(`Couldn't add to ${title}. Check your connection.`);
       console.error(e);
     }
   }
@@ -80,7 +82,7 @@ export function Collection<T extends Row>({
       await update(id, { [key]: value } as Partial<T>);
     } catch (e) {
       setRows(prev);
-      setToast(`Couldn't save ${title}. Check your connection.`);
+      onError(`Couldn't save ${title}. Check your connection.`);
       console.error(e);
     }
   }
@@ -93,32 +95,29 @@ export function Collection<T extends Row>({
       await remove(row.id, label);
     } catch (e) {
       setRows(prev);
-      setToast(`Couldn't delete from ${title}. Check your connection.`);
+      onError(`Couldn't delete from ${title}. Check your connection.`);
       console.error(e);
     }
   }
 
   return (
-    <>
-      <RelatedSection
-        icon={icon}
-        title={title}
-        count={rows.length}
-        open={open}
-        onToggle={() => setOpen((o) => !o)}
+    <RelatedSection
+      icon={icon}
+      title={title}
+      count={rows.length}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+      onAdd={add}
+    >
+      <RelatedTable
+        rows={rows}
+        columns={columns}
+        empty={empty}
+        onCommit={commit}
+        onDelete={del}
         onAdd={add}
-      >
-        <RelatedTable
-          rows={rows}
-          columns={columns}
-          empty={empty}
-          onCommit={commit}
-          onDelete={del}
-          onAdd={add}
-        />
-      </RelatedSection>
-      <RecordToast message={toast} onDismiss={() => setToast(null)} />
-    </>
+      />
+    </RelatedSection>
   );
 }
 
@@ -156,10 +155,12 @@ function RelatedTable<T extends Row>({
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
-            {columns.map((c) => (
+            {columns.map((c, i) => (
               <th
                 key={c.key}
-                className={`px-2 py-1.5 font-medium ${c.align === "right" ? "text-right" : ""}`}
+                className={`px-2 py-1.5 font-medium ${c.align === "right" ? "text-right" : ""} ${
+                  i === 0 ? "sticky left-0 z-10 bg-app" : ""
+                }`}
                 style={c.width ? { width: c.width } : undefined}
               >
                 {c.label}
@@ -174,16 +175,19 @@ function RelatedTable<T extends Row>({
               key={row.id}
               className="group border-b border-line/60 last:border-0 hover:bg-hover/50"
             >
-              {columns.map((c) => (
+              {columns.map((c, i) => (
                 <td
                   key={c.key}
-                  className={`px-2 py-1 align-middle ${c.align === "right" ? "text-right" : ""}`}
+                  className={`px-2 py-1 align-middle ${c.align === "right" ? "text-right" : ""} ${
+                    i === 0 ? "sticky left-0 z-10 bg-app group-hover:bg-hover/50" : ""
+                  }`}
                 >
                   <Cell
                     type={c.type}
                     value={row[c.key]}
                     options={c.options}
                     mono={c.mono}
+                    pill={c.pill}
                     onCommit={(v) => onCommit(row.id, c.key, v)}
                   />
                 </td>
@@ -225,7 +229,7 @@ function DeleteCell({ onDelete }: { onDelete: () => void }) {
     <button
       onClick={() => setArmed(true)}
       aria-label="Delete row"
-      className="rounded p-1 text-faint opacity-0 transition-opacity hover:bg-hover hover:text-expense focus-visible:opacity-100 group-hover:opacity-100"
+      className="rounded p-1 text-faint opacity-0 transition-opacity hover:bg-hover hover:text-expense focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-60"
     >
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden>
         <path
@@ -250,12 +254,14 @@ function Cell({
   value,
   options,
   mono,
+  pill,
   onCommit,
 }: {
   type: ColType;
   value: unknown;
   options?: readonly string[];
   mono?: boolean;
+  pill?: boolean;
   onCommit: (v: unknown) => void;
 }) {
   if (type === "bool") {
@@ -292,6 +298,7 @@ function Cell({
       value={(value as string) ?? ""}
       mono={mono}
       url={type === "url"}
+      pill={pill}
       onCommit={onCommit}
     />
   );
@@ -301,11 +308,13 @@ function TextCell({
   value,
   mono,
   url,
+  pill,
   onCommit,
 }: {
   value: string;
   mono?: boolean;
   url?: boolean;
+  pill?: boolean;
   onCommit: (v: string | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -337,11 +346,15 @@ function TextCell({
         setDraft(value);
         setEditing(true);
       }}
-      className={`field-touch flex w-full items-center gap-1 rounded px-1.5 py-1 text-left transition-colors hover:bg-hover ${
+      className={`field-touch flex w-full cursor-text items-center gap-1 rounded px-1.5 py-1 text-left transition-colors hover:bg-hover ${
         mono ? "font-mono" : ""
       } ${value ? "text-ink" : "text-faint"}`}
     >
-      <span className="truncate">{value || "—"}</span>
+      {pill && value ? (
+        <Pill value={value} />
+      ) : (
+        <span className="truncate">{value || "—"}</span>
+      )}
       {url && value && (
         <a
           href={value.startsWith("http") ? value : `https://${value}`}
@@ -404,7 +417,7 @@ function MoneyCell({
         setDraft(value?.toString() ?? "");
         setEditing(true);
       }}
-      className={`field-touch w-full rounded px-1.5 py-1 text-right tabular-nums transition-colors hover:bg-hover ${
+      className={`field-touch w-full cursor-text rounded px-1.5 py-1 text-right tabular-nums transition-colors hover:bg-hover ${
         value != null ? "text-ink" : "text-faint"
       }`}
     >
@@ -442,7 +455,7 @@ function DateCell({
   return (
     <button
       onClick={() => setEditing(true)}
-      className={`field-touch w-full rounded px-1.5 py-1 text-left tabular-nums transition-colors hover:bg-hover ${
+      className={`field-touch w-full cursor-text rounded px-1.5 py-1 text-left tabular-nums transition-colors hover:bg-hover ${
         value ? "text-ink" : "text-faint"
       }`}
     >

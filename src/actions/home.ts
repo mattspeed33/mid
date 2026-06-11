@@ -62,12 +62,14 @@ async function insertRow<T>(
   return data as T;
 }
 
+// Note: cell edits are intentionally NOT logged to the property activity feed.
+// A single row gets edited cell-by-cell, so per-cell logging floods the feed
+// with identical contentless entries. Only add/remove (lifecycle) are logged.
 async function updateRow<T>(
   table: Table,
   propertyId: string,
   id: string,
   patch: Record<string, unknown>,
-  detail: string,
 ): Promise<T> {
   const { data, error } = await supabase
     .from(table)
@@ -76,12 +78,6 @@ async function updateRow<T>(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
-  await logEvent({
-    recordType: "property",
-    recordId: propertyId,
-    verb: "updated",
-    detail,
-  });
   revalidatePath(`/properties/${propertyId}`);
   return data as T;
 }
@@ -121,7 +117,7 @@ export async function updateUtility(
   id: string,
   patch: Partial<Utility>,
 ) {
-  return updateRow<Utility>("utilities", propertyId, id, patch, "Updated a utility");
+  return updateRow<Utility>("utilities", propertyId, id, patch);
 }
 export async function deleteUtility(propertyId: string, id: string, label?: string) {
   return deleteRow(
@@ -150,13 +146,7 @@ export async function updateAppliance(
   id: string,
   patch: Partial<Appliance>,
 ) {
-  return updateRow<Appliance>(
-    "appliances",
-    propertyId,
-    id,
-    patch,
-    "Updated an appliance",
-  );
+  return updateRow<Appliance>("appliances", propertyId, id, patch);
 }
 export async function deleteAppliance(propertyId: string, id: string, label?: string) {
   return deleteRow(
@@ -185,13 +175,7 @@ export async function updatePaintColor(
   id: string,
   patch: Partial<PaintColor>,
 ) {
-  return updateRow<PaintColor>(
-    "paint_colors",
-    propertyId,
-    id,
-    patch,
-    "Updated a paint color",
-  );
+  return updateRow<PaintColor>("paint_colors", propertyId, id, patch);
 }
 export async function deletePaintColor(propertyId: string, id: string, label?: string) {
   return deleteRow(
@@ -215,7 +199,7 @@ export async function updateFlooring(
   id: string,
   patch: Partial<Flooring>,
 ) {
-  return updateRow<Flooring>("flooring", propertyId, id, patch, "Updated flooring");
+  return updateRow<Flooring>("flooring", propertyId, id, patch);
 }
 export async function deleteFlooring(propertyId: string, id: string, label?: string) {
   return deleteRow(

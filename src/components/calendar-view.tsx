@@ -263,22 +263,40 @@ function Timeline({
                 </span>
               </div>
 
-              {/* clickable background day cells (gridlines, today, create) */}
-              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
-                <button
-                  key={d}
-                  onClick={() => onCreate(p.id, `${dayPrefix}${pad(d)}`)}
-                  aria-label={`Add reservation on ${dayPrefix}${pad(d)}`}
-                  className={`group/cell relative h-full border-l border-line/40 first:border-l-0 transition-colors hover:bg-accent/5 ${
-                    d === todayCol ? "bg-accent/5" : ""
-                  }`}
-                  style={{ gridColumn: `${2 * d} / span 2`, gridRow: 1 }}
-                >
-                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[12px] text-faint opacity-0 transition-opacity group-hover/cell:opacity-100">
-                    +
-                  </span>
-                </button>
-              ))}
+              {/* background day cells (gridlines, today). Free days are
+                  click-to-create; booked days are inert so a stray click can't
+                  double-book. */}
+              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
+                const dayIso = `${dayPrefix}${pad(d)}`;
+                const covered = rows.some(
+                  (r) => r.check_in <= dayIso && dayIso < r.check_out,
+                );
+                const base = `h-full border-l border-line/40 first:border-l-0 ${
+                  d === todayCol ? "bg-accent/5" : ""
+                }`;
+                if (covered) {
+                  return (
+                    <div
+                      key={d}
+                      className={base}
+                      style={{ gridColumn: `${2 * d} / span 2`, gridRow: 1 }}
+                    />
+                  );
+                }
+                return (
+                  <button
+                    key={d}
+                    onClick={() => onCreate(p.id, dayIso)}
+                    aria-label={`Add reservation on ${dayIso}`}
+                    className={`group/cell relative transition-colors hover:bg-accent/5 ${base}`}
+                    style={{ gridColumn: `${2 * d} / span 2`, gridRow: 1 }}
+                  >
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[12px] text-faint opacity-0 transition-opacity group-hover/cell:opacity-100">
+                      +
+                    </span>
+                  </button>
+                );
+              })}
 
               {/* reservation bars (half-day offsets) */}
               {rows.map((r) => {

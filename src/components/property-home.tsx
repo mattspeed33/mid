@@ -36,7 +36,7 @@ import { Collection, type Col } from "@/components/related-table";
 
 const UTILITY_COLS: Col<Utility>[] = [
   { key: "type", label: "Type", type: "pill", options: UTILITY_TYPES, width: "130px" },
-  { key: "provider", label: "Provider", type: "text" },
+  { key: "provider", label: "Provider", type: "text", pill: true },
   { key: "account_number", label: "Account #", type: "text", mono: true },
   { key: "phone", label: "Phone", type: "text" },
   { key: "login_url", label: "Login", type: "url" },
@@ -47,7 +47,7 @@ const UTILITY_COLS: Col<Utility>[] = [
 const APPLIANCE_COLS: Col<Appliance>[] = [
   { key: "category", label: "Category", type: "pill", options: APPLIANCE_CATEGORIES, width: "140px" },
   { key: "name", label: "Name", type: "text" },
-  { key: "brand", label: "Brand", type: "text" },
+  { key: "brand", label: "Brand", type: "text", pill: true },
   { key: "model", label: "Model", type: "text", mono: true },
   { key: "serial", label: "Serial", type: "text", mono: true },
   { key: "warranty_until", label: "Warranty", type: "date" },
@@ -57,7 +57,7 @@ const APPLIANCE_COLS: Col<Appliance>[] = [
 
 const PAINT_COLS: Col<PaintColor>[] = [
   { key: "area", label: "Area", type: "text", width: "150px" },
-  { key: "brand", label: "Brand", type: "text" },
+  { key: "brand", label: "Brand", type: "text", pill: true },
   { key: "color_name", label: "Color", type: "text" },
   { key: "color_code", label: "Code", type: "text", mono: true },
   { key: "finish", label: "Finish", type: "select", options: PAINT_FINISHES },
@@ -69,7 +69,7 @@ const FLOORING_COLS: Col<Flooring>[] = [
   { key: "type", label: "Type", type: "pill", options: FLOORING_TYPES, width: "120px" },
   { key: "brand", label: "Brand", type: "text" },
   { key: "color_style", label: "Color / style", type: "text" },
-  { key: "vendor", label: "Vendor", type: "text" },
+  { key: "vendor", label: "Vendor", type: "text", pill: true },
   { key: "notes", label: "Notes", type: "text" },
 ];
 
@@ -88,9 +88,14 @@ export function PropertyHome({
   flooring: Flooring[];
   houseRules: string | null;
 }) {
+  const [toast, setToast] = useState<string | null>(null);
   return (
     <div className="-mt-2">
-      <HouseRules propertyId={propertyId} initial={houseRules ?? ""} />
+      <HouseRules
+        propertyId={propertyId}
+        initial={houseRules ?? ""}
+        onError={setToast}
+      />
       <Collection<Utility>
         icon={<BoltIcon />}
         title="Utilities"
@@ -102,6 +107,7 @@ export function PropertyHome({
         create={() => createUtility(propertyId)}
         update={(id, patch) => updateUtility(propertyId, id, patch)}
         remove={(id, label) => deleteUtility(propertyId, id, label)}
+        onError={setToast}
       />
       <Collection<Appliance>
         icon={<PlugIcon />}
@@ -113,6 +119,7 @@ export function PropertyHome({
         create={() => createAppliance(propertyId)}
         update={(id, patch) => updateAppliance(propertyId, id, patch)}
         remove={(id, label) => deleteAppliance(propertyId, id, label)}
+        onError={setToast}
       />
       <Collection<PaintColor>
         icon={<DropletIcon />}
@@ -124,6 +131,7 @@ export function PropertyHome({
         create={() => createPaintColor(propertyId)}
         update={(id, patch) => updatePaintColor(propertyId, id, patch)}
         remove={(id, label) => deletePaintColor(propertyId, id, label)}
+        onError={setToast}
       />
       <Collection<Flooring>
         icon={<GridIcon />}
@@ -135,7 +143,9 @@ export function PropertyHome({
         create={() => createFlooring(propertyId)}
         update={(id, patch) => updateFlooring(propertyId, id, patch)}
         remove={(id, label) => deleteFlooring(propertyId, id, label)}
+        onError={setToast}
       />
+      <RecordToast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
@@ -145,13 +155,14 @@ export function PropertyHome({
 function HouseRules({
   propertyId,
   initial,
+  onError,
 }: {
   propertyId: string;
   initial: string;
+  onError: (message: string) => void;
 }) {
   const [value, setValue] = useState(initial);
   const [saved, setSaved] = useState(initial);
-  const [toast, setToast] = useState<string | null>(null);
 
   async function save() {
     const next = value.trim();
@@ -160,7 +171,7 @@ function HouseRules({
     try {
       await updateProperty(propertyId, { house_rules: next || null });
     } catch (e) {
-      setToast("Couldn't save house rules. Check your connection.");
+      onError("Couldn't save house rules. Check your connection.");
       console.error(e);
     }
   }
@@ -187,7 +198,6 @@ function HouseRules({
         placeholder="Quiet hours, pets, smoking, max occupancy, parking…"
         className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
       />
-      <RecordToast message={toast} onDismiss={() => setToast(null)} />
     </section>
   );
 }
