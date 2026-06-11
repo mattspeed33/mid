@@ -15,7 +15,7 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col bg-sidebar px-2.5 py-4">
+    <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-sidebar px-2.5 py-4">
       <div className="px-2 pb-5 pt-1">
         <div className="text-[14px] font-semibold tracking-tight text-sidebar-ink-active">
           Modernova
@@ -37,7 +37,7 @@ export function Sidebar() {
               className={[
                 "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
                 active
-                  ? "bg-sidebar-hover font-medium text-sidebar-ink-active"
+                  ? "bg-surface font-medium text-accent shadow-card"
                   : "text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
               ].join(" ")}
               style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
