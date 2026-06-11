@@ -267,7 +267,7 @@ export function ReservationDetail({
                     }
                   >
                     {linkedPayouts.length > 0 && (
-                      <ul className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                      <ul className="mb-3 divide-y divide-line card overflow-hidden">
                         {linkedPayouts.map((t) => (
                           <li
                             key={t.id}
@@ -378,7 +378,7 @@ function PricingBreakdown({
         )
       }
     >
-      <div className="divide-y divide-line rounded-lg border border-line text-[13px]">
+      <div className="card overflow-hidden divide-y divide-line text-[13px]">
         <PriceLine label="Monthly rent" hint="basis">
           <MoneyField
             value={r.monthly_rent}

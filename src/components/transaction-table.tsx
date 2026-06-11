@@ -29,14 +29,14 @@ export function TransactionTable({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-line py-16 text-center">
+      <div className="rounded-xl border border-dashed border-line py-16 text-center">
         <p className="text-[14px] text-muted">No transactions match.</p>
       </div>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
+    <div className="card overflow-hidden">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-faint">

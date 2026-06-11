@@ -21,7 +21,7 @@ export function ReservationTable({
 
   if (reservations.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-line py-16 text-center">
+      <div className="rounded-xl border border-dashed border-line py-16 text-center">
         <p className="text-[14px] text-muted">No reservations match.</p>
         <p className="mt-1 text-[13px] text-faint">
           Add one manually, or sync an iCal feed from a property.
@@ -31,7 +31,7 @@ export function ReservationTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
+    <div className="card overflow-hidden">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-faint">

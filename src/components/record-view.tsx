@@ -782,13 +782,13 @@ export function RecordToast({
       role="status"
       aria-live="polite"
       style={{ zIndex: "var(--z-toast)" }}
-      className="record-toast fixed bottom-5 left-1/2 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-lg border border-line-strong bg-sidebar px-3.5 py-2.5 text-[13px] text-sidebar-ink-active shadow-lg"
+      className="record-toast fixed bottom-5 left-1/2 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl bg-ink-btn px-3.5 py-2.5 text-[13px] text-white shadow-pop"
     >
       <span>{message}</span>
       <button
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="text-sidebar-ink transition-colors hover:text-sidebar-ink-active"
+        className="text-white/70 transition-colors hover:text-white"
       >
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden>
           <path

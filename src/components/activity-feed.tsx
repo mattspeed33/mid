@@ -46,7 +46,7 @@ export function ActivityFeed({
 
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-line py-12 text-center text-[13px] text-muted">
+      <p className="rounded-xl border border-dashed border-line py-12 text-center text-[13px] text-muted">
         No activity yet.
       </p>
     );

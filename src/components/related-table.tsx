@@ -176,7 +176,7 @@ function RelatedTable<T extends Row>({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-line py-8 text-center">
+      <div className="rounded-xl border border-dashed border-line py-8 text-center">
         <p className="text-[13px] text-muted">{empty}</p>
         <button
           onClick={onAdd}
@@ -189,7 +189,7 @@ function RelatedTable<T extends Row>({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="card overflow-x-auto">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
@@ -197,7 +197,7 @@ function RelatedTable<T extends Row>({
               <th
                 key={c.key}
                 className={`px-2 py-1.5 font-medium ${c.align === "right" ? "text-right" : ""} ${
-                  i === 0 ? "sticky left-0 z-10 bg-app" : ""
+                  i === 0 ? "sticky left-0 z-10 bg-surface" : ""
                 }`}
                 style={c.width ? { width: c.width } : undefined}
               >
@@ -220,7 +220,7 @@ function RelatedTable<T extends Row>({
                     key={c.key}
                     className={`px-2 py-1 align-middle transition-colors duration-500 ${
                       c.align === "right" ? "text-right" : ""
-                    } ${i === 0 ? "sticky left-0 z-10 bg-app group-hover:bg-hover/50" : ""} ${
+                    } ${i === 0 ? "sticky left-0 z-10 bg-surface group-hover:bg-hover/50" : ""} ${
                       lit ? "bg-income/10" : ""
                     }`}
                   >

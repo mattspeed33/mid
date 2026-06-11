@@ -220,7 +220,7 @@ function Timeline({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="card overflow-x-auto">
       <div className="min-w-[760px]">
         {/* header: day numbers */}
         <div
@@ -374,7 +374,7 @@ function MonthGrid({
   while (cells.length % 7 !== 0) cells.push(null);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
+    <div className="card overflow-hidden">
       <div className="grid grid-cols-7 border-b border-line">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
           <div

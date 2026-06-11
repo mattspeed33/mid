@@ -38,7 +38,7 @@ export function FeedManager({
   return (
     <div>
       {feeds.length > 0 && (
-        <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
+        <ul className="mb-3 card overflow-hidden divide-y divide-line">
           {feeds.map((f) => (
             <li key={f.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <span className="w-32 shrink-0 text-ink">{f.platform}</span>

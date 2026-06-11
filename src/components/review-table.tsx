@@ -121,7 +121,7 @@ export function ReviewTable({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-line">
+      <div className="card overflow-hidden">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-faint">
