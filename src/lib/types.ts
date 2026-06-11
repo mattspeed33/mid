@@ -139,3 +139,112 @@ export interface IcalFeed {
   last_synced_at: string | null;
   created_at: string;
 }
+
+// ---------- Home collections (per-property operational records) ----------
+// Mirrors supabase/migrations/20260613000000_home_collections.sql.
+
+export const UTILITY_TYPES = [
+  "Water",
+  "Electric",
+  "Gas",
+  "Sewer",
+  "Trash",
+  "Internet",
+  "Pest Control",
+  "Lawn",
+  "HOA",
+  "Other",
+] as const;
+export type UtilityType = (typeof UTILITY_TYPES)[number];
+
+export interface Utility {
+  id: string;
+  property_id: string;
+  type: UtilityType;
+  provider: string | null;
+  account_number: string | null;
+  phone: string | null;
+  login_url: string | null;
+  autopay: boolean;
+  monthly_cost: number | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const APPLIANCE_CATEGORIES = [
+  "Refrigerator",
+  "Range/Oven",
+  "Dishwasher",
+  "Microwave",
+  "Washer",
+  "Dryer",
+  "HVAC",
+  "Water heater",
+  "Other",
+] as const;
+export type ApplianceCategory = (typeof APPLIANCE_CATEGORIES)[number];
+
+export interface Appliance {
+  id: string;
+  property_id: string;
+  category: ApplianceCategory;
+  name: string | null;
+  brand: string | null;
+  model: string | null;
+  serial: string | null;
+  purchase_date: string | null;
+  warranty_until: string | null;
+  filter_size: string | null;
+  manual_url: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const PAINT_FINISHES = [
+  "Flat/Matte",
+  "Eggshell",
+  "Satin",
+  "Semi-gloss",
+  "Gloss",
+] as const;
+export type PaintFinish = (typeof PAINT_FINISHES)[number];
+
+export interface PaintColor {
+  id: string;
+  property_id: string;
+  area: string | null;
+  brand: string | null;
+  color_name: string | null;
+  color_code: string | null;
+  finish: PaintFinish | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const FLOORING_TYPES = [
+  "Hardwood",
+  "LVP",
+  "Laminate",
+  "Tile",
+  "Carpet",
+  "Vinyl",
+  "Concrete",
+  "Other",
+] as const;
+export type FlooringType = (typeof FLOORING_TYPES)[number];
+
+export interface Flooring {
+  id: string;
+  property_id: string;
+  area: string | null;
+  type: FlooringType | null;
+  brand: string | null;
+  color_style: string | null;
+  vendor: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}

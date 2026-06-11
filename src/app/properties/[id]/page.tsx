@@ -4,10 +4,17 @@ import { listFeeds } from "@/actions/feeds";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions } from "@/actions/transactions";
 import { listEvents } from "@/actions/events";
+import {
+  listAppliances,
+  listFlooring,
+  listPaintColors,
+  listUtilities,
+} from "@/actions/home";
 import { PropertyDetail } from "@/components/property-detail";
 import { FeedManager } from "@/components/feed-manager";
 import { ReservationTable } from "@/components/reservation-table";
 import { ActivityFeed } from "@/components/activity-feed";
+import { PropertyHome } from "@/components/property-home";
 import { formatMoney } from "@/lib/format";
 import { occupancyStats, totals } from "@/lib/rollups";
 
@@ -26,14 +33,27 @@ export default async function PropertyPage({
   const property = await getProperty(id);
   if (!property) notFound();
 
-  const [allProperties, feeds, reservations, transactions, events] =
-    await Promise.all([
-      listProperties(),
-      listFeeds(id),
-      listReservations({ propertyId: id }),
-      listTransactions({ propertyId: id }),
-      listEvents("property", id),
-    ]);
+  const [
+    allProperties,
+    feeds,
+    reservations,
+    transactions,
+    events,
+    utilities,
+    appliances,
+    paintColors,
+    flooring,
+  ] = await Promise.all([
+    listProperties(),
+    listFeeds(id),
+    listReservations({ propertyId: id }),
+    listTransactions({ propertyId: id }),
+    listEvents("property", id),
+    listUtilities(id),
+    listAppliances(id),
+    listPaintColors(id),
+    listFlooring(id),
+  ]);
 
   const now = new Date();
   const y = now.getFullYear();
@@ -70,6 +90,15 @@ export default async function PropertyPage({
           events={events}
           recordType="property"
           createdAt={property.created_at}
+        />
+      }
+      homeSlot={
+        <PropertyHome
+          propertyId={id}
+          utilities={utilities}
+          appliances={appliances}
+          paintColors={paintColors}
+          flooring={flooring}
         />
       }
     />

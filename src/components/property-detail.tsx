@@ -43,6 +43,7 @@ export function PropertyDetail({
   reservationsSlot,
   feedsSlot,
   activitySlot,
+  homeSlot,
 }: {
   property: Property;
   siblingIds: string[];
@@ -52,6 +53,7 @@ export function PropertyDetail({
   reservationsSlot: ReactNode;
   feedsSlot: ReactNode;
   activitySlot: ReactNode;
+  homeSlot: ReactNode;
 }) {
   const router = useRouter();
   const [p, setP] = useState(property);
@@ -227,6 +229,11 @@ export function PropertyDetail({
               id: "activity",
               label: "Activity",
               content: <MainSection title="Activity">{activitySlot}</MainSection>,
+            },
+            {
+              id: "home",
+              label: "Home",
+              content: homeSlot,
             },
             {
               id: "reservations",

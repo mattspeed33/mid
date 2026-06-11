@@ -11,6 +11,7 @@ const VERB_COLOR: Record<string, string> = {
   updated: "var(--color-muted)",
   linked: "var(--color-income)",
   unlinked: "var(--color-expense)",
+  deleted: "var(--color-expense)",
   synced: "var(--color-entity-b)",
 };
 
