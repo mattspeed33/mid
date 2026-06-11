@@ -308,3 +308,30 @@ export interface EntityPref {
   color: string | null;
   updated_at: string;
 }
+
+// ---------- Inbox (manual guest conversation log) ----------
+// Mirrors supabase/migrations/20260617000000_inbox.sql.
+
+export const MESSAGE_DIRECTIONS = ["received", "sent", "note"] as const;
+export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
+
+export interface MessageThread {
+  id: string;
+  guest_name: string | null;
+  property_id: string | null;
+  reservation_id: string | null;
+  channel: Platform;
+  archived: boolean;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Message {
+  id: string;
+  thread_id: string;
+  direction: MessageDirection;
+  body: string;
+  sent_at: string;
+  created_at: string;
+}
