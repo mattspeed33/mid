@@ -160,7 +160,7 @@ export default async function DashboardPage({
             <BigMetric
               label="Net income"
               value={formatMoney(net.net)}
-              tone={net.net >= 0 ? "income" : "expense"}
+              tone={net.net > 0 ? "income" : net.net < 0 ? "expense" : undefined}
             />
             <BigMetric
               label="Booking revenue"
@@ -169,7 +169,6 @@ export default async function DashboardPage({
             <BigMetric
               label="Occupancy"
               value={`${Math.round(occ.occupancy * 100)}%`}
-              tone="warm"
             />
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] text-muted">
@@ -194,7 +193,7 @@ export default async function DashboardPage({
               Nothing upcoming.
             </div>
           ) : (
-            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
               {activity.map((a) => (
                 <Link
                   key={a.key}

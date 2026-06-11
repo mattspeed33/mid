@@ -23,14 +23,46 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
     router.push(`${pathname}?${next.toString()}`);
   }
 
+  function setRange(from: string, to: string) {
+    const next = new URLSearchParams(params.toString());
+    next.set("from", from);
+    next.set("to", to);
+    next.delete("imported");
+    router.push(`${pathname}?${next.toString()}`);
+  }
+
   const hasFilters =
     params.get("from") ||
     params.get("to") ||
     params.get("propertyId") ||
     params.get("entity");
 
+  const presets = buildPresets();
+  const activePreset = presets.find(
+    (p) => p.from === params.get("from") && p.to === params.get("to"),
+  )?.label;
+
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((p) => {
+          const active = p.label === activePreset;
+          return (
+            <button
+              key={p.label}
+              onClick={() => setRange(p.from, p.to)}
+              className={`rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                active
+                  ? "bg-accent-soft text-accent"
+                  : "border border-line-strong bg-surface text-muted shadow-card hover:text-ink"
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
       <Field label="From">
         <input
           type="date"
@@ -75,16 +107,44 @@ export function FiltersBar({ properties }: { properties: Property[] }) {
           ))}
         </select>
       </Field>
-      {hasFilters && (
-        <button
-          onClick={() => router.push(pathname)}
-          className="pb-1.5 text-[13px] text-muted transition-colors hover:text-ink"
-        >
-          Clear
-        </button>
-      )}
+        {hasFilters && (
+          <button
+            onClick={() => router.push(pathname)}
+            className="pb-1.5 text-[13px] text-muted transition-colors hover:text-ink"
+          >
+            Clear
+          </button>
+        )}
+      </div>
     </div>
   );
+}
+
+// Quick date ranges, computed relative to today.
+function buildPresets(): { label: string; from: string; to: string }[] {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const minus = (days: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - days);
+    return d;
+  };
+  return [
+    {
+      label: "This month",
+      from: iso(new Date(y, m, 1)),
+      to: iso(new Date(y, m + 1, 0)),
+    },
+    { label: "Last 7 days", from: iso(minus(6)), to: iso(now) },
+    { label: "Last 30 days", from: iso(minus(29)), to: iso(now) },
+    {
+      label: "This year",
+      from: iso(new Date(y, 0, 1)),
+      to: iso(new Date(y, 11, 31)),
+    },
+  ];
 }
 
 function Field({
