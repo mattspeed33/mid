@@ -6,6 +6,7 @@ import {
   updateReservation,
 } from "@/actions/reservations";
 import { linkPayout } from "@/actions/transactions";
+import { generateCheckoutLink } from "@/actions/stripe";
 import {
   PLATFORMS,
   RESERVATION_STATUSES,
@@ -74,7 +75,23 @@ export function ReservationDetail({
   const [notesDraft, setNotesDraft] = useState(reservation.notes ?? "");
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState<keyof Editable | null>(null);
+  const [generating, setGenerating] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  async function generateLink() {
+    setGenerating(true);
+    try {
+      const res = await generateCheckoutLink(r.id);
+      if (res.ok && res.url) {
+        setR((cur) => ({ ...cur, checkout_url: res.url! }));
+        setToast("Stripe payment link created.");
+      } else {
+        setToast(res.error || "Couldn't create the payment link.");
+      }
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   async function save<K extends keyof Editable>(key: K, value: Editable[K]) {
     if (r[key] === value) return;
@@ -235,6 +252,24 @@ export function ReservationDetail({
             onSave={(v) => save("checkout_url", v)}
           />
         </FieldRow>
+        <div className="px-1 pt-1">
+          <button
+            onClick={generateLink}
+            disabled={generating || r.total_rent == null}
+            className="text-[12px] text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
+          >
+            {generating
+              ? "Generating…"
+              : r.checkout_url
+                ? "Regenerate Stripe link"
+                : "Generate Stripe link"}
+          </button>
+          {r.total_rent != null && (
+            <span className="ml-2 text-[12px] text-faint">
+              for {formatMoney(r.total_rent)}
+            </span>
+          )}
+        </div>
       </RailSection>
 
       <DangerRow label="Delete reservation" onConfirm={remove} />
