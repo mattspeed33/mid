@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { ClerkProvider } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { Sidebar } from "@/components/sidebar";
 import { getSettings } from "@/actions/settings";
 
@@ -19,18 +21,32 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const settings = await getSettings();
+  // The app shell (sidebar + scoped data) renders only for signed-in users.
+  // Unauthenticated requests to app routes are bounced by proxy.ts; the only
+  // pages that render signed-out are /sign-in and /sign-up.
+  const { userId } = await auth();
+  const settings = userId ? await getSettings() : null;
   return (
-    <html lang="en" className={`${inter.variable} h-full`}>
-      <body className="flex min-h-full">
-        <Sidebar
-          brand={{
-            name: settings.company_name,
-            subtitle: settings.company_subtitle,
-          }}
-        />
-        <main className="flex-1 overflow-x-hidden">{children}</main>
-      </body>
-    </html>
+    <ClerkProvider>
+      <html lang="en" className={`${inter.variable} h-full`}>
+        <body className="flex min-h-full">
+          {settings ? (
+            <>
+              <Sidebar
+                brand={{
+                  name: settings.company_name,
+                  subtitle: settings.company_subtitle,
+                }}
+              />
+              <main className="flex-1 overflow-x-hidden">{children}</main>
+            </>
+          ) : (
+            <main className="flex min-h-full flex-1 items-center justify-center">
+              {children}
+            </main>
+          )}
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import type {
   Message,
   MessageDirection,
@@ -12,9 +13,11 @@ import type {
 // migration is applied so the inbox still renders.
 export async function listThreads(): Promise<MessageThread[]> {
   try {
+    const owner = await currentOwner();
     const { data, error } = await supabase
       .from("message_threads")
       .select("*")
+      .eq("owner_id", owner)
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false });
     if (error) {
@@ -32,15 +35,18 @@ export async function getThreadWithMessages(
   id: string,
 ): Promise<{ thread: MessageThread; messages: Message[] } | null> {
   try {
+    const owner = await currentOwner();
     const { data: thread, error } = await supabase
       .from("message_threads")
       .select("*")
+      .eq("owner_id", owner)
       .eq("id", id)
       .maybeSingle();
     if (error || !thread) return null;
     const { data: messages } = await supabase
       .from("messages")
       .select("*")
+      .eq("owner_id", owner)
       .eq("thread_id", id)
       .order("sent_at", { ascending: true });
     return {
@@ -54,10 +60,11 @@ export async function getThreadWithMessages(
 }
 
 export async function createThread(): Promise<MessageThread> {
+  const owner = await currentOwner();
   const reply_token = crypto.randomUUID().replace(/-/g, "");
   const { data, error } = await supabase
     .from("message_threads")
-    .insert({ channel: "Other", reply_token })
+    .insert({ owner_id: owner, channel: "Other", reply_token })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -80,25 +87,31 @@ export async function updateThread(
     >
   >,
 ): Promise<void> {
+  const owner = await currentOwner();
   const { error } = await supabase
     .from("message_threads")
     .update(patch)
+    .eq("owner_id", owner)
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/inbox");
 }
 
 export async function deleteThread(id: string): Promise<void> {
+  const owner = await currentOwner();
   const { error } = await supabase
     .from("message_threads")
     .delete()
+    .eq("owner_id", owner)
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/inbox");
 }
 
 // Route an inbound reply (matched by its thread reply_token) into the thread as
-// a 'received' message. Returns false if no thread matches the token.
+// a 'received' message. Returns false if no thread matches the token. Runs from
+// the inbound webhook with NO session — the globally-unique token is the auth,
+// and addMessage stamps the message with the thread's own owner_id.
 export async function appendInboundReply(
   replyToken: string,
   body: string,
@@ -113,14 +126,22 @@ export async function appendInboundReply(
   return true;
 }
 
+// Shared by the authed send path AND the session-less inbound webhook, so it
+// resolves the tenant from the thread rather than from currentOwner().
 export async function addMessage(
   threadId: string,
   direction: MessageDirection,
   body: string,
 ): Promise<Message> {
+  const { data: thread } = await supabase
+    .from("message_threads")
+    .select("owner_id")
+    .eq("id", threadId)
+    .maybeSingle();
+  const ownerId = (thread?.owner_id as string | undefined) ?? null;
   const { data, error } = await supabase
     .from("messages")
-    .insert({ thread_id: threadId, direction, body })
+    .insert({ owner_id: ownerId, thread_id: threadId, direction, body })
     .select("*")
     .single();
   if (error) throw new Error(error.message);

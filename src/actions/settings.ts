@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import {
   DEFAULT_SETTINGS,
   ENTITIES,
@@ -17,14 +18,16 @@ const ENTITY_FALLBACK: Record<Entity, { label: string; color: string }> = {
   "Novus Holdings": { label: "Novus Holdings", color: "oklch(0.56 0.11 215)" },
 };
 
-// Read the singleton settings row. Fail-soft: returns defaults before the
-// migration is applied (like listEvents), so the app renders regardless.
+// Read this owner's settings row. Fail-soft: returns defaults before the
+// migration is applied or before the owner has saved anything, so the app
+// renders regardless.
 export async function getSettings(): Promise<Settings> {
   try {
+    const owner = await currentOwner();
     const { data, error } = await supabase
       .from("settings")
       .select("*")
-      .eq("id", true)
+      .eq("owner_id", owner)
       .maybeSingle();
     if (error || !data) {
       if (error) console.warn("getSettings skipped:", error.message);
@@ -38,10 +41,11 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
+  const owner = await currentOwner();
+  // Upsert so a brand-new owner's first save creates their row.
   const { error } = await supabase
     .from("settings")
-    .update(patch)
-    .eq("id", true);
+    .upsert({ owner_id: owner, ...patch }, { onConflict: "owner_id" });
   if (error) throw new Error(error.message);
   // Brand lives in the root layout; refresh it plus the settings page.
   revalidatePath("/", "layout");
@@ -50,11 +54,13 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 
 export async function getEntityPrefs(): Promise<EntityPref[]> {
   try {
+    const owner = await currentOwner();
     // Explicit safe columns only — never select the Stripe secrets (this is
     // sent to the client).
     const { data, error } = await supabase
       .from("entity_prefs")
-      .select("entity, display_name, color, updated_at");
+      .select("entity, display_name, color, updated_at")
+      .eq("owner_id", owner);
     if (error) {
       console.warn("getEntityPrefs skipped:", error.message);
       return [];
@@ -88,10 +94,13 @@ export async function updateEntityPref(
   entity: Entity,
   patch: Partial<Pick<EntityPref, "display_name" | "color">>,
 ): Promise<void> {
+  const owner = await currentOwner();
   const { error } = await supabase
     .from("entity_prefs")
-    .update(patch)
-    .eq("entity", entity);
+    .upsert(
+      { owner_id: owner, entity, ...patch },
+      { onConflict: "owner_id,entity" },
+    );
   if (error) throw new Error(error.message);
   revalidatePath("/", "layout");
 }
@@ -109,10 +118,13 @@ export async function updateEntityStripe(
   if (patch.stripe_webhook_secret && patch.stripe_webhook_secret.trim())
     clean.stripe_webhook_secret = patch.stripe_webhook_secret.trim();
   if (Object.keys(clean).length === 0) return;
+  const owner = await currentOwner();
   const { error } = await supabase
     .from("entity_prefs")
-    .update(clean)
-    .eq("entity", entity);
+    .upsert(
+      { owner_id: owner, entity, ...clean },
+      { onConflict: "owner_id,entity" },
+    );
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
 }
@@ -122,9 +134,11 @@ export async function getEntityStripeStatus(): Promise<
 > {
   const out: Record<string, { secret: boolean; webhook: boolean }> = {};
   try {
+    const owner = await currentOwner();
     const { data } = await supabase
       .from("entity_prefs")
-      .select("entity, stripe_secret_key, stripe_webhook_secret");
+      .select("entity, stripe_secret_key, stripe_webhook_secret")
+      .eq("owner_id", owner);
     for (const row of data ?? []) {
       out[row.entity as string] = {
         secret: !!row.stripe_secret_key,

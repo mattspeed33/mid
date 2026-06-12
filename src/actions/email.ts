@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { addMessage } from "@/actions/inbox";
 import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
@@ -48,6 +49,7 @@ export async function sendToThread(
   subject: string,
   body: string,
 ): Promise<SendOutcome> {
+  const owner = await currentOwner();
   const s = await getSettings();
   const from = fromAddress(s);
   if (!emailConfigured())
@@ -58,6 +60,7 @@ export async function sendToThread(
   const { data: threadRow } = await supabase
     .from("message_threads")
     .select("*")
+    .eq("owner_id", owner)
     .eq("id", threadId)
     .maybeSingle();
   const thread = threadRow as MessageThread | null;
@@ -72,6 +75,7 @@ export async function sendToThread(
   await supabase
     .from("message_threads")
     .update({ reply_token: token, subject })
+    .eq("owner_id", owner)
     .eq("id", threadId);
 
   const res = await sendEmail({
@@ -84,6 +88,7 @@ export async function sendToThread(
 
   // Audit every attempt; only mirror successful sends into the conversation.
   await supabase.from("email_sends").insert({
+    owner_id: owner,
     reservation_id: thread.reservation_id,
     thread_id: threadId,
     to_email: thread.guest_email,
@@ -114,10 +119,12 @@ export async function startConversation(input: {
 }): Promise<{ ok: boolean; threadId?: string; error?: string }> {
   if (!input.guestEmail.trim())
     return { ok: false, error: "Add a recipient email." };
+  const owner = await currentOwner();
   const reply_token = crypto.randomUUID().replace(/-/g, "");
   const { data, error } = await supabase
     .from("message_threads")
     .insert({
+      owner_id: owner,
       guest_email: input.guestEmail.trim(),
       guest_name: input.guestName ?? null,
       reservation_id: input.reservationId ?? null,
@@ -143,9 +150,10 @@ export async function renderTemplateForReservation(
   reservationId: string,
   templateId: string,
 ): Promise<{ subject: string; body: string } | null> {
+  const owner = await currentOwner();
   const [{ data: tplRow }, { data: resRow }, settings] = await Promise.all([
-    supabase.from("email_templates").select("*").eq("id", templateId).maybeSingle(),
-    supabase.from("reservations").select("*").eq("id", reservationId).maybeSingle(),
+    supabase.from("email_templates").select("*").eq("owner_id", owner).eq("id", templateId).maybeSingle(),
+    supabase.from("reservations").select("*").eq("owner_id", owner).eq("id", reservationId).maybeSingle(),
     getSettings(),
   ]);
   const tpl = tplRow as EmailTemplate | null;
@@ -156,6 +164,7 @@ export async function renderTemplateForReservation(
     const { data } = await supabase
       .from("properties")
       .select("*")
+      .eq("owner_id", owner)
       .eq("id", reservation.property_id)
       .maybeSingle();
     property = (data as Property) ?? null;
@@ -173,9 +182,10 @@ export async function renderTemplateForThread(
   threadId: string,
   templateId: string,
 ): Promise<{ subject: string; body: string } | null> {
+  const owner = await currentOwner();
   const [{ data: tplRow }, { data: threadRow }, settings] = await Promise.all([
-    supabase.from("email_templates").select("*").eq("id", templateId).maybeSingle(),
-    supabase.from("message_threads").select("*").eq("id", threadId).maybeSingle(),
+    supabase.from("email_templates").select("*").eq("owner_id", owner).eq("id", templateId).maybeSingle(),
+    supabase.from("message_threads").select("*").eq("owner_id", owner).eq("id", threadId).maybeSingle(),
     getSettings(),
   ]);
   const tpl = tplRow as EmailTemplate | null;
@@ -188,6 +198,7 @@ export async function renderTemplateForThread(
     const { data } = await supabase
       .from("reservations")
       .select("*")
+      .eq("owner_id", owner)
       .eq("id", thread.reservation_id)
       .maybeSingle();
     reservation = (data as Reservation) ?? null;
@@ -197,6 +208,7 @@ export async function renderTemplateForThread(
     const { data } = await supabase
       .from("properties")
       .select("*")
+      .eq("owner_id", owner)
       .eq("id", propertyId)
       .maybeSingle();
     property = (data as Property) ?? null;

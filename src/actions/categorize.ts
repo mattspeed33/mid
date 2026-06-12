@@ -2,6 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { CATEGORY_GUIDANCE, PAYEE_EXAMPLES } from "@/lib/schedule-e";
 import {
@@ -86,9 +87,11 @@ function systemPrompt(properties: Property[]): string {
 export async function categorize(rows: ParsedTxn[]): Promise<ReviewRow[]> {
   if (rows.length === 0) return [];
 
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("properties")
     .select("*")
+    .eq("owner_id", owner)
     .order("name");
   if (error) throw new Error(error.message);
   const properties = (data ?? []) as Property[];

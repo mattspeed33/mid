@@ -2,26 +2,30 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
-import { getSettings } from "@/actions/settings";
+import { currentOwner } from "@/lib/owner";
 import { addMessage } from "@/actions/inbox";
 import { logEvent } from "@/actions/events";
 import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
-import type {
-  Automation,
-  EmailTemplate,
-  MessageThread,
-  Property,
-  Reservation,
+import {
+  DEFAULT_SETTINGS,
+  type Automation,
+  type EmailTemplate,
+  type MessageThread,
+  type Property,
+  type Reservation,
+  type Settings,
 } from "@/lib/types";
 
 /* ---------- CRUD ---------- */
 
 export async function listAutomations(): Promise<Automation[]> {
   try {
+    const owner = await currentOwner();
     const { data, error } = await supabase
       .from("automations")
       .select("*")
+      .eq("owner_id", owner)
       .order("created_at", { ascending: true });
     if (error) {
       console.warn("listAutomations skipped:", error.message);
@@ -35,9 +39,10 @@ export async function listAutomations(): Promise<Automation[]> {
 }
 
 export async function createAutomation(): Promise<Automation> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("automations")
-    .insert({ name: "New automation", trigger: "before_check_in", offset_days: 1 })
+    .insert({ owner_id: owner, name: "New automation", trigger: "before_check_in", offset_days: 1 })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -60,13 +65,23 @@ export async function updateAutomation(
     >
   >,
 ): Promise<void> {
-  const { error } = await supabase.from("automations").update(patch).eq("id", id);
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("automations")
+    .update(patch)
+    .eq("owner_id", owner)
+    .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/automations");
 }
 
 export async function deleteAutomation(id: string): Promise<void> {
-  const { error } = await supabase.from("automations").delete().eq("id", id);
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("automations")
+    .delete()
+    .eq("owner_id", owner)
+    .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/automations");
 }
@@ -88,30 +103,49 @@ export interface AutomationRunResult {
   errors: string[];
 }
 
-// Evaluate every enabled automation against today's reservations and send any
-// due templated emails (deduped via email_sends). Safe to run repeatedly.
+// Read an owner's settings without a session (the cron has no currentOwner()).
+async function ownerSettings(owner: string): Promise<Settings> {
+  const { data } = await supabase
+    .from("settings")
+    .select("*")
+    .eq("owner_id", owner)
+    .maybeSingle();
+  return { ...DEFAULT_SETTINGS, ...((data as Partial<Settings>) ?? {}) };
+}
+
+// Evaluate every enabled automation (across ALL owners) against today's
+// reservations and send any due templated emails (deduped via email_sends).
+// Every query is scoped to the automation's owner. Safe to run repeatedly.
 export async function runDueAutomations(): Promise<AutomationRunResult> {
   const result: AutomationRunResult = { sent: 0, skipped: 0, errors: [] };
-  const settings = await getSettings();
-  const from = settings.from_email
-    ? `${settings.from_name || settings.company_name} <${settings.from_email}>`
-    : null;
-  if (!emailConfigured() || !from) {
-    result.errors.push("Email not configured (key or sender address missing).");
-    return result;
-  }
 
   const { data: autoRows } = await supabase
     .from("automations")
     .select("*")
     .eq("enabled", true);
   const today = todayIso();
+  const settingsCache = new Map<string, Settings>();
 
   for (const a of (autoRows ?? []) as Automation[]) {
     if (!a.template_id) continue;
+    const owner = a.owner_id;
+
+    let settings = settingsCache.get(owner);
+    if (!settings) {
+      settings = await ownerSettings(owner);
+      settingsCache.set(owner, settings);
+    }
+    const from = settings.from_email
+      ? `${settings.from_name || settings.company_name} <${settings.from_email}>`
+      : null;
+    // Skip owners without a configured sender (Tier 0 platform sending lands here
+    // in G2; for now an owner must have set from_email).
+    if (!emailConfigured() || !from) continue;
+
     const { data: tpl } = await supabase
       .from("email_templates")
       .select("*")
+      .eq("owner_id", owner)
       .eq("id", a.template_id)
       .maybeSingle();
     const template = tpl as EmailTemplate | null;
@@ -124,6 +158,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
     let q = supabase
       .from("reservations")
       .select("*")
+      .eq("owner_id", owner)
       .eq(column, targetDate)
       .not("guest_email", "is", null)
       .neq("status", "Cancelled");
@@ -136,6 +171,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
         const { data: dupe } = await supabase
           .from("email_sends")
           .select("id")
+          .eq("owner_id", owner)
           .eq("automation_id", a.id)
           .eq("reservation_id", r.id)
           .limit(1);
@@ -149,6 +185,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           const { data } = await supabase
             .from("properties")
             .select("*")
+            .eq("owner_id", owner)
             .eq("id", r.property_id)
             .maybeSingle();
           property = (data as Property) ?? null;
@@ -158,6 +195,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
         const { data: threadRows } = await supabase
           .from("message_threads")
           .select("*")
+          .eq("owner_id", owner)
           .eq("reservation_id", r.id)
           .order("created_at", { ascending: true })
           .limit(1);
@@ -167,6 +205,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           const { data: created } = await supabase
             .from("message_threads")
             .insert({
+              owner_id: owner,
               reservation_id: r.id,
               guest_name: r.guest_name,
               guest_email: r.guest_email,
@@ -196,6 +235,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
         });
 
         await supabase.from("email_sends").insert({
+          owner_id: owner,
           reservation_id: r.id,
           thread_id: thread.id,
           automation_id: a.id,
@@ -215,6 +255,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
 
         await addMessage(thread.id, "sent", body);
         await logEvent({
+          ownerId: owner,
           recordType: "reservation",
           recordId: r.id,
           verb: "sent",

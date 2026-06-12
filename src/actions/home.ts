@@ -7,6 +7,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { logEvent } from "@/actions/events";
 import type {
   Appliance,
@@ -24,9 +25,11 @@ async function listFor<T>(table: Table, propertyId: string): Promise<T[]> {
   // Fail-soft: before the migration is applied the table doesn't exist; degrade
   // to an empty list (like listEvents) so the property page still renders.
   try {
+    const owner = await currentOwner();
     const { data, error } = await supabase
       .from(table)
       .select("*")
+      .eq("owner_id", owner)
       .eq("property_id", propertyId)
       .order("created_at", { ascending: true });
     if (error) {
@@ -46,9 +49,10 @@ async function insertRow<T>(
   row: Record<string, unknown>,
   detail: string,
 ): Promise<T> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from(table)
-    .insert({ property_id: propertyId, ...row })
+    .insert({ owner_id: owner, property_id: propertyId, ...row })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -71,9 +75,11 @@ async function updateRow<T>(
   id: string,
   patch: Record<string, unknown>,
 ): Promise<T> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from(table)
     .update(patch)
+    .eq("owner_id", owner)
     .eq("id", id)
     .select("*")
     .single();
@@ -88,7 +94,12 @@ async function deleteRow(
   id: string,
   detail: string,
 ): Promise<void> {
-  const { error } = await supabase.from(table).delete().eq("id", id);
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from(table)
+    .delete()
+    .eq("owner_id", owner)
+    .eq("id", id);
   if (error) throw new Error(error.message);
   await logEvent({
     recordType: "property",

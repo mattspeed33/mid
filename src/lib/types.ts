@@ -155,6 +155,7 @@ export interface Reservation {
 
 export interface IcalFeed {
   id: string;
+  owner_id: string;
   property_id: string;
   platform: Platform;
   url: string;
@@ -369,6 +370,7 @@ export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
 
 export interface Automation {
   id: string;
+  owner_id: string;
   name: string;
   enabled: boolean;
   template_id: string | null;

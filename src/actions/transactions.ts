@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { logEvent } from "@/actions/events";
 import { getSettings } from "@/actions/settings";
 import { formatMoney } from "@/lib/format";
@@ -17,7 +18,8 @@ export interface TxnFilters {
 export async function listTransactions(
   filters: TxnFilters = {},
 ): Promise<Transaction[]> {
-  let q = supabase.from("transactions").select("*");
+  const owner = await currentOwner();
+  let q = supabase.from("transactions").select("*").eq("owner_id", owner);
   if (filters.from) q = q.gte("date", filters.from);
   if (filters.to) q = q.lte("date", filters.to);
   if (filters.propertyId) q = q.eq("property_id", filters.propertyId);
@@ -36,10 +38,12 @@ export async function findDuplicates(
 ): Promise<number[]> {
   if (rows.length === 0) return [];
 
+  const owner = await currentOwner();
   const dates = Array.from(new Set(rows.map((r) => r.date)));
   const { data, error } = await supabase
     .from("transactions")
     .select("date, payee, amount")
+    .eq("owner_id", owner)
     .in("date", dates);
   if (error) throw new Error(error.message);
 
@@ -66,6 +70,7 @@ export async function saveTransactions(
 ): Promise<number> {
   if (rows.length === 0) return 0;
 
+  const owner = await currentOwner();
   const propertyIds = Array.from(
     new Set(rows.map((r) => r.property_id).filter((id): id is string => !!id)),
   );
@@ -75,6 +80,7 @@ export async function saveTransactions(
     const { data, error } = await supabase
       .from("properties")
       .select("id, entity")
+      .eq("owner_id", owner)
       .in("id", propertyIds);
     if (error) throw new Error(error.message);
     for (const p of data ?? []) {
@@ -85,6 +91,7 @@ export async function saveTransactions(
   const defaultEntity = (await getSettings()).default_entity;
 
   const payload = rows.map((r) => ({
+    owner_id: owner,
     date: r.date,
     payee: r.payee,
     amount: r.amount,
@@ -114,12 +121,14 @@ export async function updateTransaction(
     Pick<Transaction, "category" | "property_id" | "notes" | "entity">
   >,
 ): Promise<void> {
+  const owner = await currentOwner();
   // Keep entity consistent if the property changed.
   if ("property_id" in patch) {
     if (patch.property_id) {
       const { data } = await supabase
         .from("properties")
         .select("entity")
+        .eq("owner_id", owner)
         .eq("id", patch.property_id)
         .maybeSingle();
       patch.entity = (data?.entity as Entity) ?? null;
@@ -130,6 +139,7 @@ export async function updateTransaction(
   const { error } = await supabase
     .from("transactions")
     .update(patch)
+    .eq("owner_id", owner)
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/transactions");
@@ -144,9 +154,11 @@ export async function updateTransaction(
 export async function listCandidatePayouts(
   reservationId: string,
 ): Promise<Transaction[]> {
+  const owner = await currentOwner();
   const { data: res, error: re } = await supabase
     .from("reservations")
     .select("property_id, check_in, check_out")
+    .eq("owner_id", owner)
     .eq("id", reservationId)
     .maybeSingle();
   if (re) throw new Error(re.message);
@@ -162,6 +174,7 @@ export async function listCandidatePayouts(
   let q = supabase
     .from("transactions")
     .select("*")
+    .eq("owner_id", owner)
     .gt("amount", 0)
     .gte("date", from)
     .lte("date", to)
@@ -180,15 +193,18 @@ export async function linkPayout(
 ): Promise<void> {
   // Capture the payout (and, when unlinking, the reservation it's leaving) so
   // the activity log can describe what happened on the affected reservation.
+  const owner = await currentOwner();
   const { data: txn } = await supabase
     .from("transactions")
     .select("payee, amount, reservation_id")
+    .eq("owner_id", owner)
     .eq("id", transactionId)
     .maybeSingle();
 
   const { error } = await supabase
     .from("transactions")
     .update({ reservation_id: reservationId })
+    .eq("owner_id", owner)
     .eq("id", transactionId);
   if (error) throw new Error(error.message);
 
@@ -222,9 +238,11 @@ export async function linkPayout(
 export async function listLinkedPayouts(
   reservationId: string,
 ): Promise<Transaction[]> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("transactions")
     .select("*")
+    .eq("owner_id", owner)
     .eq("reservation_id", reservationId)
     .order("date", { ascending: false });
   if (error) throw new Error(error.message);

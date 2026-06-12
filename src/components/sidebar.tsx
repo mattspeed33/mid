@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton } from "@clerk/nextjs";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
@@ -72,6 +73,12 @@ export function Sidebar({
           <SettingsIcon className="h-[15px] w-[15px] shrink-0 opacity-90" />
           Settings
         </Link>
+        <div className="mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-sidebar-ink">
+          <UserButton
+            showName
+            appearance={{ elements: { rootBox: "w-full", userButtonBox: "flex-row-reverse justify-end gap-2" } }}
+          />
+        </div>
       </div>
     </aside>
   );

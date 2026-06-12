@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import {
   createSubscriptionLink,
   resolveEntityStripe,
@@ -25,9 +26,11 @@ export async function isStripeReady(): Promise<boolean> {
 export async function generateCheckoutLink(
   reservationId: string,
 ): Promise<CheckoutResult> {
+  const owner = await currentOwner();
   const { data: resRow } = await supabase
     .from("reservations")
     .select("*")
+    .eq("owner_id", owner)
     .eq("id", reservationId)
     .maybeSingle();
   const reservation = resRow as Reservation | null;
@@ -38,13 +41,14 @@ export async function generateCheckoutLink(
     const { data } = await supabase
       .from("properties")
       .select("name, entity, monthly_rent, cleaning_fee, pet_fee")
+      .eq("owner_id", owner)
       .eq("id", reservation.property_id)
       .maybeSingle();
     property = (data as Property) ?? null;
   }
 
-  // Use the entity's Stripe account (falls back to the global key).
-  const ctx = await resolveEntityStripe(property?.entity ?? null);
+  // Use this owner's entity Stripe account (falls back to the global key).
+  const ctx = await resolveEntityStripe(owner, property?.entity ?? null);
   if (!ctx)
     return {
       ok: false,
@@ -66,13 +70,14 @@ export async function generateCheckoutLink(
       { name: `Cleaning fee — ${propName}`, cents: Math.round(cleaning * 100) },
       { name: `Pet fee — ${propName}`, cents: Math.round(pet * 100) },
     ],
-    metadata: { reservation_id: reservation.id },
+    metadata: { reservation_id: reservation.id, owner_id: owner },
   });
   if (res.error || !res.url) return { ok: false, error: res.error ?? "Failed to create link." };
 
   const { error } = await supabase
     .from("reservations")
     .update({ checkout_url: res.url })
+    .eq("owner_id", owner)
     .eq("id", reservationId);
   if (error) return { ok: false, error: error.message };
 

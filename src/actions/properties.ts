@@ -2,23 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { logEvent, logPatch } from "@/actions/events";
 import { getSettings } from "@/actions/settings";
 import type { Property, PropertyInput } from "@/lib/types";
 
 export async function listProperties(): Promise<Property[]> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("properties")
     .select("*")
+    .eq("owner_id", owner)
     .order("name", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []) as Property[];
 }
 
 export async function getProperty(id: string): Promise<Property | null> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("properties")
     .select("*")
+    .eq("owner_id", owner)
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -28,10 +33,12 @@ export async function getProperty(id: string): Promise<Property | null> {
 // Creates a property with sensible defaults; the detail page handles the rest
 // via inline editing. Returns the new row.
 export async function createProperty(): Promise<Property> {
+  const owner = await currentOwner();
   const settings = await getSettings();
   const { data, error } = await supabase
     .from("properties")
     .insert({
+      owner_id: owner,
       name: "Untitled property",
       entity: settings.default_entity ?? "Auto Nova",
       strategy: "MTR",
@@ -59,9 +66,11 @@ export async function updateProperty(
   id: string,
   patch: Partial<PropertyInput>,
 ): Promise<Property> {
+  const owner = await currentOwner();
   const { data, error } = await supabase
     .from("properties")
     .update(patch)
+    .eq("owner_id", owner)
     .eq("id", id)
     .select("*")
     .single();
@@ -73,7 +82,12 @@ export async function updateProperty(
 }
 
 export async function deleteProperty(id: string): Promise<void> {
-  const { error } = await supabase.from("properties").delete().eq("id", id);
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("properties")
+    .delete()
+    .eq("owner_id", owner)
+    .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/properties");
 }

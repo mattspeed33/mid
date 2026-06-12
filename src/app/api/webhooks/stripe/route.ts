@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 
 interface ReservationRow {
   id: string;
+  owner_id: string;
   check_in: string;
   check_out: string;
   monthly_rent: number | null;
@@ -25,6 +26,9 @@ interface ReservationRow {
   guest_name: string | null;
 }
 
+// Session-less: the reservation is resolved by the id stored in the
+// subscription metadata, and carries its own owner_id for stamping downstream
+// rows (the transaction + events) into the right tenant.
 async function reservationForSubscription(
   stripe: Stripe,
   subscriptionId: string | null,
@@ -35,7 +39,7 @@ async function reservationForSubscription(
   if (!reservationId) return null;
   const { data } = await supabase
     .from("reservations")
-    .select("id, check_in, check_out, monthly_rent, property_id, guest_name")
+    .select("id, owner_id, check_in, check_out, monthly_rent, property_id, guest_name")
     .eq("id", reservationId)
     .maybeSingle();
   return (data as ReservationRow) ?? null;
@@ -134,6 +138,7 @@ export async function POST(req: Request) {
           detail = `Subscription started — ends ${r.check_out}`;
         }
         await logEvent({
+          ownerId: r.owner_id,
           recordType: "reservation",
           recordId: r.id,
           verb: "paid",
@@ -154,6 +159,7 @@ export async function POST(req: Request) {
         const { data: existing } = await supabase
           .from("transactions")
           .select("id")
+          .eq("owner_id", r.owner_id)
           .eq("reference", invoice.id)
           .limit(1);
         if (!existing?.length) {
@@ -162,12 +168,14 @@ export async function POST(req: Request) {
             const { data: prop } = await supabase
               .from("properties")
               .select("entity")
+              .eq("owner_id", r.owner_id)
               .eq("id", r.property_id)
               .maybeSingle();
             entity = (prop?.entity as string) ?? null;
           }
           const paidAt = invoice.status_transitions?.paid_at ?? invoice.created;
           await supabase.from("transactions").insert({
+            owner_id: r.owner_id,
             date: new Date((paidAt ?? Date.now() / 1000) * 1000)
               .toISOString()
               .slice(0, 10),
@@ -182,6 +190,7 @@ export async function POST(req: Request) {
             reservation_id: r.id,
           });
           await logEvent({
+            ownerId: r.owner_id,
             recordType: "reservation",
             recordId: r.id,
             verb: "paid",
@@ -202,6 +211,7 @@ export async function POST(req: Request) {
       const r = await reservationForSubscription(stripe, subId);
       if (r) {
         await logEvent({
+          ownerId: r.owner_id,
           recordType: "reservation",
           recordId: r.id,
           verb: "deleted",

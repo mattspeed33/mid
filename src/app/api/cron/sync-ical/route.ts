@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { syncFeeds } from "@/actions/reservations";
+import { syncAllFeeds } from "@/actions/reservations";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,6 @@ export async function GET(req: Request) {
   if (!secret || auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const result = await syncFeeds();
+  const result = await syncAllFeeds();
   return NextResponse.json(result);
 }

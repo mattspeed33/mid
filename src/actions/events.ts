@@ -1,6 +1,7 @@
 "use server";
 
 import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
 import { formatDate, formatMoney } from "@/lib/format";
 import { FIELD_LABELS } from "@/lib/field-labels";
 
@@ -27,9 +28,14 @@ export async function logEvent(e: {
   detail?: string;
   field?: string;
   actor?: string;
+  // Session-less callers (cron sync, automations) pass the owner explicitly,
+  // since currentOwner() would throw without a request session.
+  ownerId?: string;
 }): Promise<void> {
   try {
+    const owner = e.ownerId ?? (await currentOwner());
     const { error } = await supabase.from("record_events").insert({
+      owner_id: owner,
       record_type: e.recordType,
       record_id: e.recordId,
       verb: e.verb,
@@ -51,9 +57,11 @@ export async function listEvents(
   limit = 50,
 ): Promise<RecordEvent[]> {
   try {
+    const owner = await currentOwner();
     const { data, error } = await supabase
       .from("record_events")
       .select("*")
+      .eq("owner_id", owner)
       .eq("record_type", recordType)
       .eq("record_id", recordId)
       .order("created_at", { ascending: false })

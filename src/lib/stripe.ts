@@ -11,9 +11,10 @@ export function stripeConfigured(): boolean {
   return !!process.env.STRIPE_SECRET_KEY;
 }
 
-// Resolve the Stripe client (and that account's webhook secret) for an entity:
-// the entity's own keys if set, else the global env fallback.
+// Resolve the Stripe client (and that account's webhook secret) for one owner's
+// entity: the entity's own keys if set, else the global env fallback.
 export async function resolveEntityStripe(
+  owner: string,
   entity: Entity | null,
 ): Promise<{ stripe: Stripe; webhookSecret: string | null } | null> {
   let secretKey = process.env.STRIPE_SECRET_KEY ?? null;
@@ -22,6 +23,7 @@ export async function resolveEntityStripe(
     const { data } = await supabase
       .from("entity_prefs")
       .select("stripe_secret_key, stripe_webhook_secret")
+      .eq("owner_id", owner)
       .eq("entity", entity)
       .maybeSingle();
     if (data?.stripe_secret_key) {
