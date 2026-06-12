@@ -5,7 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { addMessage } from "@/actions/inbox";
 import { logEvent } from "@/actions/events";
-import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
+import {
+  bodyToHtml,
+  emailConfigured,
+  resolveFrom,
+  resolveReplyTo,
+  sendEmail,
+} from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import {
   DEFAULT_SETTINGS,
@@ -135,11 +141,9 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
       settings = await ownerSettings(owner);
       settingsCache.set(owner, settings);
     }
-    const from = settings.from_email
-      ? `${settings.from_name || settings.company_name} <${settings.from_email}>`
-      : null;
-    // Skip owners without a configured sender (Tier 0 platform sending lands here
-    // in G2; for now an owner must have set from_email).
+    // Tier 0: resolveFrom falls back to the platform sender, so an owner needs
+    // no setup of their own. Only skip if neither platform nor custom is set.
+    const from = resolveFrom(settings);
     if (!emailConfigured() || !from) continue;
 
     const { data: tpl } = await supabase
@@ -221,10 +225,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
         const ctx = buildContext({ reservation: r, property, settings });
         const subject = renderTemplate(template.subject, ctx);
         const body = renderTemplate(template.body, ctx);
-        const replyTo =
-          settings.inbound_domain && thread.reply_token
-            ? `replies+${thread.reply_token}@${settings.inbound_domain}`
-            : settings.reply_to || undefined;
+        const replyTo = resolveReplyTo(settings, thread.reply_token);
 
         const sendRes = await sendEmail({
           to: r.guest_email as string,

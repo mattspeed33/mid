@@ -8,6 +8,41 @@ export function emailConfigured(): boolean {
   return !!process.env.RESEND_API_KEY;
 }
 
+// True when the Tier 0 platform sender is configured (a platform domain the app
+// owns). With this set, every owner can send/receive without any setup of their
+// own — mail goes from the platform domain with token-based reply routing.
+export function platformEmailConfigured(): boolean {
+  return !!process.env.PLATFORM_FROM_EMAIL && !!process.env.RESEND_API_KEY;
+}
+
+// Resolve the From header: an owner's own verified sender if they've set one
+// (Tier 1/2), else the Tier 0 platform sender showing their company as the
+// display name (e.g. "Bright Stays <stays@mail.example.com>"). null only when
+// neither is configured.
+export function resolveFrom(s: {
+  from_email: string | null;
+  from_name: string | null;
+  company_name: string;
+}): string | null {
+  if (s.from_email) {
+    return `${s.from_name || s.company_name || "Modernova"} <${s.from_email}>`;
+  }
+  const platform = process.env.PLATFORM_FROM_EMAIL;
+  if (platform) return `${s.company_name || "Modernova"} <${platform}>`;
+  return null;
+}
+
+// Resolve the Reply-To: token-addressed on the owner's custom inbound domain if
+// set, else the platform inbound domain (Tier 0). Falls back to a plain reply_to.
+export function resolveReplyTo(
+  s: { inbound_domain: string | null; reply_to: string | null },
+  token: string | null,
+): string | undefined {
+  const domain = s.inbound_domain || process.env.PLATFORM_INBOUND_DOMAIN || null;
+  if (domain && token) return `replies+${token}@${domain}`;
+  return s.reply_to || undefined;
+}
+
 export interface SendArgs {
   to: string;
   subject: string;

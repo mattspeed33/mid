@@ -5,7 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { addMessage } from "@/actions/inbox";
-import { bodyToHtml, emailConfigured, sendEmail } from "@/lib/email";
+import {
+  bodyToHtml,
+  emailConfigured,
+  resolveFrom,
+  resolveReplyTo,
+  sendEmail,
+} from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import type {
   EmailTemplate,
@@ -27,18 +33,9 @@ export async function emailStatus(): Promise<{
   hasSender: boolean;
 }> {
   const s = await getSettings();
-  return { configured: emailConfigured(), hasSender: !!s.from_email };
-}
-
-function fromAddress(s: Settings): string | null {
-  if (!s.from_email) return null;
-  const name = s.from_name || s.company_name || "Modernova";
-  return `${name} <${s.from_email}>`;
-}
-
-function replyAddress(s: Settings, token: string | null): string | undefined {
-  if (s.inbound_domain && token) return `replies+${token}@${s.inbound_domain}`;
-  return s.reply_to || undefined;
+  // hasSender is true when either a custom sender or the platform sender (Tier 0)
+  // is available.
+  return { configured: emailConfigured(), hasSender: !!resolveFrom(s) };
 }
 
 // Send a free-form email to the guest on a thread, then log it as a 'sent'
@@ -51,7 +48,7 @@ export async function sendToThread(
 ): Promise<SendOutcome> {
   const owner = await currentOwner();
   const s = await getSettings();
-  const from = fromAddress(s);
+  const from = resolveFrom(s);
   if (!emailConfigured())
     return { ok: false, error: "Email isn't configured yet (no API key)." };
   if (!from)
@@ -83,7 +80,7 @@ export async function sendToThread(
     subject,
     html: bodyToHtml(body, s.company_name),
     from,
-    replyTo: replyAddress(s, token),
+    replyTo: resolveReplyTo(s, token),
   });
 
   // Audit every attempt; only mirror successful sends into the conversation.
@@ -224,7 +221,7 @@ export async function renderTemplateForThread(
 // One-off test send (Settings → Email "Send test").
 export async function sendTest(to: string): Promise<SendOutcome> {
   const s = await getSettings();
-  const from = fromAddress(s);
+  const from = resolveFrom(s);
   if (!emailConfigured())
     return { ok: false, error: "Email isn't configured yet (no API key)." };
   if (!from)
@@ -237,7 +234,7 @@ export async function sendTest(to: string): Promise<SendOutcome> {
       s.company_name,
     ),
     from,
-    replyTo: s.reply_to || undefined,
+    replyTo: resolveReplyTo(s, null),
   });
   return res.error ? { ok: false, error: res.error } : { ok: true };
 }
