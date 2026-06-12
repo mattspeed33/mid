@@ -31,7 +31,7 @@ function extractToken(to: unknown): string | null {
             )
           : "";
     const m = /replies\+([a-z0-9]+)@/i.exec(s);
-    if (m) return m[1];
+    if (m) return m[1].toLowerCase();
   }
   return null;
 }
@@ -51,9 +51,20 @@ function stripQuoted(text: string): string {
   return out.join("\n").trim();
 }
 
+// Health check: lets you curl the URL (with the Vercel bypass param) to confirm
+// the endpoint is reachable past Deployment Protection before involving Resend.
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    route: "resend-inbound",
+    configured: !!process.env.RESEND_INBOUND_SECRET,
+  });
+}
+
 export async function POST(req: Request) {
   const secret = process.env.RESEND_INBOUND_SECRET;
   if (!secret) {
+    console.warn("[resend-inbound] RESEND_INBOUND_SECRET not set");
     return NextResponse.json({ error: "Inbound not configured" }, { status: 500 });
   }
 
@@ -69,13 +80,23 @@ export async function POST(req: Request) {
     evt = new Webhook(secret).verify(payload, headers) as {
       data?: InboundData;
     } & InboundData;
-  } catch {
+  } catch (e) {
+    console.warn(
+      "[resend-inbound] signature verify failed:",
+      e instanceof Error ? e.message : String(e),
+    );
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   const data: InboundData = (evt.data ?? evt) as InboundData;
   const to = data.to ?? data.recipient ?? data.email?.to;
   const token = extractToken(to);
+  console.log(
+    "[resend-inbound] received; to=",
+    JSON.stringify(to),
+    "token=",
+    token ? `${token.slice(0, 8)}…` : "none",
+  );
   // Always 200 on unknown recipients so Resend doesn't retry / leak thread info.
   if (!token) return NextResponse.json({ ok: true, matched: false });
 
@@ -88,5 +109,9 @@ export async function POST(req: Request) {
   const body = stripQuoted(String(raw)) || "(empty reply)";
 
   const matched = await appendInboundReply(token, body);
+  console.log(
+    "[resend-inbound] appended:",
+    matched ? "matched thread" : "NO thread for token",
+  );
   return NextResponse.json({ ok: true, matched });
 }
