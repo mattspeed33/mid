@@ -59,11 +59,13 @@ export function SettingsView({
   settings,
   entityPrefs,
   emailKeyConfigured,
+  platformSender,
   entityStripeStatus,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
   emailKeyConfigured: boolean;
+  platformSender: string | null;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
 }) {
   const [s, setS] = useState(settings);
@@ -178,6 +180,23 @@ export function SettingsView({
                       : "○ No API key — set RESEND_API_KEY in the environment"}
                   </span>
                 </div>
+                {/* Tier 0: with the platform sender configured and no custom
+                    From email set, sending + reply capture work with no setup. */}
+                {platformSender && !s.from_email ? (
+                  <div className="card border-income/30 bg-income/5 p-4 text-[13px]">
+                    <div className="font-medium text-ink">
+                      ✓ Sending is active — no setup needed
+                    </div>
+                    <p className="mt-1 text-[12px] text-muted">
+                      Emails to guests go out as{" "}
+                      <span className="text-ink">
+                        {s.from_name || s.company_name} &lt;{platformSender}&gt;
+                      </span>{" "}
+                      and replies land back in your Inbox automatically. Set a
+                      display name below.
+                    </p>
+                  </div>
+                ) : null}
                 <Card>
                   <FieldRow icon="building" label="From name">
                     <TextField
@@ -185,30 +204,37 @@ export function SettingsView({
                       onSave={(v) => save("from_name", v)}
                     />
                   </FieldRow>
-                  <FieldRow icon="mail" label="From email">
-                    <TextField
-                      value={s.from_email}
-                      onSave={(v) => save("from_email", v)}
-                    />
-                  </FieldRow>
-                  <FieldRow icon="mail" label="Reply-to">
-                    <TextField
-                      value={s.reply_to}
-                      onSave={(v) => save("reply_to", v)}
-                    />
-                  </FieldRow>
-                  <FieldRow icon="globe" label="Inbound domain">
-                    <TextField
-                      value={s.inbound_domain}
-                      onSave={(v) => save("inbound_domain", v)}
-                    />
-                  </FieldRow>
                 </Card>
-                <p className="mt-2 text-[12px] text-muted">
-                  From email must be on your verified Resend domain (e.g.
-                  hello@modernovahomes.com). Inbound domain powers reply capture
-                  later.
-                </p>
+                <details className="mt-3 [&_summary]:cursor-pointer">
+                  <summary className="text-[12px] text-muted hover:text-ink">
+                    Advanced — send from your own domain (optional)
+                  </summary>
+                  <Card className="mt-2">
+                    <FieldRow icon="mail" label="From email">
+                      <TextField
+                        value={s.from_email}
+                        onSave={(v) => save("from_email", v)}
+                      />
+                    </FieldRow>
+                    <FieldRow icon="mail" label="Reply-to">
+                      <TextField
+                        value={s.reply_to}
+                        onSave={(v) => save("reply_to", v)}
+                      />
+                    </FieldRow>
+                    <FieldRow icon="globe" label="Inbound domain">
+                      <TextField
+                        value={s.inbound_domain}
+                        onSave={(v) => save("inbound_domain", v)}
+                      />
+                    </FieldRow>
+                  </Card>
+                  <p className="mt-2 text-[12px] text-muted">
+                    Leave blank to use the platform sender above. To use your own
+                    address, the From email must be on a domain you&apos;ve
+                    verified in Resend, and Inbound domain powers reply capture.
+                  </p>
+                </details>
                 <div className="card mt-3 p-4">
                   <div className="mb-2 text-[13px] font-medium text-ink">
                     Send a test
@@ -412,8 +438,14 @@ export function SettingsView({
   );
 }
 
-function Card({ children }: { children: React.ReactNode }) {
-  return <div className="card p-4">{children}</div>;
+function Card({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={`card p-4${className ? ` ${className}` : ""}`}>{children}</div>;
 }
 
 function EntityStripe({

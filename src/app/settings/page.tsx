@@ -20,6 +20,7 @@ export default async function SettingsPage() {
       settings={settings}
       entityPrefs={entityPrefs}
       emailKeyConfigured={email.configured}
+      platformSender={process.env.PLATFORM_FROM_EMAIL ?? null}
       entityStripeStatus={stripeStatus}
     />
   );

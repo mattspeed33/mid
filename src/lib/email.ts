@@ -28,7 +28,9 @@ export function resolveFrom(s: {
     return `${s.from_name || s.company_name || "Modernova"} <${s.from_email}>`;
   }
   const platform = process.env.PLATFORM_FROM_EMAIL;
-  if (platform) return `${s.company_name || "Modernova"} <${platform}>`;
+  if (platform) {
+    return `${s.from_name || s.company_name || "Modernova"} <${platform}>`;
+  }
   return null;
 }
 
