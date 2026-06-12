@@ -14,6 +14,7 @@ const VERB_COLOR: Record<string, string> = {
   deleted: "var(--color-expense)",
   synced: "var(--color-entity-b)",
   sent: "var(--color-accent)",
+  paid: "var(--color-income)",
 };
 
 export function ActivityFeed({

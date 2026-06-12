@@ -8,6 +8,13 @@ export function stripeConfigured(): boolean {
   return !!process.env.STRIPE_SECRET_KEY;
 }
 
+// Raw Stripe client for the webhook (signature verification, subscription
+// updates). Returns null when unconfigured.
+export function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  return key ? new Stripe(key) : null;
+}
+
 export interface PaymentLinkResult {
   url: string | null;
   id: string | null;
