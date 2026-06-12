@@ -50,7 +50,11 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 
 export async function getEntityPrefs(): Promise<EntityPref[]> {
   try {
-    const { data, error } = await supabase.from("entity_prefs").select("*");
+    // Explicit safe columns only — never select the Stripe secrets (this is
+    // sent to the client).
+    const { data, error } = await supabase
+      .from("entity_prefs")
+      .select("entity, display_name, color, updated_at");
     if (error) {
       console.warn("getEntityPrefs skipped:", error.message);
       return [];
@@ -90,4 +94,45 @@ export async function updateEntityPref(
     .eq("entity", entity);
   if (error) throw new Error(error.message);
   revalidatePath("/", "layout");
+}
+
+// Per-entity Stripe keys. Write-only from the UI; we never read the keys back to
+// the client — only booleans (configured or not).
+export async function updateEntityStripe(
+  entity: Entity,
+  patch: { stripe_secret_key?: string | null; stripe_webhook_secret?: string | null },
+): Promise<void> {
+  // Treat empty strings as "leave unchanged" so a blank field doesn't wipe a key.
+  const clean: Record<string, string | null> = {};
+  if (patch.stripe_secret_key && patch.stripe_secret_key.trim())
+    clean.stripe_secret_key = patch.stripe_secret_key.trim();
+  if (patch.stripe_webhook_secret && patch.stripe_webhook_secret.trim())
+    clean.stripe_webhook_secret = patch.stripe_webhook_secret.trim();
+  if (Object.keys(clean).length === 0) return;
+  const { error } = await supabase
+    .from("entity_prefs")
+    .update(clean)
+    .eq("entity", entity);
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
+}
+
+export async function getEntityStripeStatus(): Promise<
+  Record<string, { secret: boolean; webhook: boolean }>
+> {
+  const out: Record<string, { secret: boolean; webhook: boolean }> = {};
+  try {
+    const { data } = await supabase
+      .from("entity_prefs")
+      .select("entity, stripe_secret_key, stripe_webhook_secret");
+    for (const row of data ?? []) {
+      out[row.entity as string] = {
+        secret: !!row.stripe_secret_key,
+        webhook: !!row.stripe_webhook_secret,
+      };
+    }
+  } catch (err) {
+    console.warn("getEntityStripeStatus failed:", err);
+  }
+  return out;
 }

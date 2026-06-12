@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
-import { createSubscriptionLink, stripeConfigured } from "@/lib/stripe";
+import {
+  createSubscriptionLink,
+  resolveEntityStripe,
+  stripeConfigured,
+} from "@/lib/stripe";
 import type { Property, Reservation } from "@/lib/types";
 
 export interface CheckoutResult {
@@ -21,9 +25,6 @@ export async function isStripeReady(): Promise<boolean> {
 export async function generateCheckoutLink(
   reservationId: string,
 ): Promise<CheckoutResult> {
-  if (!stripeConfigured())
-    return { ok: false, error: "Stripe isn't configured yet (no API key)." };
-
   const { data: resRow } = await supabase
     .from("reservations")
     .select("*")
@@ -36,11 +37,19 @@ export async function generateCheckoutLink(
   if (reservation.property_id) {
     const { data } = await supabase
       .from("properties")
-      .select("name, monthly_rent, cleaning_fee, pet_fee")
+      .select("name, entity, monthly_rent, cleaning_fee, pet_fee")
       .eq("id", reservation.property_id)
       .maybeSingle();
     property = (data as Property) ?? null;
   }
+
+  // Use the entity's Stripe account (falls back to the global key).
+  const ctx = await resolveEntityStripe(property?.entity ?? null);
+  if (!ctx)
+    return {
+      ok: false,
+      error: "No Stripe account configured for this entity (set one in Settings → Entities).",
+    };
 
   // Prefer the reservation's snapshot, fall back to the property's current value.
   const monthly = reservation.monthly_rent ?? property?.monthly_rent ?? null;
@@ -50,7 +59,7 @@ export async function generateCheckoutLink(
   const pet = reservation.pet_fee ?? property?.pet_fee ?? 0;
   const propName = property?.name ?? "your stay";
 
-  const res = await createSubscriptionLink({
+  const res = await createSubscriptionLink(ctx.stripe, {
     monthlyCents: Math.round(monthly * 100),
     productName: `Monthly rent — ${propName}`,
     oneTime: [

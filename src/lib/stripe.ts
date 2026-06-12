@@ -1,18 +1,62 @@
 import "server-only";
 import Stripe from "stripe";
+import { supabase } from "@/lib/supabase";
+import type { Entity } from "@/lib/types";
 
-// Thin Stripe adapter. Inert until STRIPE_SECRET_KEY is set (mirrors the email
-// fail-soft pattern), so the app runs fine before payments are wired.
+// Thin Stripe adapter. Each entity (LLC) can have its own Stripe account; the
+// global STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET env vars are the fallback.
+// Inert until at least one is configured.
 
 export function stripeConfigured(): boolean {
   return !!process.env.STRIPE_SECRET_KEY;
 }
 
-// Raw Stripe client for the webhook (signature verification, subscription
-// updates). Returns null when unconfigured.
-export function getStripe(): Stripe | null {
-  const key = process.env.STRIPE_SECRET_KEY;
-  return key ? new Stripe(key) : null;
+// Resolve the Stripe client (and that account's webhook secret) for an entity:
+// the entity's own keys if set, else the global env fallback.
+export async function resolveEntityStripe(
+  entity: Entity | null,
+): Promise<{ stripe: Stripe; webhookSecret: string | null } | null> {
+  let secretKey = process.env.STRIPE_SECRET_KEY ?? null;
+  let webhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? null;
+  if (entity) {
+    const { data } = await supabase
+      .from("entity_prefs")
+      .select("stripe_secret_key, stripe_webhook_secret")
+      .eq("entity", entity)
+      .maybeSingle();
+    if (data?.stripe_secret_key) {
+      secretKey = data.stripe_secret_key as string;
+      webhookSecret = (data.stripe_webhook_secret as string) ?? webhookSecret;
+    }
+  }
+  if (!secretKey) return null;
+  return { stripe: new Stripe(secretKey), webhookSecret };
+}
+
+// Every configured Stripe account (entity keys + env fallback), de-duped by
+// webhook secret — used by the webhook to find which account signed an event.
+export async function listStripeContexts(): Promise<
+  { stripe: Stripe; webhookSecret: string }[]
+> {
+  const out: { stripe: Stripe; webhookSecret: string }[] = [];
+  const seen = new Set<string>();
+  const add = (sk?: string | null, wh?: string | null) => {
+    if (sk && wh && !seen.has(wh)) {
+      out.push({ stripe: new Stripe(sk), webhookSecret: wh });
+      seen.add(wh);
+    }
+  };
+  add(process.env.STRIPE_SECRET_KEY, process.env.STRIPE_WEBHOOK_SECRET);
+  try {
+    const { data } = await supabase
+      .from("entity_prefs")
+      .select("stripe_secret_key, stripe_webhook_secret");
+    for (const row of data ?? [])
+      add(row.stripe_secret_key as string, row.stripe_webhook_secret as string);
+  } catch (err) {
+    console.warn("listStripeContexts failed:", err);
+  }
+  return out;
 }
 
 export interface PaymentLinkResult {
@@ -26,21 +70,21 @@ export interface PaymentLinkResult {
 // So the guest pays one month + fees today, then one month each cycle — never
 // the whole lease upfront. (Capping to the stay length is done later via a
 // webhook that sets cancel_at; without it the operator cancels at checkout.)
-export async function createSubscriptionLink(args: {
-  monthlyCents: number;
-  productName: string;
-  oneTime?: { name: string; cents: number }[];
-  metadata?: Record<string, string>;
-  currency?: string;
-}): Promise<PaymentLinkResult> {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) return { url: null, id: null, error: "Stripe not configured (no STRIPE_SECRET_KEY)." };
+export async function createSubscriptionLink(
+  stripe: Stripe,
+  args: {
+    monthlyCents: number;
+    productName: string;
+    oneTime?: { name: string; cents: number }[];
+    metadata?: Record<string, string>;
+    currency?: string;
+  },
+): Promise<PaymentLinkResult> {
   if (!Number.isFinite(args.monthlyCents) || args.monthlyCents <= 0) {
     return { url: null, id: null, error: "Monthly rent must be greater than zero." };
   }
   const currency = args.currency ?? "usd";
   try {
-    const stripe = new Stripe(key);
     const line_items: Stripe.PaymentLinkCreateParams.LineItem[] = [];
 
     // Recurring monthly rent.

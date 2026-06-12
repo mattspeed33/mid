@@ -11,7 +11,11 @@ import {
   type Settings,
 } from "@/lib/types";
 import { formatMoney } from "@/lib/format";
-import { updateEntityPref, updateSettings } from "@/actions/settings";
+import {
+  updateEntityPref,
+  updateEntityStripe,
+  updateSettings,
+} from "@/actions/settings";
 import { sendTest } from "@/actions/email";
 import {
   FieldRow,
@@ -55,10 +59,12 @@ export function SettingsView({
   settings,
   entityPrefs,
   emailKeyConfigured,
+  entityStripeStatus,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
   emailKeyConfigured: boolean;
+  entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
 }) {
   const [s, setS] = useState(settings);
   const [prefs, setPrefs] = useState<Record<Entity, EntityPref | undefined>>(
@@ -325,6 +331,11 @@ export function SettingsView({
                           ))}
                         </div>
                       </FieldRow>
+                      <EntityStripe
+                        entity={e}
+                        status={entityStripeStatus[e]}
+                        onToast={setToast}
+                      />
                     </Card>
                   );
                 })}
@@ -403,6 +414,74 @@ export function SettingsView({
 
 function Card({ children }: { children: React.ReactNode }) {
   return <div className="card p-4">{children}</div>;
+}
+
+function EntityStripe({
+  entity,
+  status,
+  onToast,
+}: {
+  entity: Entity;
+  status?: { secret: boolean; webhook: boolean };
+  onToast: (m: string) => void;
+}) {
+  const [sk, setSk] = useState("");
+  const [wh, setWh] = useState("");
+  const field =
+    "mt-1 w-full rounded-sm border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] text-ink shadow-card outline-none transition-colors focus:border-accent";
+
+  async function save(
+    key: "stripe_secret_key" | "stripe_webhook_secret",
+    value: string,
+    clear: () => void,
+  ) {
+    if (!value.trim()) return;
+    try {
+      await updateEntityStripe(entity, { [key]: value });
+      clear();
+      onToast(
+        `Saved ${entity} Stripe ${key === "stripe_secret_key" ? "key" : "webhook secret"}.`,
+      );
+    } catch (e) {
+      onToast("Couldn't save the Stripe key.");
+      console.error(e);
+    }
+  }
+
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+        Stripe account
+      </div>
+      <div className="mb-2 text-[12px]">
+        <span className={status?.secret ? "text-income" : "text-muted"}>
+          {status?.secret ? "● Secret key set" : "○ No secret key"}
+        </span>
+        <span className="mx-2 text-faint">·</span>
+        <span className={status?.webhook ? "text-income" : "text-muted"}>
+          {status?.webhook ? "● Webhook set" : "○ No webhook secret"}
+        </span>
+      </div>
+      <input
+        type="password"
+        autoComplete="off"
+        value={sk}
+        onChange={(ev) => setSk(ev.target.value)}
+        onBlur={() => save("stripe_secret_key", sk, () => setSk(""))}
+        placeholder="Secret key (sk_live_…) — blank keeps current"
+        className={field}
+      />
+      <input
+        type="password"
+        autoComplete="off"
+        value={wh}
+        onChange={(ev) => setWh(ev.target.value)}
+        onBlur={() => save("stripe_webhook_secret", wh, () => setWh(""))}
+        placeholder="Webhook signing secret (whsec_…)"
+        className={field}
+      />
+    </div>
+  );
 }
 
 function Toggle({

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { revalidatePath } from "next/cache";
-import { getStripe } from "@/lib/stripe";
+import { listStripeContexts } from "@/lib/stripe";
 import { supabase } from "@/lib/supabase";
 import { logEvent } from "@/actions/events";
 import { formatMoney } from "@/lib/format";
@@ -36,18 +36,28 @@ async function reservationForSubscription(
 }
 
 export async function POST(req: Request) {
-  const stripe = getStripe();
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!stripe || !secret) {
+  const contexts = await listStripeContexts();
+  if (contexts.length === 0) {
     return NextResponse.json({ error: "Stripe webhook not configured" }, { status: 500 });
   }
 
   const sig = req.headers.get("stripe-signature") ?? "";
   const payload = await req.text();
-  let event: Stripe.Event;
-  try {
-    event = stripe.webhooks.constructEvent(payload, sig, secret);
-  } catch {
+
+  // The event is signed by whichever entity's Stripe account sent it — try each
+  // account's webhook secret; the one that verifies tells us which client to use.
+  let event: Stripe.Event | null = null;
+  let stripe: Stripe | null = null;
+  for (const ctx of contexts) {
+    try {
+      event = ctx.stripe.webhooks.constructEvent(payload, sig, ctx.webhookSecret);
+      stripe = ctx.stripe;
+      break;
+    } catch {
+      /* try the next account */
+    }
+  }
+  if (!event || !stripe) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
