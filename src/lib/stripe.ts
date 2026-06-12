@@ -14,29 +14,53 @@ export interface PaymentLinkResult {
   error: string | null;
 }
 
-// Create a durable Payment Link (no expiry, unlike Checkout Sessions) for a
-// one-off amount. Creates an inline Price + Product, then the link.
-export async function createPaymentLink(args: {
-  amountCents: number;
+// Create a durable subscription Payment Link: a monthly recurring rent charge,
+// with optional one-time fees (cleaning, pet) added to the FIRST invoice only.
+// So the guest pays one month + fees today, then one month each cycle — never
+// the whole lease upfront. (Capping to the stay length is done later via a
+// webhook that sets cancel_at; without it the operator cancels at checkout.)
+export async function createSubscriptionLink(args: {
+  monthlyCents: number;
   productName: string;
+  oneTime?: { name: string; cents: number }[];
   metadata?: Record<string, string>;
   currency?: string;
 }): Promise<PaymentLinkResult> {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return { url: null, id: null, error: "Stripe not configured (no STRIPE_SECRET_KEY)." };
-  if (!Number.isFinite(args.amountCents) || args.amountCents <= 0) {
-    return { url: null, id: null, error: "Amount must be greater than zero." };
+  if (!Number.isFinite(args.monthlyCents) || args.monthlyCents <= 0) {
+    return { url: null, id: null, error: "Monthly rent must be greater than zero." };
   }
+  const currency = args.currency ?? "usd";
   try {
     const stripe = new Stripe(key);
-    const price = await stripe.prices.create({
-      currency: args.currency ?? "usd",
-      unit_amount: Math.round(args.amountCents),
+    const line_items: Stripe.PaymentLinkCreateParams.LineItem[] = [];
+
+    // Recurring monthly rent.
+    const rent = await stripe.prices.create({
+      currency,
+      unit_amount: Math.round(args.monthlyCents),
+      recurring: { interval: "month" },
       product_data: { name: args.productName },
     });
+    line_items.push({ price: rent.id, quantity: 1 });
+
+    // One-time fees — Stripe adds these to the subscription's first invoice.
+    for (const f of args.oneTime ?? []) {
+      if (f.cents > 0) {
+        const p = await stripe.prices.create({
+          currency,
+          unit_amount: Math.round(f.cents),
+          product_data: { name: f.name },
+        });
+        line_items.push({ price: p.id, quantity: 1 });
+      }
+    }
+
     const link = await stripe.paymentLinks.create({
-      line_items: [{ price: price.id, quantity: 1 }],
+      line_items,
       metadata: args.metadata,
+      subscription_data: args.metadata ? { metadata: args.metadata } : undefined,
     });
     return { url: link.url, id: link.id, error: null };
   } catch (e) {

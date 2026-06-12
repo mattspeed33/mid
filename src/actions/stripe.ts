@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
-import { createPaymentLink, stripeConfigured } from "@/lib/stripe";
-import { formatDate } from "@/lib/format";
+import { createSubscriptionLink, stripeConfigured } from "@/lib/stripe";
 import type { Property, Reservation } from "@/lib/types";
 
 export interface CheckoutResult {
@@ -16,7 +15,8 @@ export async function isStripeReady(): Promise<boolean> {
   return stripeConfigured();
 }
 
-// Generate a Stripe Payment Link for a reservation's exact total and save it to
+// Generate a Stripe subscription Payment Link for a reservation: monthly rent
+// recurring, with cleaning + pet fees on the first invoice. Saves the URL to
 // the reservation's checkout_url (which {stripe_checkout_link} renders from).
 export async function generateCheckoutLink(
   reservationId: string,
@@ -31,23 +31,32 @@ export async function generateCheckoutLink(
     .maybeSingle();
   const reservation = resRow as Reservation | null;
   if (!reservation) return { ok: false, error: "Reservation not found." };
-  if (reservation.total_rent == null || reservation.total_rent <= 0)
-    return { ok: false, error: "Set a total on this reservation first." };
 
   let property: Property | null = null;
   if (reservation.property_id) {
     const { data } = await supabase
       .from("properties")
-      .select("name")
+      .select("name, monthly_rent, cleaning_fee, pet_fee")
       .eq("id", reservation.property_id)
       .maybeSingle();
     property = (data as Property) ?? null;
   }
 
-  const name = `${property?.name ?? "Stay"} · ${formatDate(reservation.check_in)}–${formatDate(reservation.check_out)}`;
-  const res = await createPaymentLink({
-    amountCents: Math.round(reservation.total_rent * 100),
-    productName: name,
+  // Prefer the reservation's snapshot, fall back to the property's current value.
+  const monthly = reservation.monthly_rent ?? property?.monthly_rent ?? null;
+  if (monthly == null || monthly <= 0)
+    return { ok: false, error: "Set a monthly rent on this reservation first." };
+  const cleaning = reservation.cleaning_fee ?? property?.cleaning_fee ?? 0;
+  const pet = reservation.pet_fee ?? property?.pet_fee ?? 0;
+  const propName = property?.name ?? "your stay";
+
+  const res = await createSubscriptionLink({
+    monthlyCents: Math.round(monthly * 100),
+    productName: `Monthly rent — ${propName}`,
+    oneTime: [
+      { name: `Cleaning fee — ${propName}`, cents: Math.round(cleaning * 100) },
+      { name: `Pet fee — ${propName}`, cents: Math.round(pet * 100) },
+    ],
     metadata: { reservation_id: reservation.id },
   });
   if (res.error || !res.url) return { ok: false, error: res.error ?? "Failed to create link." };

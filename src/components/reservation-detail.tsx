@@ -255,18 +255,21 @@ export function ReservationDetail({
         <div className="px-1 pt-1">
           <button
             onClick={generateLink}
-            disabled={generating || r.total_rent == null}
+            disabled={generating || r.monthly_rent == null}
             className="text-[12px] text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
           >
             {generating
               ? "Generating…"
               : r.checkout_url
-                ? "Regenerate Stripe link"
-                : "Generate Stripe link"}
+                ? "Regenerate Stripe subscription link"
+                : "Generate Stripe subscription link"}
           </button>
-          {r.total_rent != null && (
+          {r.monthly_rent != null && (
             <span className="ml-2 text-[12px] text-faint">
-              for {formatMoney(r.total_rent)}
+              {formatMoney(r.monthly_rent)}/mo · first{" "}
+              {formatMoney(
+                r.monthly_rent + (r.cleaning_fee ?? 0) + (r.pet_fee ?? 0),
+              )}
             </span>
           )}
         </div>
