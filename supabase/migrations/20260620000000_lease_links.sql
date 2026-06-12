@@ -17,13 +17,13 @@ Here are the details for your stay at {property_name}:
 Dates: {check_in} → {check_out} ({stay_length})
 Monthly rent: {monthly_rent}/month
 One-time fees (cleaning + pet): {fees_total}
-Estimated total for the stay: {total}
+Total for the stay: {total}
 
 To book, two quick steps:
 1. Sign your lease: {lease_link}
 2. Start your payment plan: {stripe_checkout_link}
 
-Due today to reserve: {due_today} (first month + one-time fees), then {monthly_rent}/month until checkout.
+Due today to reserve: {due_today} (first month + one-time fees). The final month is prorated, so you only pay for the days you stay.
 
 Questions? Just reply to this email.
 

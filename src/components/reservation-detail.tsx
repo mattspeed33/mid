@@ -18,10 +18,9 @@ import {
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
 import {
+  buildMonthlyPlan,
   computeReservationTotal,
-  nightlyRate,
   nightsBetween,
-  rentSubtotal,
 } from "@/lib/pricing";
 import { platformColor } from "@/components/platform-badge";
 import {
@@ -426,8 +425,7 @@ function PricingBreakdown({
   basis: number;
 }) {
   const n = nightsBetween(r.check_in, r.check_out);
-  const nightly = nightlyRate(r.monthly_rent, basis);
-  const subtotal = rentSubtotal(r.monthly_rent, r.check_in, r.check_out, basis);
+  const plan = buildMonthlyPlan(r.monthly_rent, r.check_in, r.check_out, basis);
 
   return (
     <MainSection
@@ -456,12 +454,22 @@ function PricingBreakdown({
         </PriceLine>
         <PriceLine
           label="Rent"
-          hint={`${n} ${n === 1 ? "night" : "nights"} × ${formatMoney(nightly)}`}
+          hint={`${plan.fullMonths} ${plan.fullMonths === 1 ? "month" : "months"} × ${formatMoney(r.monthly_rent ?? 0)} · ${n} nights`}
         >
           <span className="block px-1.5 py-1 tabular-nums text-ink">
-            {formatMoney(subtotal)}
+            {formatMoney(plan.fullMonths * (r.monthly_rent ?? 0))}
           </span>
         </PriceLine>
+        {plan.finalProrated > 0 && (
+          <PriceLine
+            label="Final month (prorated)"
+            hint={`${plan.remainderDays} ${plan.remainderDays === 1 ? "day" : "days"}`}
+          >
+            <span className="block px-1.5 py-1 tabular-nums text-ink">
+              {formatMoney(plan.finalProrated)}
+            </span>
+          </PriceLine>
+        )}
         <PriceLine label="Cleaning fee">
           <MoneyField
             value={r.cleaning_fee}

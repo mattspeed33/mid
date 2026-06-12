@@ -4,7 +4,7 @@
 // stay visible.
 
 import { formatDate, formatMoney } from "@/lib/format";
-import { nightsBetween } from "@/lib/pricing";
+import { buildMonthlyPlan, nightsBetween } from "@/lib/pricing";
 import type { Property, Reservation, Settings } from "@/lib/types";
 
 export const EMAIL_VARIABLES: { token: string; label: string }[] = [
@@ -28,6 +28,8 @@ export const EMAIL_VARIABLES: { token: string; label: string }[] = [
   { token: "fees_total", label: "One-time fees (cleaning + pet)" },
   { token: "total", label: "Total for the stay" },
   { token: "due_today", label: "Due today (first month + fees)" },
+  { token: "full_months", label: "Full months billed" },
+  { token: "final_prorated", label: "Prorated final charge" },
   { token: "parking", label: "Parking" },
   { token: "trash_day", label: "Trash day" },
   { token: "house_rules", label: "House rules" },
@@ -60,6 +62,18 @@ export function buildContext({
   const nights = reservation
     ? nightsBetween(reservation.check_in, reservation.check_out)
     : 0;
+
+  // How the rent is actually billed (full months + a prorated final), so the
+  // email's total matches the Stripe subscription schedule to the cent. Respect
+  // a manually-set custom total; otherwise derive it from the plan.
+  const plan = reservation
+    ? buildMonthlyPlan(monthly, reservation.check_in, reservation.check_out)
+    : null;
+  const planTotal = plan ? Math.round((plan.rentTotal + feesTotal) * 100) / 100 : null;
+  const totalValue =
+    reservation?.rent_is_custom && reservation.total_rent != null
+      ? reservation.total_rent
+      : planTotal;
   // Calendar-month length (~30.44 days/mo), rounded to one decimal.
   const monthsNum = nights > 0 ? Math.round((nights / 30.4375) * 10) / 10 : 0;
   const monthsLabel = Number.isInteger(monthsNum)
@@ -90,11 +104,13 @@ export function buildContext({
     months: reservation ? monthsLabel : "",
     stay_length: stayLength,
     monthly_rent: monthly != null ? formatMoney(monthly) : "",
-    total: reservation?.total_rent != null ? formatMoney(reservation.total_rent) : "",
+    total: totalValue != null ? formatMoney(totalValue) : "",
     cleaning_fee: cleaning != null ? formatMoney(cleaning) : "",
     pet_fee: pet != null && pet > 0 ? formatMoney(pet) : "",
     fees_total: formatMoney(feesTotal),
     due_today: formatMoney(dueToday),
+    full_months: plan ? String(plan.fullMonths) : "",
+    final_prorated: plan && plan.finalProrated > 0 ? formatMoney(plan.finalProrated) : "",
     parking: property?.parking_notes ?? "",
     trash_day: property?.trash_day ?? "",
     house_rules: property?.house_rules ?? "",
@@ -121,11 +137,13 @@ export const SAMPLE_CONTEXT: Record<string, string> = {
   months: "3",
   stay_length: "3 months (92 nights)",
   monthly_rent: "$2,000.00",
-  total: "$6,150.00",
+  total: "$6,400.00",
   cleaning_fee: "$150.00",
   pet_fee: "$250.00",
   fees_total: "$400.00",
   due_today: "$2,400.00",
+  full_months: "3",
+  final_prorated: "",
   parking: "Driveway, 1 car",
   trash_day: "Tuesday",
   house_rules: "No smoking · Quiet hours 10pm–8am",

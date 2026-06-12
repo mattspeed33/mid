@@ -5,34 +5,87 @@ import { listStripeContexts } from "@/lib/stripe";
 import { supabase } from "@/lib/supabase";
 import { logEvent } from "@/actions/events";
 import { formatMoney } from "@/lib/format";
+import { buildMonthlyPlan } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
 // Stripe webhook. Two loops:
-//  - checkout.session.completed → cap the subscription to the stay (cancel_at =
-//    reservation checkout date), so it never bills past the stay.
+//  - checkout.session.completed → reshape the subscription into a schedule that
+//    bills full months then a single prorated final charge, then cancels — so a
+//    45-day stay is one full month + ~half a month, never two full months.
 //  - invoice.paid → record the charge as an income transaction linked to the
 //    reservation (deduped by invoice id), feeding reconciliation + the dashboard.
+
+interface ReservationRow {
+  id: string;
+  check_in: string;
+  check_out: string;
+  monthly_rent: number | null;
+  property_id: string | null;
+  guest_name: string | null;
+}
 
 async function reservationForSubscription(
   stripe: Stripe,
   subscriptionId: string | null,
-): Promise<{ id: string; check_out: string; property_id: string | null; guest_name: string | null } | null> {
+): Promise<ReservationRow | null> {
   if (!subscriptionId) return null;
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
   const reservationId = sub.metadata?.reservation_id;
   if (!reservationId) return null;
   const { data } = await supabase
     .from("reservations")
-    .select("id, check_out, property_id, guest_name")
+    .select("id, check_in, check_out, monthly_rent, property_id, guest_name")
     .eq("id", reservationId)
     .maybeSingle();
-  return (data as {
-    id: string;
-    check_out: string;
-    property_id: string | null;
-    guest_name: string | null;
-  }) ?? null;
+  return (data as ReservationRow) ?? null;
+}
+
+// Turn the subscription (created by the Payment Link, first month + fees already
+// paid) into a schedule: N full-month cycles, then one prorated cycle for the
+// leftover days, then cancel. The first full month is the booking payment.
+async function scheduleStayBilling(
+  stripe: Stripe,
+  subId: string,
+  r: ReservationRow,
+): Promise<string> {
+  const sub = await stripe.subscriptions.retrieve(subId);
+  const item = sub.items.data[0];
+  const rentPriceId = item.price.id;
+  const currency = item.price.currency;
+  const plan = buildMonthlyPlan(r.monthly_rent, r.check_in, r.check_out);
+
+  const schedule = await stripe.subscriptionSchedules.create({
+    from_subscription: subId,
+  });
+
+  const phases: Stripe.SubscriptionScheduleUpdateParams.Phase[] = [
+    {
+      items: [{ price: rentPriceId, quantity: 1 }],
+      duration: { interval: "month", interval_count: plan.fullMonths },
+    },
+  ];
+  if (plan.finalProrated > 0) {
+    const finalPrice = await stripe.prices.create({
+      currency,
+      unit_amount: Math.round(plan.finalProrated * 100),
+      recurring: { interval: "month" },
+      product_data: { name: `Final month (prorated, ${plan.remainderDays} days)` },
+    });
+    phases.push({
+      items: [{ price: finalPrice.id, quantity: 1 }],
+      duration: { interval: "month", interval_count: 1 },
+    });
+  }
+
+  await stripe.subscriptionSchedules.update(schedule.id, {
+    end_behavior: "cancel",
+    phases,
+  });
+
+  return plan.finalProrated > 0
+    ? `Billing scheduled — ${plan.fullMonths} month(s) then ${formatMoney(plan.finalProrated)} prorated (${plan.remainderDays} days), ends ${r.check_out}`
+    : `Billing scheduled — ${plan.fullMonths} month(s), ends ${r.check_out}`;
 }
 
 export async function POST(req: Request) {
@@ -68,16 +121,23 @@ export async function POST(req: Request) {
         typeof session.subscription === "string" ? session.subscription : null;
       const r = await reservationForSubscription(stripe, subId);
       if (r && subId && r.check_out) {
-        // End the subscription at the stay's checkout date.
-        const cancelAt = Math.floor(
-          Date.parse(`${r.check_out}T12:00:00Z`) / 1000,
-        );
-        await stripe.subscriptions.update(subId, { cancel_at: cancelAt });
+        let detail: string;
+        if (r.monthly_rent && r.monthly_rent > 0) {
+          // Prorated schedule: full months + a prorated final, then cancel.
+          detail = await scheduleStayBilling(stripe, subId, r);
+        } else {
+          // No rent on the reservation — just cap billing at the stay's end.
+          const cancelAt = Math.floor(
+            Date.parse(`${r.check_out}T12:00:00Z`) / 1000,
+          );
+          await stripe.subscriptions.update(subId, { cancel_at: cancelAt });
+          detail = `Subscription started — ends ${r.check_out}`;
+        }
         await logEvent({
           recordType: "reservation",
           recordId: r.id,
           verb: "paid",
-          detail: `Subscription started — ends ${r.check_out}`,
+          detail,
           actor: "Stripe",
         });
       }

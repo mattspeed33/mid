@@ -36,7 +36,68 @@ export function rentSubtotal(
   return round2(nightlyRate(monthly, basis) * nightsBetween(checkIn, checkOut));
 }
 
-// Full reservation total: prorated rent + cleaning + pet, rounded to cents.
+// Add whole calendar months to an ISO date (YYYY-MM-DD), clamping the day when
+// the target month is shorter (Jan 31 + 1mo → Feb 28). UTC throughout.
+export function addMonthsISO(iso: string, months: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const idx = m - 1 + months;
+  const ty = y + Math.floor(idx / 12);
+  const tm = ((idx % 12) + 12) % 12;
+  const daysInTarget = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+  const td = Math.min(d, daysInTarget);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${ty}-${pad(tm + 1)}-${pad(td)}`;
+}
+
+export interface MonthlyPlan {
+  fullMonths: number; // whole-month charges at the full monthly rent
+  remainderDays: number; // leftover days after the last full month (0 if none)
+  finalProrated: number; // prorated charge for the remainder (0 if none)
+  rentTotal: number; // fullMonths × monthly + finalProrated
+}
+
+// How the rent is actually billed: the guest pays the full monthly rent for each
+// whole calendar month of the stay (counted from check-in), then a single
+// prorated charge for any leftover days. So 45 days = one full month + ~half a
+// month, not two full months. This is the source of truth for both the Stripe
+// subscription schedule and the lease email's total, so they always agree.
+// A stay shorter than one calendar month is billed as one full month (the
+// booking minimum) — proration only ever applies to a trailing partial month.
+export function buildMonthlyPlan(
+  monthly: number | null | undefined,
+  checkIn: string,
+  checkOut: string,
+  basis: number = RENT_DAYS_BASIS,
+): MonthlyPlan {
+  if (monthly == null || monthly <= 0) {
+    return { fullMonths: 0, remainderDays: 0, finalProrated: 0, rentTotal: 0 };
+  }
+  let fullMonths = 0;
+  // ISO dates compare correctly as strings (zero-padded YYYY-MM-DD).
+  while (addMonthsISO(checkIn, fullMonths + 1) <= checkOut) fullMonths++;
+  const lastFullDate = addMonthsISO(checkIn, fullMonths);
+  let remainderDays = nightsBetween(lastFullDate, checkOut);
+  let finalProrated = 0;
+  if (fullMonths === 0) {
+    // Whole stay is under one calendar month → bill one full month.
+    fullMonths = 1;
+    remainderDays = 0;
+  } else if (remainderDays > 0) {
+    finalProrated = Math.min(
+      monthly,
+      round2((monthly / (basis || RENT_DAYS_BASIS)) * remainderDays),
+    );
+  }
+  return {
+    fullMonths,
+    remainderDays,
+    finalProrated,
+    rentTotal: round2(fullMonths * monthly + finalProrated),
+  };
+}
+
+// Full reservation total: billed rent (full months + prorated final) + cleaning
+// + pet, rounded to cents.
 export function computeReservationTotal(
   r: {
     monthly_rent: number | null;
@@ -47,6 +108,6 @@ export function computeReservationTotal(
   },
   basis: number = RENT_DAYS_BASIS,
 ): number {
-  const rent = rentSubtotal(r.monthly_rent, r.check_in, r.check_out, basis);
-  return round2(rent + (r.cleaning_fee ?? 0) + (r.pet_fee ?? 0));
+  const plan = buildMonthlyPlan(r.monthly_rent, r.check_in, r.check_out, basis);
+  return round2(plan.rentTotal + (r.cleaning_fee ?? 0) + (r.pet_fee ?? 0));
 }

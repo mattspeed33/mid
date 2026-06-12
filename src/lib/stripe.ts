@@ -68,8 +68,9 @@ export interface PaymentLinkResult {
 // Create a durable subscription Payment Link: a monthly recurring rent charge,
 // with optional one-time fees (cleaning, pet) added to the FIRST invoice only.
 // So the guest pays one month + fees today, then one month each cycle — never
-// the whole lease upfront. (Capping to the stay length is done later via a
-// webhook that sets cancel_at; without it the operator cancels at checkout.)
+// the whole lease upfront. On checkout the webhook reshapes the subscription
+// into a schedule that bills full months then a single prorated final charge
+// (for any leftover days) and cancels — so the stay total is exact.
 export async function createSubscriptionLink(
   stripe: Stripe,
   args: {
