@@ -12,14 +12,18 @@ select 'Lease & payment', 'custom',
   'Your lease & payment for {property_name}',
   $body$Hi {guest_name},
 
-We're excited to host you at {property_name} from {check_in} to {check_out}.
+Here are the details for your stay at {property_name}:
 
-To confirm your stay, please take care of two quick things:
+Dates: {check_in} → {check_out} ({stay_length})
+Monthly rent: {monthly_rent}/month
+One-time fees (cleaning + pet): {fees_total}
+Estimated total for the stay: {total}
 
+To book, two quick steps:
 1. Sign your lease: {lease_link}
-2. Complete payment ({total}): {stripe_checkout_link}
+2. Start your payment plan: {stripe_checkout_link}
 
-Once both are done you're all set — we'll send check-in details before your arrival.
+Due today to reserve: {due_today} (first month + one-time fees), then {monthly_rent}/month until checkout.
 
 Questions? Just reply to this email.
 

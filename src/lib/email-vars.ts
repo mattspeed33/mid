@@ -20,8 +20,14 @@ export const EMAIL_VARIABLES: { token: string; label: string }[] = [
   { token: "check_in_time", label: "Check-in time" },
   { token: "check_out_time", label: "Check-out time" },
   { token: "nights", label: "Nights" },
-  { token: "total", label: "Total rent" },
+  { token: "months", label: "Length in months" },
+  { token: "stay_length", label: "Stay length (friendly)" },
+  { token: "monthly_rent", label: "Monthly rent" },
   { token: "cleaning_fee", label: "Cleaning fee" },
+  { token: "pet_fee", label: "Pet fee" },
+  { token: "fees_total", label: "One-time fees (cleaning + pet)" },
+  { token: "total", label: "Total for the stay" },
+  { token: "due_today", label: "Due today (first month + fees)" },
   { token: "parking", label: "Parking" },
   { token: "trash_day", label: "Trash day" },
   { token: "house_rules", label: "House rules" },
@@ -47,6 +53,24 @@ export function buildContext({
   settings: Settings;
 }): Record<string, string> {
   const cleaning = reservation?.cleaning_fee ?? property?.cleaning_fee ?? null;
+  const pet = reservation?.pet_fee ?? property?.pet_fee ?? null;
+  const monthly = reservation?.monthly_rent ?? property?.monthly_rent ?? null;
+  const feesTotal = (cleaning ?? 0) + (pet ?? 0);
+  const dueToday = (monthly ?? 0) + feesTotal;
+  const nights = reservation
+    ? nightsBetween(reservation.check_in, reservation.check_out)
+    : 0;
+  // Calendar-month length (~30.44 days/mo), rounded to one decimal.
+  const monthsNum = nights > 0 ? Math.round((nights / 30.4375) * 10) / 10 : 0;
+  const monthsLabel = Number.isInteger(monthsNum)
+    ? String(monthsNum)
+    : monthsNum.toFixed(1);
+  const stayLength = !reservation
+    ? ""
+    : monthsNum >= 1
+      ? `${monthsLabel} months (${nights} nights)`
+      : `${nights} nights`;
+
   return {
     guest_name: reservation?.guest_name ?? "",
     property_name: property?.name ?? "",
@@ -62,11 +86,15 @@ export function buildContext({
     check_out: reservation ? formatDate(reservation.check_out) : "",
     check_in_time: property?.check_in_time ?? "",
     check_out_time: property?.check_out_time ?? "",
-    nights: reservation
-      ? String(nightsBetween(reservation.check_in, reservation.check_out))
-      : "",
+    nights: reservation ? String(nights) : "",
+    months: reservation ? monthsLabel : "",
+    stay_length: stayLength,
+    monthly_rent: monthly != null ? formatMoney(monthly) : "",
     total: reservation?.total_rent != null ? formatMoney(reservation.total_rent) : "",
     cleaning_fee: cleaning != null ? formatMoney(cleaning) : "",
+    pet_fee: pet != null && pet > 0 ? formatMoney(pet) : "",
+    fees_total: formatMoney(feesTotal),
+    due_today: formatMoney(dueToday),
     parking: property?.parking_notes ?? "",
     trash_day: property?.trash_day ?? "",
     house_rules: property?.house_rules ?? "",
@@ -85,13 +113,19 @@ export const SAMPLE_CONTEXT: Record<string, string> = {
   wifi_network: "Hilltop-5G",
   wifi_password: "sunsets123",
   lockbox_code: "4827",
-  check_in: "Jun 14, 2026",
-  check_out: "Jul 29, 2026",
+  check_in: "Jun 1, 2026",
+  check_out: "Sep 1, 2026",
   check_in_time: "3:00 PM",
   check_out_time: "11:00 AM",
-  nights: "45",
-  total: "$2,879.51",
+  nights: "92",
+  months: "3",
+  stay_length: "3 months (92 nights)",
+  monthly_rent: "$2,000.00",
+  total: "$6,150.00",
   cleaning_fee: "$150.00",
+  pet_fee: "$250.00",
+  fees_total: "$400.00",
+  due_today: "$2,400.00",
   parking: "Driveway, 1 car",
   trash_day: "Tuesday",
   house_rules: "No smoking · Quiet hours 10pm–8am",
