@@ -65,15 +65,14 @@ export async function sendToThread(
   if (!thread.guest_email)
     return { ok: false, error: "Add the guest's email to this conversation first." };
 
-  // Ensure a reply token so future inbound replies can route back here.
+  // Ensure a reply token so future inbound replies can route back here, and
+  // keep the conversation subject current.
   let token = thread.reply_token;
-  if (!token) {
-    token = crypto.randomUUID().replace(/-/g, "");
-    await supabase
-      .from("message_threads")
-      .update({ reply_token: token })
-      .eq("id", threadId);
-  }
+  if (!token) token = crypto.randomUUID().replace(/-/g, "");
+  await supabase
+    .from("message_threads")
+    .update({ reply_token: token, subject })
+    .eq("id", threadId);
 
   const res = await sendEmail({
     to: thread.guest_email,
@@ -100,6 +99,72 @@ export async function sendToThread(
   await addMessage(threadId, "sent", body);
   revalidatePath("/inbox");
   return { ok: true };
+}
+
+// Start a brand-new email conversation: create the thread, then send. Returns
+// the new thread id so the UI can open it.
+export async function startConversation(input: {
+  guestEmail: string;
+  guestName?: string | null;
+  reservationId?: string | null;
+  propertyId?: string | null;
+  channel?: string | null;
+  subject: string;
+  body: string;
+}): Promise<{ ok: boolean; threadId?: string; error?: string }> {
+  if (!input.guestEmail.trim())
+    return { ok: false, error: "Add a recipient email." };
+  const reply_token = crypto.randomUUID().replace(/-/g, "");
+  const { data, error } = await supabase
+    .from("message_threads")
+    .insert({
+      guest_email: input.guestEmail.trim(),
+      guest_name: input.guestName ?? null,
+      reservation_id: input.reservationId ?? null,
+      property_id: input.propertyId ?? null,
+      channel: input.channel ?? "Direct",
+      subject: input.subject,
+      reply_token,
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: error.message };
+  const threadId = data.id as string;
+  const res = await sendToThread(threadId, input.subject, input.body);
+  revalidatePath("/inbox");
+  return res.ok
+    ? { ok: true, threadId }
+    : { ok: false, threadId, error: res.error };
+}
+
+// Render a template against a reservation (for the compose-new picker, before a
+// thread exists).
+export async function renderTemplateForReservation(
+  reservationId: string,
+  templateId: string,
+): Promise<{ subject: string; body: string } | null> {
+  const [{ data: tplRow }, { data: resRow }, settings] = await Promise.all([
+    supabase.from("email_templates").select("*").eq("id", templateId).maybeSingle(),
+    supabase.from("reservations").select("*").eq("id", reservationId).maybeSingle(),
+    getSettings(),
+  ]);
+  const tpl = tplRow as EmailTemplate | null;
+  const reservation = (resRow as Reservation) ?? null;
+  if (!tpl) return null;
+  let property: Property | null = null;
+  if (reservation?.property_id) {
+    const { data } = await supabase
+      .from("properties")
+      .select("*")
+      .eq("id", reservation.property_id)
+      .maybeSingle();
+    property = (data as Property) ?? null;
+  }
+  const ctx = buildContext({ reservation, property, settings });
+  return {
+    subject: renderTemplate(tpl.subject, ctx),
+    body: renderTemplate(tpl.body, ctx),
+  };
 }
 
 // Render a template against a thread's linked reservation/property, for the

@@ -72,6 +72,7 @@ export async function updateThread(
       MessageThread,
       | "guest_name"
       | "guest_email"
+      | "subject"
       | "property_id"
       | "reservation_id"
       | "channel"

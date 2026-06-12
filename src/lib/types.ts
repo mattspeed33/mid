@@ -330,6 +330,7 @@ export interface MessageThread {
   id: string;
   guest_name: string | null;
   guest_email: string | null;
+  subject: string | null;
   property_id: string | null;
   reservation_id: string | null;
   channel: Platform;

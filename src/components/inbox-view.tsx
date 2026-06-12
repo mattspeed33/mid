@@ -3,19 +3,17 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { addMessage, deleteThread, updateThread } from "@/actions/inbox";
 import {
-  addMessage,
-  createThread,
-  deleteThread,
-  updateThread,
-} from "@/actions/inbox";
-import { renderTemplateForThread, sendToThread } from "@/actions/email";
+  renderTemplateForReservation,
+  renderTemplateForThread,
+  sendToThread,
+  startConversation,
+} from "@/actions/email";
 import {
-  MESSAGE_DIRECTIONS,
   PLATFORMS,
   type EmailTemplate,
   type Message,
-  type MessageDirection,
   type MessageThread,
   type Platform,
   type Property,
@@ -27,6 +25,8 @@ import { RecordToast } from "@/components/record-view";
 
 const SELECT =
   "h-8 rounded-sm border border-line-strong bg-surface px-2 text-[13px] text-ink shadow-card outline-none transition-colors hover:border-faint focus:border-accent";
+const INPUT =
+  "w-full rounded-md border border-line bg-app px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-accent";
 
 export function InboxView({
   threads,
@@ -42,30 +42,20 @@ export function InboxView({
   selected: { thread: MessageThread; messages: Message[] } | null;
 }) {
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [composing, setComposing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const propName = new Map(properties.map((p) => [p.id, p.name]));
 
-  function newThread() {
-    startTransition(async () => {
-      try {
-        const t = await createThread();
-        router.push(`/inbox?t=${t.id}`);
-      } catch (e) {
-        setToast("Couldn't start a conversation.");
-        console.error(e);
-      }
-    });
-  }
-
   return (
     <div className="flex h-screen">
-      {/* thread list */}
       <aside className="flex w-80 shrink-0 flex-col border-r border-line">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h1 className="text-[15px] font-semibold text-ink">Inbox</h1>
-          <button onClick={newThread} className="btn btn-secondary">
-            New
+          <button
+            onClick={() => setComposing(true)}
+            className="btn btn-primary"
+          >
+            New email
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -76,18 +66,19 @@ export function InboxView({
           ) : (
             <ul>
               {threads.map((t) => {
-                const active = selected?.thread.id === t.id;
+                const active = !composing && selected?.thread.id === t.id;
                 return (
                   <li key={t.id}>
                     <Link
                       href={`/inbox?t=${t.id}`}
+                      onClick={() => setComposing(false)}
                       className={`flex flex-col gap-0.5 border-b border-line/60 px-4 py-3 transition-colors ${
                         active ? "bg-selected" : "hover:bg-hover"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[13px] font-medium text-ink">
-                          {t.guest_name || "New conversation"}
+                          {t.guest_name || t.guest_email || "New conversation"}
                         </span>
                         {t.last_message_at && (
                           <span className="shrink-0 text-[11px] text-faint">
@@ -95,6 +86,11 @@ export function InboxView({
                           </span>
                         )}
                       </div>
+                      {t.subject && (
+                        <span className="truncate text-[12px] text-ink/70">
+                          {t.subject}
+                        </span>
+                      )}
                       <span className="flex items-center gap-1.5 text-[12px] text-muted">
                         <span
                           className="h-1.5 w-1.5 rounded-full"
@@ -116,9 +112,20 @@ export function InboxView({
         </div>
       </aside>
 
-      {/* conversation */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {selected ? (
+        {composing ? (
+          <ComposeNew
+            reservations={reservations}
+            templates={templates}
+            propName={propName}
+            onCancel={() => setComposing(false)}
+            onError={setToast}
+            onSent={(threadId) => {
+              setComposing(false);
+              router.push(`/inbox?t=${threadId}`);
+            }}
+          />
+        ) : selected ? (
           <Conversation
             key={selected.thread.id}
             thread={selected.thread}
@@ -130,8 +137,14 @@ export function InboxView({
             onError={setToast}
           />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-[13px] text-muted">
-            Select a conversation, or start a new one.
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-muted">
+            <p>No conversation selected.</p>
+            <button
+              onClick={() => setComposing(true)}
+              className="btn btn-secondary"
+            >
+              Compose a new email
+            </button>
           </div>
         )}
       </div>
@@ -140,6 +153,165 @@ export function InboxView({
     </div>
   );
 }
+
+/* ---------- compose a brand-new email ---------- */
+
+function ComposeNew({
+  reservations,
+  templates,
+  propName,
+  onCancel,
+  onError,
+  onSent,
+}: {
+  reservations: Reservation[];
+  templates: EmailTemplate[];
+  propName: Map<string, string>;
+  onCancel: () => void;
+  onError: (m: string) => void;
+  onSent: (threadId: string) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [reservationId, setReservationId] = useState("");
+  const [to, setTo] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+
+  const reservation = reservations.find((r) => r.id === reservationId) ?? null;
+
+  function pickReservation(id: string) {
+    setReservationId(id);
+    const r = reservations.find((x) => x.id === id);
+    if (r) {
+      if (r.guest_email) setTo(r.guest_email);
+      if (r.guest_name) setGuestName(r.guest_name);
+    }
+  }
+
+  function applyTemplate(id: string) {
+    if (!id || !reservationId) return;
+    startTransition(async () => {
+      const r = await renderTemplateForReservation(reservationId, id);
+      if (r) {
+        setSubject(r.subject);
+        setBody(r.body);
+      } else onError("Couldn't load that template.");
+    });
+  }
+
+  function send() {
+    if (!to.trim() || !body.trim()) return;
+    startTransition(async () => {
+      const res = await startConversation({
+        guestEmail: to.trim(),
+        guestName: guestName.trim() || null,
+        reservationId: reservationId || null,
+        propertyId: reservation?.property_id ?? null,
+        channel: reservation?.platform ?? "Direct",
+        subject: subject.trim() || "(no subject)",
+        body,
+      });
+      if (res.ok && res.threadId) onSent(res.threadId);
+      else onError(res.error || "Couldn't send the email.");
+    });
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+        <h2 className="text-[15px] font-semibold text-ink">New email</h2>
+        <button
+          onClick={onCancel}
+          className="text-[13px] text-muted transition-colors hover:text-ink"
+        >
+          Cancel
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5">
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-muted">
+            Link a reservation (optional — fills the guest in)
+          </span>
+          <select
+            value={reservationId}
+            onChange={(e) => pickReservation(e.target.value)}
+            className={`${SELECT} w-full`}
+          >
+            <option value="">No reservation</option>
+            {reservations.map((r) => (
+              <option key={r.id} value={r.id}>
+                {(r.guest_name || "Guest") +
+                  " · " +
+                  (propName.get(r.property_id) ?? "Unit")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="email"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder="To — guest@email.com"
+            className={INPUT}
+          />
+          <input
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            placeholder="Guest name"
+            className={INPUT}
+          />
+        </div>
+        {templates.some((t) => t.enabled) && (
+          <select
+            value=""
+            onChange={(e) => applyTemplate(e.target.value)}
+            disabled={!reservationId}
+            className={`${SELECT} w-full disabled:opacity-50`}
+          >
+            <option value="">
+              {reservationId
+                ? "Insert a template…"
+                : "Insert a template… (link a reservation first)"}
+            </option>
+            {templates
+              .filter((t) => t.enabled)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        )}
+        <input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          placeholder="Subject"
+          className={INPUT}
+        />
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          rows={12}
+          placeholder="Write your email…"
+          className={`${INPUT} resize-y leading-relaxed`}
+        />
+      </div>
+      <div className="border-t border-line px-5 py-3 text-right">
+        <button
+          onClick={send}
+          disabled={pending || !to.trim() || !body.trim()}
+          className="btn btn-primary"
+        >
+          {pending ? "Sending…" : "Send email"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- an existing conversation ---------- */
 
 function Conversation({
   thread,
@@ -159,17 +331,15 @@ function Conversation({
   onError: (m: string) => void;
 }) {
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
   const [guest, setGuest] = useState(thread.guest_name ?? "");
   const [email, setEmail] = useState(thread.guest_email ?? "");
+  const [subject, setSubject] = useState(thread.subject ?? "");
   const [body, setBody] = useState("");
-  const [subject, setSubject] = useState("");
-  const [direction, setDirection] = useState<MessageDirection>("received");
+  const [noteMode, setNoteMode] = useState(false);
   const [armed, setArmed] = useState(false);
 
-  // "Sent" with a guest email becomes a real outbound email; otherwise the
-  // composer just logs the message.
-  const emailMode = direction === "sent" && !!thread.guest_email;
+  const canEmail = !!thread.guest_email;
 
   function patch(p: Parameters<typeof updateThread>[1]) {
     startTransition(async () => {
@@ -183,39 +353,6 @@ function Conversation({
     });
   }
 
-  function send() {
-    const text = body.trim();
-    if (!text) return;
-    const subj = subject.trim();
-    setBody("");
-    setSubject("");
-    startTransition(async () => {
-      try {
-        if (emailMode) {
-          const res = await sendToThread(
-            thread.id,
-            subj || `Message from your host`,
-            text,
-          );
-          if (!res.ok) {
-            setBody(text);
-            setSubject(subj);
-            onError(res.error || "Couldn't send the email.");
-            return;
-          }
-        } else {
-          await addMessage(thread.id, direction, text);
-        }
-        router.refresh();
-      } catch (e) {
-        setBody(text);
-        setSubject(subj);
-        onError("Couldn't send. Check your connection.");
-        console.error(e);
-      }
-    });
-  }
-
   function applyTemplate(id: string) {
     if (!id) return;
     startTransition(async () => {
@@ -223,9 +360,36 @@ function Conversation({
       if (r) {
         setSubject(r.subject);
         setBody(r.body);
-        setDirection("sent");
-      } else {
-        onError("Couldn't load that template.");
+        setNoteMode(false);
+      } else onError("Couldn't load that template.");
+    });
+  }
+
+  function send() {
+    const text = body.trim();
+    if (!text) return;
+    setBody("");
+    startTransition(async () => {
+      try {
+        if (noteMode) {
+          await addMessage(thread.id, "note", text);
+        } else {
+          const res = await sendToThread(
+            thread.id,
+            subject.trim() || "Message from your host",
+            text,
+          );
+          if (!res.ok) {
+            setBody(text);
+            onError(res.error || "Couldn't send the email.");
+            return;
+          }
+        }
+        router.refresh();
+      } catch (e) {
+        setBody(text);
+        onError("Couldn't send. Check your connection.");
+        console.error(e);
       }
     });
   }
@@ -287,12 +451,19 @@ function Conversation({
           </div>
         </div>
         <input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          onBlur={() => patch({ subject: subject.trim() || null })}
+          placeholder="Subject"
+          className="mt-0.5 w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
+        />
+        <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onBlur={() => patch({ guest_email: email.trim() || null })}
           placeholder="guest@email.com"
-          className="mt-1 w-full bg-transparent text-[13px] text-muted outline-none placeholder:text-faint"
+          className="mt-0.5 w-full bg-transparent text-[13px] text-muted outline-none placeholder:text-faint"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <select
@@ -347,55 +518,56 @@ function Conversation({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5">
         {messages.length === 0 ? (
           <p className="py-8 text-center text-[13px] text-muted">
-            No messages logged yet. Add the first below.
+            No messages yet. Write a reply below to start the conversation.
           </p>
         ) : (
           messages.map((m) => <Bubble key={m.id} message={m} />)
         )}
       </div>
 
-      {/* composer */}
+      {/* composer — email-first */}
       <div className="border-t border-line px-5 py-3">
-        <div className="mb-2 inline-flex rounded-sm border border-line p-0.5">
-          {MESSAGE_DIRECTIONS.map((d) => (
+        <div className="mb-2 flex items-center justify-between">
+          <div className="inline-flex rounded-sm border border-line p-0.5">
             <button
-              key={d}
-              onClick={() => setDirection(d)}
-              className={`rounded px-2.5 py-1 text-[12px] capitalize transition-colors ${
-                direction === d
-                  ? "bg-hover text-ink"
-                  : "text-muted hover:text-ink"
+              onClick={() => setNoteMode(false)}
+              className={`rounded px-2.5 py-1 text-[12px] transition-colors ${
+                !noteMode ? "bg-hover text-ink" : "text-muted hover:text-ink"
               }`}
             >
-              {d === "note" ? "Note" : d}
+              Reply
             </button>
-          ))}
-        </div>
-        {emailMode && (
-          <div className="mb-2 space-y-2">
-            {templates.some((t) => t.enabled) && (
-              <select
-                value=""
-                onChange={(e) => applyTemplate(e.target.value)}
-                className={`${SELECT} w-full`}
-              >
-                <option value="">Insert a template…</option>
-                {templates
-                  .filter((t) => t.enabled)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-              </select>
-            )}
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Subject"
-              className="w-full rounded-md border border-line bg-app px-3 py-1.5 text-[13px] text-ink outline-none transition-colors focus:border-accent"
-            />
+            <button
+              onClick={() => setNoteMode(true)}
+              className={`rounded px-2.5 py-1 text-[12px] transition-colors ${
+                noteMode ? "bg-hover text-ink" : "text-muted hover:text-ink"
+              }`}
+            >
+              Internal note
+            </button>
           </div>
+          {!noteMode && templates.some((t) => t.enabled) && (
+            <select
+              value=""
+              onChange={(e) => applyTemplate(e.target.value)}
+              className={SELECT}
+            >
+              <option value="">Template…</option>
+              {templates
+                .filter((t) => t.enabled)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </select>
+          )}
+        </div>
+        {!noteMode && !canEmail && (
+          <p className="mb-2 text-[12px] text-muted">
+            Add the guest&apos;s email above to send. (You can still log an
+            internal note.)
+          </p>
         )}
         <div className="flex items-end gap-2">
           <textarea
@@ -404,24 +576,20 @@ function Conversation({
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
             }}
-            rows={2}
+            rows={3}
             placeholder={
-              direction === "note"
-                ? "Log an internal note…"
-                : direction === "sent"
-                  ? emailMode
-                    ? "Write the email to the guest…"
-                    : "What you sent the guest… (add an email above to send)"
-                  : "What the guest said…"
+              noteMode
+                ? "Log an internal note (not sent to the guest)…"
+                : "Write your reply… (⌘/Ctrl+Enter to send)"
             }
-            className="min-h-[40px] flex-1 resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
+            className="min-h-[44px] flex-1 resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
           />
           <button
             onClick={send}
-            disabled={!body.trim()}
+            disabled={pending || !body.trim() || (!noteMode && !canEmail)}
             className="btn btn-primary"
           >
-            {emailMode ? "Send email" : "Add"}
+            {noteMode ? "Add note" : "Send"}
           </button>
         </div>
       </div>
@@ -454,9 +622,7 @@ function Bubble({ message }: { message: Message }) {
         >
           {body}
         </div>
-        <div
-          className={`mt-1 text-[11px] text-faint ${sent ? "text-right" : ""}`}
-        >
+        <div className={`mt-1 text-[11px] text-faint ${sent ? "text-right" : ""}`}>
           {sent ? "Sent" : "Received"} · {formatRelative(sent_at)}
         </div>
       </div>
