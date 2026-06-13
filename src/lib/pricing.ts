@@ -96,6 +96,48 @@ export function buildMonthlyPlan(
   };
 }
 
+export interface PaymentCharge {
+  dueDate: string; // ISO date the charge is billed
+  amount: number;
+  kind: "first" | "month" | "final";
+}
+
+// Projected per-charge schedule for a stay, mirroring how the Stripe
+// subscription bills (so the forecast matches reality): the first charge
+// (month + one-time fees) on check-in, a full month on each month-anniversary,
+// then a single prorated charge for the leftover days. Empty when no monthly rent.
+export function buildPaymentSchedule(
+  r: {
+    monthly_rent: number | null;
+    check_in: string;
+    check_out: string;
+    cleaning_fee: number | null;
+    pet_fee: number | null;
+  },
+  basis: number = RENT_DAYS_BASIS,
+): PaymentCharge[] {
+  const monthly = r.monthly_rent;
+  if (monthly == null || monthly <= 0) return [];
+  const plan = buildMonthlyPlan(monthly, r.check_in, r.check_out, basis);
+  const fees = (r.cleaning_fee ?? 0) + (r.pet_fee ?? 0);
+  const charges: PaymentCharge[] = [];
+  for (let k = 0; k < plan.fullMonths; k++) {
+    charges.push({
+      dueDate: addMonthsISO(r.check_in, k),
+      amount: round2(k === 0 ? monthly + fees : monthly),
+      kind: k === 0 ? "first" : "month",
+    });
+  }
+  if (plan.finalProrated > 0) {
+    charges.push({
+      dueDate: addMonthsISO(r.check_in, plan.fullMonths),
+      amount: plan.finalProrated,
+      kind: "final",
+    });
+  }
+  return charges;
+}
+
 // Full reservation total: billed rent (full months + prorated final) + cleaning
 // + pet, rounded to cents.
 export function computeReservationTotal(

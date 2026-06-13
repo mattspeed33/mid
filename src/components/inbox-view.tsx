@@ -72,7 +72,13 @@ export function InboxView({
                   <li key={t.id}>
                     <Link
                       href={`/inbox?t=${t.id}`}
-                      onClick={() => setComposing(false)}
+                      onClick={() => {
+                        setComposing(false);
+                        // Opening a thread clears its unread flag server-side;
+                        // nudge the sidebar badge to recount near-instantly.
+                        if (t.unread)
+                          window.dispatchEvent(new Event("inbox:refresh"));
+                      }}
                       className={`flex flex-col gap-0.5 border-b border-line/60 px-4 py-3 transition-colors ${
                         active ? "bg-selected" : "hover:bg-hover"
                       }`}

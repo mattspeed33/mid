@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import { unreadThreadCount } from "@/actions/inbox";
+import { refreshInbox, unreadThreadCount } from "@/actions/inbox";
+
+// How often, while the tab is visible, to pull new mail + recount in the
+// background so a fresh reply lights the badge without opening the Inbox.
+const POLL_MS = 60_000;
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
@@ -27,23 +31,53 @@ export function Sidebar({
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
 
-  // Seed from the server (SSR-accurate first paint), then keep the badge fresh
-  // via a live refetch as the user navigates (reading a thread clears it) or
-  // returns to the tab (new mail may have synced).
+  // Live unread badge. Seeded from the server (SSR-accurate first paint), then:
+  //  - recount on navigation (cheap, reflects current DB state),
+  //  - background poll + focus → pull new Gmail replies and recount (so a new
+  //    message lights the badge without opening the Inbox),
+  //  - "inbox:refresh" (dispatched when a thread is opened/sent) → recount fast,
+  //    so reading clears the badge near-instantly.
   const [unread, setUnread] = useState(inboxUnread);
+
+  // Recount on each navigation.
   useEffect(() => {
     let cancelled = false;
-    const refresh = () =>
-      unreadThreadCount()
-        .then((n) => !cancelled && setUnread(n))
-        .catch(() => {});
-    refresh();
-    window.addEventListener("focus", refresh);
+    unreadThreadCount()
+      .then((n) => !cancelled && setUnread(n))
+      .catch(() => {});
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", refresh);
     };
   }, [pathname]);
+
+  // Background sync-poll, focus, and read-event — set up once.
+  useEffect(() => {
+    let cancelled = false;
+    const apply = (n: number) => !cancelled && setUnread(n);
+    const recount = () => unreadThreadCount().then(apply).catch(() => {});
+    const syncAndCount = () => {
+      if (document.hidden) return;
+      refreshInbox().then(apply).catch(() => {});
+    };
+
+    syncAndCount();
+    const id = window.setInterval(syncAndCount, POLL_MS);
+    const onFocus = () => syncAndCount();
+    // Reading/sending a thread commits server-side just after navigation; recount
+    // immediately and once more shortly after to catch the committed state.
+    const onInboxRefresh = () => {
+      recount();
+      window.setTimeout(recount, 700);
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("inbox:refresh", onInboxRefresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("inbox:refresh", onInboxRefresh);
+    };
+  }, []);
 
   return (
     <aside className="sticky top-0 flex h-screen shrink-0 self-start flex-col overflow-y-auto border-r border-line bg-sidebar px-2.5 py-4 w-56">
