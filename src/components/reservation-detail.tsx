@@ -21,6 +21,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
 import {
   buildMonthlyPlan,
+  buildPaymentSchedule,
   computeReservationTotal,
   nightsBetween,
 } from "@/lib/pricing";
@@ -337,61 +338,6 @@ export function ReservationDetail({
                     onRecalc={() => save("rent_is_custom", false)}
                     basis={basis}
                   />
-
-                  <MainSection
-                    title="Payout reconciliation"
-                    action={
-                      r.total_rent != null && (
-                        <span className="text-[12px] text-faint tabular-nums">
-                          {formatMoney(linkedTotal)} of{" "}
-                          {formatMoney(r.total_rent)}
-                        </span>
-                      )
-                    }
-                  >
-                    {linkedPayouts.length > 0 && (
-                      <ul className="mb-3 divide-y divide-line card overflow-hidden">
-                        {linkedPayouts.map((t) => (
-                          <li
-                            key={t.id}
-                            className="flex items-center justify-between px-3 py-2 text-[13px]"
-                          >
-                            <span className="text-muted tabular-nums">
-                              {formatDate(t.date)}
-                            </span>
-                            <span className="flex-1 px-3 text-ink">
-                              {t.payee}
-                            </span>
-                            <span className="tabular-nums text-income">
-                              {formatMoney(t.amount)}
-                            </span>
-                            <button
-                              onClick={() =>
-                                startTransition(async () => {
-                                  await linkPayout(t.id, null);
-                                  router.refresh();
-                                })
-                              }
-                              className="ml-3 text-[12px] text-muted transition-colors hover:text-expense"
-                            >
-                              Unlink
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <LinkPayout
-                      candidates={candidates}
-                      disabled={pending}
-                      onLink={(txnId) =>
-                        startTransition(async () => {
-                          await linkPayout(txnId, r.id);
-                          router.refresh();
-                        })
-                      }
-                    />
-                  </MainSection>
                 </>
               ),
             },
@@ -399,6 +345,143 @@ export function ReservationDetail({
               id: "activity",
               label: "Activity",
               content: <MainSection title="Activity">{activitySlot}</MainSection>,
+            },
+            {
+              id: "payments",
+              label: "Payments",
+              content: (() => {
+                const schedule = buildPaymentSchedule(r, basis);
+                const paidCount = linkedPayouts.length;
+                const today = new Date().toISOString().slice(0, 10);
+                const status =
+                  r.payment_status === "paid"
+                    ? { label: "Paid", cls: "bg-income/10 text-income" }
+                    : r.payment_status === "failed"
+                      ? { label: "Payment failed", cls: "bg-expense/10 text-expense" }
+                      : { label: "Not charged yet", cls: "bg-hover text-muted" };
+                return (
+                  <>
+                    <MainSection title="Payment status">
+                      <div className="card flex items-center justify-between gap-3 p-3 text-[13px]">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[12px] ${status.cls}`}
+                        >
+                          {status.label}
+                        </span>
+                        {r.checkout_url ? (
+                          <a
+                            href={r.checkout_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[12px] text-accent transition-opacity hover:opacity-80"
+                          >
+                            Open payment link →
+                          </a>
+                        ) : (
+                          <span className="text-[12px] text-faint">
+                            No payment link yet
+                          </span>
+                        )}
+                      </div>
+                    </MainSection>
+
+                    <MainSection title="Charge schedule">
+                      {schedule.length === 0 ? (
+                        <p className="px-1 text-[13px] text-faint">
+                          Set a monthly rent to project the payment schedule.
+                        </p>
+                      ) : (
+                        <ul className="card divide-y divide-line overflow-hidden text-[13px]">
+                          {schedule.map((c, i) => {
+                            const state =
+                              i < paidCount
+                                ? { label: "Paid", cls: "text-income" }
+                                : c.dueDate < today
+                                  ? { label: "Due", cls: "text-expense" }
+                                  : { label: "Upcoming", cls: "text-muted" };
+                            return (
+                              <li
+                                key={`${c.dueDate}-${i}`}
+                                className="flex items-center gap-3 px-3 py-2"
+                              >
+                                <span className="w-24 shrink-0 text-muted tabular-nums">
+                                  {formatDate(c.dueDate)}
+                                </span>
+                                <span className="flex-1 text-ink">
+                                  {chargeLabel(c.kind)}
+                                </span>
+                                <span className="tabular-nums text-ink">
+                                  {formatMoney(c.amount)}
+                                </span>
+                                <span
+                                  className={`w-20 shrink-0 text-right text-[12px] ${state.cls}`}
+                                >
+                                  {state.label}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </MainSection>
+
+                    <MainSection
+                      title="Payout reconciliation"
+                      action={
+                        r.total_rent != null && (
+                          <span className="text-[12px] text-faint tabular-nums">
+                            {formatMoney(linkedTotal)} of{" "}
+                            {formatMoney(r.total_rent)}
+                          </span>
+                        )
+                      }
+                    >
+                      {linkedPayouts.length > 0 && (
+                        <ul className="mb-3 divide-y divide-line card overflow-hidden">
+                          {linkedPayouts.map((t) => (
+                            <li
+                              key={t.id}
+                              className="flex items-center justify-between px-3 py-2 text-[13px]"
+                            >
+                              <span className="text-muted tabular-nums">
+                                {formatDate(t.date)}
+                              </span>
+                              <span className="flex-1 px-3 text-ink">
+                                {t.payee}
+                              </span>
+                              <span className="tabular-nums text-income">
+                                {formatMoney(t.amount)}
+                              </span>
+                              <button
+                                onClick={() =>
+                                  startTransition(async () => {
+                                    await linkPayout(t.id, null);
+                                    router.refresh();
+                                  })
+                                }
+                                className="ml-3 text-[12px] text-muted transition-colors hover:text-expense"
+                              >
+                                Unlink
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <LinkPayout
+                        candidates={candidates}
+                        disabled={pending}
+                        onLink={(txnId) =>
+                          startTransition(async () => {
+                            await linkPayout(txnId, r.id);
+                            router.refresh();
+                          })
+                        }
+                      />
+                    </MainSection>
+                  </>
+                );
+              })(),
             },
             {
               id: "notes",
@@ -429,6 +512,14 @@ export function ReservationDetail({
 }
 
 /* ---------- pricing breakdown ---------- */
+
+function chargeLabel(kind: "first" | "month" | "final"): string {
+  return kind === "first"
+    ? "First payment"
+    : kind === "final"
+      ? "Final (prorated)"
+      : "Monthly";
+}
 
 function PricingBreakdown({
   r,
