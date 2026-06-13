@@ -155,6 +155,12 @@ export async function POST(req: Request) {
       const r = await reservationForSubscription(stripe, subId);
       const amount = (invoice.amount_paid ?? 0) / 100;
       if (r && amount > 0 && invoice.id) {
+        // Mark the reservation paid (clears any prior failure on retry success).
+        await supabase
+          .from("reservations")
+          .update({ payment_status: "paid" })
+          .eq("id", r.id);
+        revalidatePath("/");
         // Dedupe on the invoice id (webhook retries / duplicate events).
         const { data: existing } = await supabase
           .from("transactions")
@@ -210,14 +216,20 @@ export async function POST(req: Request) {
         typeof invoice.subscription === "string" ? invoice.subscription : null;
       const r = await reservationForSubscription(stripe, subId);
       if (r) {
+        await supabase
+          .from("reservations")
+          .update({ payment_status: "failed" })
+          .eq("id", r.id);
         await logEvent({
           ownerId: r.owner_id,
           recordType: "reservation",
           recordId: r.id,
-          verb: "deleted",
+          verb: "updated",
+          field: "payment_status",
           detail: "Payment failed",
           actor: "Stripe",
         });
+        revalidatePath("/");
       }
     }
   } catch (e) {

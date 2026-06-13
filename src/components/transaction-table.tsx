@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { updateTransaction } from "@/actions/transactions";
 import type { Category, Property, Transaction } from "@/lib/types";
 import { formatDate, formatSigned } from "@/lib/format";
+import { RecordToast } from "./record-view";
 import { CategorySelect, PropertySelect } from "./category-select";
 
 // Saved transactions, with inline category/property reassignment.
@@ -15,14 +17,18 @@ export function TransactionTable({
   properties: Property[];
 }) {
   const [rows, setRows] = useState(initialRows);
+  const [toast, setToast] = useState<string | null>(null);
   const propOptions = properties.map((p) => ({ id: p.id, name: p.name }));
   const entityByProperty = new Map(properties.map((p) => [p.id, p.entity]));
 
   async function update(id: string, patch: Partial<Transaction>) {
+    const prev = rows; // snapshot to roll back to if the save fails
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
     try {
       await updateTransaction(id, patch);
     } catch (e) {
+      setRows(prev); // optimistic edit didn't persist — undo it
+      setToast("Couldn't save that change — check your connection.");
       console.error(e);
     }
   }
@@ -31,12 +37,20 @@ export function TransactionTable({
     return (
       <div className="rounded-xl border border-dashed border-line py-16 text-center">
         <p className="text-[14px] text-muted">No transactions match.</p>
+        <p className="mt-1 text-[13px] text-faint">
+          Adjust the filters, or{" "}
+          <Link href="/transactions/upload" className="text-accent">
+            upload a statement
+          </Link>
+          .
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="card overflow-hidden">
+    <>
+      <div className="card overflow-hidden">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-faint">
@@ -92,6 +106,8 @@ export function TransactionTable({
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+      <RecordToast message={toast} onDismiss={() => setToast(null)} />
+    </>
   );
 }

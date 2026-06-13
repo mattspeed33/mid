@@ -149,9 +149,12 @@ export interface Reservation {
   notes: string | null;
   external_uid: string | null; // iCal UID; null for manual rows
   feed_id: string | null;
+  payment_status: PaymentStatus; // Stripe-driven; "failed" raises the dashboard alert
   created_at: string;
   updated_at: string;
 }
+
+export type PaymentStatus = "none" | "paid" | "failed";
 
 // The existing reservation that a manual create/edit would overlap, returned to
 // the client so it can name the conflict and point at the next free date.
@@ -348,6 +351,7 @@ export interface MessageThread {
   reply_token: string | null;
   gmail_thread_id: string | null;
   archived: boolean;
+  unread: boolean; // a guest reply landed and the thread hasn't been opened since
   last_message_at: string | null;
   created_at: string;
   updated_at: string;

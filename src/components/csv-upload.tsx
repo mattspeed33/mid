@@ -103,7 +103,7 @@ export function CsvUpload({ properties }: { properties: Property[] }) {
         )}
 
         {error && (
-          <div className="rounded-md bg-expense/10 px-3 py-2 text-[13px] text-expense">
+          <div className="rounded-md bg-expense/10 px-3 py-2 text-[13px] text-expense-strong">
             {error}
           </div>
         )}

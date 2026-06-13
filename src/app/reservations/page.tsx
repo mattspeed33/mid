@@ -6,6 +6,7 @@ import {
 import { AddReservation } from "@/components/add-reservation";
 import { PageHeader } from "@/components/page-header";
 import { ReservationFiltersBar } from "@/components/reservation-filters";
+import { ReservationTabs } from "@/components/reservation-tabs";
 import { ReservationTable } from "@/components/reservation-table";
 import { SyncButton } from "@/components/sync-button";
 import type { Platform, ReservationStatus } from "@/lib/types";
@@ -22,6 +23,7 @@ export default async function ReservationsPage({
     propertyId: sp.propertyId || undefined,
     platform: (sp.platform as Platform) || undefined,
     status: (sp.status as ReservationStatus) || undefined,
+    when: (sp.when as ReservationFilters["when"]) || undefined,
     from: sp.from || undefined,
     to: sp.to || undefined,
   };
@@ -45,6 +47,10 @@ export default async function ReservationsPage({
       />
 
       <div className="mt-6">
+        <ReservationTabs />
+      </div>
+
+      <div className="mt-4">
         <ReservationFiltersBar properties={properties} />
       </div>
 

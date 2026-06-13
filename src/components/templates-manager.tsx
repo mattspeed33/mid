@@ -13,7 +13,7 @@ import {
 } from "@/lib/types";
 import { EMAIL_VARIABLES, SAMPLE_CONTEXT, renderTemplate } from "@/lib/email-vars";
 import { Pill } from "@/components/pill";
-import { RecordToast } from "@/components/record-view";
+import { InlineDelete, RecordToast } from "@/components/record-view";
 
 const INPUT =
   "w-full rounded-md border border-line bg-app px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-accent";
@@ -199,12 +199,10 @@ export function TemplatesManager({ initial }: { initial: EmailTemplate[] }) {
               </div>
             </div>
             <div className="pt-1">
-              <button
-                onClick={() => remove(selected.id)}
-                className="text-[13px] text-expense transition-opacity hover:opacity-80"
-              >
-                Delete template
-              </button>
+              <InlineDelete
+                label="Delete template"
+                onConfirm={() => remove(selected.id)}
+              />
             </div>
           </div>
 

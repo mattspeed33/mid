@@ -1,4 +1,8 @@
-import { getThreadWithMessages, listThreads } from "@/actions/inbox";
+import {
+  getThreadWithMessages,
+  listThreads,
+  markThreadRead,
+} from "@/actions/inbox";
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { listTemplates } from "@/actions/templates";
@@ -23,6 +27,8 @@ export default async function InboxPage({
     listTemplates(),
   ]);
   const selected = t ? await getThreadWithMessages(t) : null;
+  // Opening a thread clears its unread flag (and refreshes the sidebar badge).
+  if (selected) await markThreadRead(t!);
 
   return (
     <InboxView

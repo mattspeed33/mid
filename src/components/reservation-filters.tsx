@@ -1,7 +1,11 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { PLATFORMS, RESERVATION_STATUSES, type Property } from "@/lib/types";
+import { PLATFORMS, type Property } from "@/lib/types";
+
+// Time-derived states (Active/Completed) are owned by the Past/Present/Future
+// tabs; the Status filter only carries the states a user sets by hand.
+const FILTERABLE_STATUSES = ["Inquiry", "Confirmed", "Cancelled"] as const;
 
 // Filter bar for the reservations list. Writes to the URL query string.
 export function ReservationFiltersBar({
@@ -64,7 +68,7 @@ export function ReservationFiltersBar({
           className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
         >
           <option value="">All</option>
-          {RESERVATION_STATUSES.map((s) => (
+          {FILTERABLE_STATUSES.map((s) => (
             <option key={s} value={s}>
               {s}
             </option>
@@ -74,7 +78,7 @@ export function ReservationFiltersBar({
       <Field label="From">
         <input
           type="date"
-          defaultValue={params.get("from") ?? ""}
+          value={params.get("from") ?? ""}
           onChange={(e) => setParam("from", e.target.value)}
           className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
         />
@@ -82,7 +86,7 @@ export function ReservationFiltersBar({
       <Field label="To">
         <input
           type="date"
-          defaultValue={params.get("to") ?? ""}
+          value={params.get("to") ?? ""}
           onChange={(e) => setParam("to", e.target.value)}
           className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
         />

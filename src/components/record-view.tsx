@@ -13,6 +13,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -120,44 +121,59 @@ function NavArrow({ href, dir }: { href?: string; dir: "prev" | "next" }) {
   );
 }
 
-function FavoriteStar({ recordKey }: { recordKey: string }) {
-  const [on, setOn] = useState(false);
-  const [ready, setReady] = useState(false);
+// Favorites live in localStorage as one shared list. Reading via
+// useSyncExternalStore keeps every star (and other tabs) in sync without a
+// setState-in-effect, and renders unfavorited on the server to avoid a mismatch.
+const FAV_KEY = "mn:favorites";
+const favListeners = new Set<() => void>();
 
-  useEffect(() => {
-    try {
-      const set = JSON.parse(localStorage.getItem("mn:favorites") ?? "[]");
-      setOn(Array.isArray(set) && set.includes(recordKey));
-    } catch {
-      /* ignore malformed storage */
-    }
-    setReady(true);
-  }, [recordKey]);
-
-  function toggle() {
-    const next = !on;
-    setOn(next);
-    try {
-      const set: string[] = JSON.parse(
-        localStorage.getItem("mn:favorites") ?? "[]",
-      );
-      const updated = next
-        ? Array.from(new Set([...set, recordKey]))
-        : set.filter((k) => k !== recordKey);
-      localStorage.setItem("mn:favorites", JSON.stringify(updated));
-    } catch {
-      /* ignore */
-    }
+function readFavorites(): string[] {
+  try {
+    const set = JSON.parse(localStorage.getItem(FAV_KEY) ?? "[]");
+    return Array.isArray(set) ? set : [];
+  } catch {
+    return [];
   }
+}
+
+function favSubscribe(cb: () => void) {
+  favListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    favListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+function toggleFavorite(recordKey: string) {
+  const set = readFavorites();
+  const next = set.includes(recordKey)
+    ? set.filter((k) => k !== recordKey)
+    : [...set, recordKey];
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+  // `storage` only fires in other tabs; notify this tab's stars directly.
+  favListeners.forEach((l) => l());
+}
+
+function FavoriteStar({ recordKey }: { recordKey: string }) {
+  const on = useSyncExternalStore(
+    favSubscribe,
+    () => readFavorites().includes(recordKey),
+    () => false,
+  );
 
   return (
     <button
-      onClick={toggle}
+      onClick={() => toggleFavorite(recordKey)}
       aria-pressed={on}
       aria-label={on ? "Remove from favorites" : "Add to favorites"}
       className={`ml-1 flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-hover ${
-        ready ? "opacity-100" : "opacity-0"
-      } ${on ? "text-accent" : "text-faint hover:text-muted"}`}
+        on ? "text-accent" : "text-faint hover:text-muted"
+      }`}
     >
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
         <path
@@ -301,7 +317,7 @@ export function Tabs({
               {t.count != null && (
                 <span
                   className={`tabular-nums rounded px-1 text-[11px] ${
-                    on ? "bg-selected text-accent" : "bg-hover text-muted"
+                    on ? "bg-selected text-accent-strong" : "bg-hover text-muted"
                   }`}
                 >
                   {t.count}
@@ -757,6 +773,44 @@ export function DangerRow({
         </button>
       )}
     </div>
+  );
+}
+
+// Inline two-step delete: a quiet text button that arms into Delete / Cancel.
+// The lightweight sibling of DangerRow, for card footers and list-row actions.
+export function InlineDelete({
+  label,
+  onConfirm,
+}: {
+  label: string;
+  onConfirm: () => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  if (armed) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12px]">
+        <button
+          onClick={onConfirm}
+          className="font-medium text-expense transition-opacity hover:opacity-80"
+        >
+          Delete
+        </button>
+        <button
+          onClick={() => setArmed(false)}
+          className="text-muted transition-colors hover:text-ink"
+        >
+          Cancel
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      onClick={() => setArmed(true)}
+      className="text-[12px] text-muted transition-colors hover:text-expense"
+    >
+      {label}
+    </button>
   );
 }
 

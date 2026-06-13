@@ -5,6 +5,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { Sidebar } from "@/components/sidebar";
 import { getSettings } from "@/actions/settings";
+import { unreadThreadCount } from "@/actions/inbox";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -26,6 +27,7 @@ export default async function RootLayout({
   // pages that render signed-out are /sign-in and /sign-up.
   const { userId } = await auth();
   const settings = userId ? await getSettings() : null;
+  const inboxUnread = userId ? await unreadThreadCount() : 0;
   return (
     <ClerkProvider>
       <html lang="en" className={`${inter.variable} h-full`}>
@@ -37,6 +39,7 @@ export default async function RootLayout({
                   name: settings.company_name,
                   subtitle: settings.company_subtitle,
                 }}
+                inboxUnread={inboxUnread}
               />
               <main className="flex-1 overflow-x-hidden">{children}</main>
             </>

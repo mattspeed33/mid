@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
+import { unreadThreadCount } from "@/actions/inbox";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
@@ -16,12 +18,32 @@ const NAV = [
 
 export function Sidebar({
   brand,
+  inboxUnread = 0,
 }: {
   brand: { name: string; subtitle: string };
+  inboxUnread?: number;
 }) {
   const pathname = usePathname();
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
+
+  // Seed from the server (SSR-accurate first paint), then keep the badge fresh
+  // via a live refetch as the user navigates (reading a thread clears it) or
+  // returns to the tab (new mail may have synced).
+  const [unread, setUnread] = useState(inboxUnread);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () =>
+      unreadThreadCount()
+        .then((n) => !cancelled && setUnread(n))
+        .catch(() => {});
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [pathname]);
 
   return (
     <aside className="sticky top-0 flex h-screen shrink-0 self-start flex-col overflow-y-auto border-r border-line bg-sidebar px-2.5 py-4 w-56">
@@ -53,6 +75,7 @@ export function Sidebar({
             >
               <Icon className="h-[15px] w-[15px] shrink-0 opacity-90" />
               {label}
+              {href === "/inbox" && <NavBadge count={unread} />}
             </Link>
           );
         })}
@@ -81,6 +104,19 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+  );
+}
+
+// Unread count pill, right-aligned in a nav row. White on accent clears AA.
+function NavBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-label={`${count} unread`}
+      className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white"
+    >
+      {count > 99 ? "99+" : count}
+    </span>
   );
 }
 

@@ -1,10 +1,12 @@
 import type { Platform, ReservationStatus } from "@/lib/types";
 
+// Tuned so white bar/pill labels (calendar) clear WCAG AA (≥4.5:1) while keeping
+// each platform's hue identity. Also used as small dots in badges.
 const PLATFORM_COLOR: Record<Platform, string> = {
-  Airbnb: "oklch(0.62 0.17 20)", // coral
-  "Furnished Finder": "oklch(0.6 0.13 160)", // teal
-  VRBO: "oklch(0.58 0.14 250)", // blue
-  Direct: "oklch(0.6 0.12 290)", // violet
+  Airbnb: "oklch(0.58 0.17 20)", // coral
+  "Furnished Finder": "oklch(0.55 0.13 160)", // teal
+  VRBO: "oklch(0.56 0.14 250)", // blue
+  Direct: "oklch(0.57 0.12 290)", // violet
   Other: "var(--color-faint)",
 };
 

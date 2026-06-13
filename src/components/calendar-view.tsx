@@ -3,8 +3,9 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Property, Reservation } from "@/lib/types";
+import type { Property, Reservation, ReservationConflict } from "@/lib/types";
 import { createReservation } from "@/actions/reservations";
+import { ConflictNotice } from "@/components/conflict-notice";
 import { platformColor } from "./platform-badge";
 
 // Calendar across all units. Timeline (rows = properties, day columns, booking
@@ -41,6 +42,7 @@ export function CalendarView({
   const [view, setView] = useState<"timeline" | "month">("timeline");
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-based
+  const [conflict, setConflict] = useState<ReservationConflict | null>(null);
   const [pending, startTransition] = useTransition();
 
   const shown = useMemo(
@@ -95,8 +97,10 @@ export function CalendarView({
     if (pending) return;
     startTransition(async () => {
       try {
-        const r = await createReservation(propertyId, dateIso);
-        router.push(`/reservations/${r.id}`);
+        setConflict(null);
+        const res = await createReservation(propertyId, dateIso);
+        if (res.ok) router.push(`/reservations/${res.reservation.id}`);
+        else setConflict(res.conflict);
       } catch (e) {
         console.error(e);
       }
@@ -105,6 +109,14 @@ export function CalendarView({
 
   return (
     <div>
+      {conflict && (
+        <div className="mb-4">
+          <ConflictNotice
+            conflict={conflict}
+            onDismiss={() => setConflict(null)}
+          />
+        </div>
+      )}
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <button
@@ -366,6 +378,13 @@ function MonthGrid({
   todayIso: string;
 }) {
   const name = new Map(properties.map((p) => [p.id, p.name]));
+  if (properties.length === 0) {
+    return (
+      <div className="card px-3 py-10 text-center text-[13px] text-muted">
+        Add properties to see the calendar.
+      </div>
+    );
+  }
   const firstWeekday = new Date(year, month, 1).getDay(); // 0=Sun
   const cells: (number | null)[] = [
     ...Array.from({ length: firstWeekday }, () => null),

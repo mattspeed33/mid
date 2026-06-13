@@ -39,12 +39,14 @@ export function PropertyTable({
           {properties.map((p) => (
             <tr
               key={p.id}
-              className="border-b border-line/60 last:border-0 hover:bg-hover"
+              className="group relative cursor-pointer border-b border-line/70 last:border-0 transition-colors hover:bg-hover/60"
             >
               <td className="px-3 py-2">
+                {/* Stretched link: the whole row navigates, but this stays a real
+                    anchor (keyboard-focusable, ⌘-click / open-in-new-tab work). */}
                 <Link
                   href={`/properties/${p.id}`}
-                  className="font-medium text-ink hover:text-accent"
+                  className="font-medium text-ink after:absolute after:inset-0 group-hover:text-accent"
                 >
                   {p.name}
                 </Link>

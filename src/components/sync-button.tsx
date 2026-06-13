@@ -24,8 +24,10 @@ export function SyncButton({ propertyId }: { propertyId?: string }) {
           setMsg(r.errors.join("; "));
         } else {
           setIsError(false);
+          const skipped =
+            r.conflicts > 0 ? `, ${r.conflicts} skipped (overlap)` : "";
           setMsg(
-            `Synced ${r.feeds} feed${r.feeds === 1 ? "" : "s"}: ${r.added} added, ${r.updated} updated.`,
+            `Synced ${r.feeds} feed${r.feeds === 1 ? "" : "s"}: ${r.added} added, ${r.updated} updated${skipped}.`,
           );
         }
         router.refresh();

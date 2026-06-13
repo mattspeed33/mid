@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listProperties } from "@/actions/properties";
-import { listReservations } from "@/actions/reservations";
+import { listFailedPayments, listReservations } from "@/actions/reservations";
 import { listTransactions, type TxnFilters } from "@/actions/transactions";
 import { getEntityPrefsMap, getSettings } from "@/actions/settings";
 import { FiltersBar } from "@/components/filters-bar";
@@ -39,14 +39,21 @@ export default async function DashboardPage({
     entity: (sp.entity as Entity) || undefined,
   };
 
-  const [transactions, reservations, properties, entityPrefs, settings] =
-    await Promise.all([
-      listTransactions(filters),
-      listReservations({ propertyId: filters.propertyId }),
-      listProperties(),
-      getEntityPrefsMap(),
-      getSettings(),
-    ]);
+  const [
+    transactions,
+    reservations,
+    properties,
+    entityPrefs,
+    settings,
+    failedPayments,
+  ] = await Promise.all([
+    listTransactions(filters),
+    listReservations({ propertyId: filters.propertyId }),
+    listProperties(),
+    getEntityPrefsMap(),
+    getSettings(),
+    listFailedPayments(),
+  ]);
   const propName = new Map(properties.map((p) => [p.id, p.name]));
   const entityLabels = Object.fromEntries(
     Object.entries(entityPrefs).map(([k, v]) => [k, v.label]),
@@ -149,6 +156,40 @@ export default async function DashboardPage({
         />
       </div>
 
+      {failedPayments.length > 0 && (
+        <section className="card mt-6 border-expense/30 bg-expense/10 p-4">
+          <div className="flex items-center gap-2">
+            <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-expense" fill="none" aria-hidden>
+              <path d="M8 1.5L15 14H1L8 1.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+              <path d="M8 6.5v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              <circle cx="8" cy="11.5" r="0.6" fill="currentColor" />
+            </svg>
+            <h2 className="text-[13px] font-semibold text-expense-strong">
+              {failedPayments.length} payment
+              {failedPayments.length === 1 ? "" : "s"} failed
+            </h2>
+          </div>
+          <ul className="mt-2 divide-y divide-expense/15">
+            {failedPayments.map((r) => (
+              <li key={r.id}>
+                <Link
+                  href={`/reservations/${r.id}`}
+                  className="flex items-center justify-between gap-3 py-1.5 text-[13px] text-ink transition-colors hover:text-accent"
+                >
+                  <span className="truncate">
+                    {propName.get(r.property_id) ?? "Unit"}
+                    {r.guest_name ? ` · ${r.guest_name}` : ""}
+                  </span>
+                  <span className="shrink-0 text-[12px] text-muted tabular-nums">
+                    {formatDate(r.check_in)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {empty ? (
         <div className="card mt-8 border-dashed py-16 text-center">
           <p className="text-[14px] text-muted">Nothing to show yet.</p>
@@ -233,38 +274,40 @@ export default async function DashboardPage({
               title="By month"
               cols={["Month", "Income", "Expenses", "Net"]}
               rows={months.map((mo) => [
-                formatMonth(mo.month),
-                formatMoney(mo.income),
-                formatMoney(mo.expense),
-                formatMoney(mo.net),
+                txt(formatMonth(mo.month)),
+                money(mo.income),
+                money(mo.expense),
+                signed(mo.net),
               ])}
             />
             <RollupCard
               title="By property"
               cols={["Property", "Income", "Expenses", "Net"]}
               rows={props.map((p) => [
-                p.propertyId
-                  ? (propName.get(p.propertyId) ?? "Unknown")
-                  : "Unassigned",
-                formatMoney(p.income),
-                formatMoney(p.expense),
-                formatMoney(p.net),
+                txt(
+                  p.propertyId
+                    ? (propName.get(p.propertyId) ?? "Unknown")
+                    : "Unassigned",
+                ),
+                money(p.income),
+                money(p.expense),
+                signed(p.net),
               ])}
             />
             <RollupCard
               title="By entity"
               cols={["Entity", "Income", "Expenses", "Net"]}
               rows={entities.map((e) => [
-                e.entity ? entityPrefs[e.entity].label : "Unassigned",
-                formatMoney(e.income),
-                formatMoney(e.expense),
-                formatMoney(e.net),
+                txt(e.entity ? entityPrefs[e.entity].label : "Unassigned"),
+                money(e.income),
+                money(e.expense),
+                signed(e.net),
               ])}
             />
             <RollupCard
               title="By category"
               cols={["Category", "Total"]}
-              rows={cats.map((c) => [c.category, formatMoney(c.total)])}
+              rows={cats.map((c) => [txt(c.category), signed(c.total)])}
             />
           </div>
         </>
@@ -302,6 +345,16 @@ function BigMetric({
   );
 }
 
+// Rollup cells carry an optional semantic tone so money columns read the same
+// green/red as the transactions ledger (color with meaning, ink otherwise).
+type Cell = { text: string; tone?: "income" | "expense" };
+const txt = (text: string): Cell => ({ text });
+const money = (n: number): Cell => ({ text: formatMoney(n) });
+const signed = (n: number): Cell => ({
+  text: formatMoney(n),
+  tone: n > 0 ? "income" : n < 0 ? "expense" : undefined,
+});
+
 function RollupCard({
   title,
   cols,
@@ -309,7 +362,7 @@ function RollupCard({
 }: {
   title: string;
   cols: string[];
-  rows: string[][];
+  rows: Cell[][];
 }) {
   return (
     <section className="card overflow-hidden">
@@ -348,9 +401,15 @@ function RollupCard({
                 {row.map((cell, ci) => (
                   <td
                     key={ci}
-                    className={`px-4 py-2 text-ink ${ci > 0 ? "text-right tabular-nums" : ""}`}
+                    className={`px-4 py-2 ${ci > 0 ? "text-right tabular-nums" : ""} ${
+                      cell.tone === "income"
+                        ? "text-income"
+                        : cell.tone === "expense"
+                          ? "text-expense"
+                          : "text-ink"
+                    }`}
                   >
-                    {cell}
+                    {cell.text}
                   </td>
                 ))}
               </tr>

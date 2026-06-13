@@ -86,6 +86,10 @@ export function Collection<T extends Row>({
     value: unknown,
   ): Promise<boolean> {
     const prev = rows;
+    // Skip no-op edits (open a cell, blur unchanged) so they don't write to the
+    // DB, spam the activity log, or flash a false "saved".
+    const current = prev.find((r) => r.id === id);
+    if (current && current[key] === value) return false;
     setRows((rs) =>
       rs.map((r) => (r.id === id ? { ...r, [key]: value } : r)),
     );

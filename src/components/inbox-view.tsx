@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addMessage, deleteThread, updateThread } from "@/actions/inbox";
@@ -67,6 +67,7 @@ export function InboxView({
             <ul>
               {threads.map((t) => {
                 const active = !composing && selected?.thread.id === t.id;
+                const unread = t.unread && !active;
                 return (
                   <li key={t.id}>
                     <Link
@@ -77,11 +78,27 @@ export function InboxView({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[13px] font-medium text-ink">
-                          {t.guest_name || t.guest_email || "New conversation"}
+                        <span
+                          className={`flex min-w-0 items-center gap-1.5 truncate text-[13px] text-ink ${
+                            unread ? "font-semibold" : "font-medium"
+                          }`}
+                        >
+                          {unread && (
+                            <span
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                              aria-label="Unread"
+                            />
+                          )}
+                          <span className="truncate">
+                            {t.guest_name || t.guest_email || "New conversation"}
+                          </span>
                         </span>
                         {t.last_message_at && (
-                          <span className="shrink-0 text-[11px] text-faint">
+                          <span
+                            className={`shrink-0 text-[11px] ${
+                              unread ? "font-medium text-accent-strong" : "text-faint"
+                            }`}
+                          >
                             {formatRelative(t.last_message_at)}
                           </span>
                         )}
@@ -338,8 +355,15 @@ function Conversation({
   const [body, setBody] = useState("");
   const [noteMode, setNoteMode] = useState(false);
   const [armed, setArmed] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const canEmail = !!thread.guest_email;
+
+  // Keep the newest message in view: on thread open and whenever a message is
+  // added (after send/refresh). Instant jump — no scroll choreography.
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
 
   function patch(p: Parameters<typeof updateThread>[1]) {
     startTransition(async () => {
@@ -523,6 +547,7 @@ function Conversation({
         ) : (
           messages.map((m) => <Bubble key={m.id} message={m} />)
         )}
+        <div ref={bottomRef} />
       </div>
 
       {/* composer — email-first */}

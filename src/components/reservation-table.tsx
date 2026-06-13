@@ -48,12 +48,14 @@ export function ReservationTable({
           {reservations.map((r) => (
             <tr
               key={r.id}
-              className="group border-b border-line/70 last:border-0 hover:bg-hover/60"
+              className="group relative cursor-pointer border-b border-line/70 last:border-0 transition-colors hover:bg-hover/60"
             >
               <td className="px-3 py-2">
+                {/* Stretched link: the whole row navigates, but this stays a real
+                    anchor (keyboard-focusable, ⌘-click / open-in-new-tab work). */}
                 <Link
                   href={`/reservations/${r.id}`}
-                  className="text-ink hover:text-accent"
+                  className="text-ink after:absolute after:inset-0 group-hover:text-accent"
                 >
                   {name.get(r.property_id) ?? "Unknown"}
                 </Link>

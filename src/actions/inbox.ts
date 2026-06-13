@@ -145,11 +145,50 @@ export async function addMessage(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
-  // Bump the thread so it sorts to the top of the list.
+  // Bump the thread to the top, and flag unread on a guest reply. A user-sent
+  // message (or note) means they're looking at it, so it clears unread.
   await supabase
     .from("message_threads")
-    .update({ last_message_at: (data as Message).sent_at })
+    .update({
+      last_message_at: (data as Message).sent_at,
+      unread: direction === "received",
+    })
     .eq("id", threadId);
   revalidatePath("/inbox");
+  revalidatePath("/", "layout"); // refresh the sidebar unread badge
   return data as Message;
+}
+
+// Clear the unread flag when a thread is opened. Fail-soft before the migration.
+export async function markThreadRead(id: string): Promise<void> {
+  try {
+    const owner = await currentOwner();
+    const { error } = await supabase
+      .from("message_threads")
+      .update({ unread: false })
+      .eq("owner_id", owner)
+      .eq("id", id)
+      .eq("unread", true); // no-op write when already read
+    if (error) return;
+    revalidatePath("/", "layout");
+  } catch {
+    /* column not migrated yet — ignore */
+  }
+}
+
+// Unread thread count for the sidebar badge. Fail-soft → 0.
+export async function unreadThreadCount(): Promise<number> {
+  try {
+    const owner = await currentOwner();
+    const { count, error } = await supabase
+      .from("message_threads")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", owner)
+      .eq("unread", true)
+      .eq("archived", false);
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
 }

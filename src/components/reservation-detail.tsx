@@ -12,9 +12,11 @@ import {
   RESERVATION_STATUSES,
   type Platform,
   type Reservation,
+  type ReservationConflict,
   type ReservationStatus,
   type Transaction,
 } from "@/lib/types";
+import { ConflictNotice } from "@/components/conflict-notice";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
 import {
@@ -73,6 +75,7 @@ export function ReservationDetail({
   const [r, setR] = useState(reservation);
   const [notesDraft, setNotesDraft] = useState(reservation.notes ?? "");
   const [toast, setToast] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<ReservationConflict | null>(null);
   const [saving, setSaving] = useState<keyof Editable | null>(null);
   const [generating, setGenerating] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -95,6 +98,7 @@ export function ReservationDetail({
   async function save<K extends keyof Editable>(key: K, value: Editable[K]) {
     if (r[key] === value) return;
     setSaving(key);
+    setConflict(null);
     const prev = r;
     // Mirror the server's pricing rules locally for instant feedback (same pure
     // formula, so they agree): editing the total marks it custom; clearing that
@@ -109,7 +113,14 @@ export function ReservationDetail({
     }
     setR(next);
     try {
-      await updateReservation(r.id, { [key]: value } as Partial<Editable>);
+      const res = await updateReservation(r.id, {
+        [key]: value,
+      } as Partial<Editable>);
+      if (!res.ok) {
+        // Overlapping dates were rejected — undo the optimistic edit and warn.
+        setR(prev);
+        setConflict(res.conflict);
+      }
     } catch (e) {
       setR(prev);
       if (key === "notes") setNotesDraft(prev.notes ?? "");
@@ -234,6 +245,14 @@ export function ReservationDetail({
             onSave={(v) => saveDate("check_out", v)}
           />
         </FieldRow>
+        {conflict && (
+          <div className="px-1 pt-1">
+            <ConflictNotice
+              conflict={conflict}
+              onDismiss={() => setConflict(null)}
+            />
+          </div>
+        )}
       </RailSection>
 
       <RailSection label="Booking links">

@@ -84,7 +84,7 @@ export function ReviewTable({
       </div>
 
       {error && (
-        <div className="mb-4 rounded-md bg-expense/10 px-3 py-2 text-[13px] text-expense">
+        <div className="mb-4 rounded-md bg-expense/10 px-3 py-2 text-[13px] text-expense-strong">
           {error}
         </div>
       )}

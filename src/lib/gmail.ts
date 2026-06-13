@@ -346,7 +346,10 @@ export async function syncInbound(owner: string): Promise<{ added: number }> {
       .single();
     await supabase
       .from("message_threads")
-      .update({ last_message_at: (inserted as { sent_at: string })?.sent_at })
+      .update({
+        last_message_at: (inserted as { sent_at: string })?.sent_at,
+        unread: true, // a synced reply is a new, unseen guest message
+      })
       .eq("id", thread.id);
     added += 1;
   }

@@ -61,7 +61,7 @@ export function FiltersBar({
               onClick={() => setRange(p.from, p.to)}
               className={`rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 active
-                  ? "bg-accent-soft text-accent"
+                  ? "bg-accent-soft text-accent-strong"
                   : "border border-line-strong bg-surface text-muted shadow-card hover:text-ink"
               }`}
             >
@@ -74,7 +74,7 @@ export function FiltersBar({
       <Field label="From">
         <input
           type="date"
-          defaultValue={params.get("from") ?? ""}
+          value={params.get("from") ?? ""}
           onChange={(e) => setParam("from", e.target.value)}
           className={`${CONTROL} tabular-nums`}
         />
@@ -82,7 +82,7 @@ export function FiltersBar({
       <Field label="To">
         <input
           type="date"
-          defaultValue={params.get("to") ?? ""}
+          value={params.get("to") ?? ""}
           onChange={(e) => setParam("to", e.target.value)}
           className={`${CONTROL} tabular-nums`}
         />

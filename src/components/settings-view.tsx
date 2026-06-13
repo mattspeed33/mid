@@ -407,10 +407,11 @@ export function SettingsView({
                       </FieldRow>
                       <FieldRow icon="tag" label="Color">
                         <div className="flex flex-wrap gap-1.5 py-1">
-                          {SWATCHES.map((sw) => (
+                          {SWATCHES.map((sw, i) => (
                             <button
                               key={sw}
-                              aria-label={`Set color ${sw}`}
+                              aria-label={`Color option ${i + 1}`}
+                              aria-pressed={color === sw}
                               onClick={() => saveEntity(e, { color: sw })}
                               className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${
                                 color === sw

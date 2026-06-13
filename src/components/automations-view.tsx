@@ -15,7 +15,7 @@ import {
   type Platform,
   type Property,
 } from "@/lib/types";
-import { RecordToast, Tabs } from "@/components/record-view";
+import { InlineDelete, RecordToast, Tabs } from "@/components/record-view";
 import { TemplatesManager } from "@/components/templates-manager";
 
 const SELECT =
@@ -153,12 +153,7 @@ function RulesManager({
                 />
                 {a.enabled ? "On" : "Off"}
               </label>
-              <button
-                onClick={() => remove(a.id)}
-                className="text-[12px] text-muted transition-colors hover:text-expense"
-              >
-                Delete
-              </button>
+              <InlineDelete label="Delete" onConfirm={() => remove(a.id)} />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

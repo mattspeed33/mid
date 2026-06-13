@@ -45,7 +45,7 @@ export default async function TransactionsPage({
       />
 
       {sp.imported && (
-        <div className="mt-5 rounded-md bg-income/10 px-3 py-2 text-[13px] text-income">
+        <div className="mt-5 rounded-md bg-income/10 px-3 py-2 text-[13px] text-income-strong">
           Imported {sp.imported}{" "}
           {sp.imported === "1" ? "transaction" : "transactions"}.
         </div>

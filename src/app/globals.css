@@ -22,19 +22,22 @@
 
   --color-ink: oklch(0.26 0.012 262); /* primary text */
   --color-muted: oklch(0.5 0.012 262); /* secondary labels */
-  --color-faint: oklch(0.62 0.01 262); /* metadata */
+  --color-faint: oklch(0.55 0.011 262); /* metadata — AA on app/surface (4.6:1) */
 
   --color-line: oklch(0.93 0.004 255); /* hairline divider */
   --color-line-strong: oklch(0.88 0.005 255); /* control borders */
 
-  --color-accent: oklch(0.58 0.17 262); /* friendly blue: interactive + selection */
+  --color-accent: oklch(0.55 0.17 262); /* friendly blue: interactive + selection — AA (4.7:1) */
   --color-accent-soft: oklch(0.95 0.045 262); /* soft accent pill bg */
+  --color-accent-strong: oklch(0.47 0.17 262); /* accent text on accent-soft bg — AA (6:1) */
   --color-ink-btn: oklch(0.28 0.014 262); /* dark primary button fill */
   --color-ink-btn-hover: oklch(0.34 0.014 262);
 
-  --color-income: oklch(0.58 0.13 158); /* green — meaning only */
-  --color-expense: oklch(0.58 0.18 25); /* red — meaning only */
-  --color-warm: oklch(0.64 0.19 30); /* coral — highlighted/headline stat */
+  --color-income: oklch(0.535 0.13 158); /* green — meaning only — AA (4.6:1) */
+  --color-income-strong: oklch(0.51 0.13 158); /* income text on income/10 tint — AA */
+  --color-expense: oklch(0.57 0.18 25); /* red — meaning only — AA (4.7:1) */
+  --color-expense-strong: oklch(0.55 0.18 25); /* expense text on expense/10 tint — AA */
+  --color-warm: oklch(0.57 0.19 30); /* coral — highlighted/headline stat — AA (4.7:1) */
   --color-entity-a: oklch(0.55 0.13 285); /* Auto Nova */
   --color-entity-b: oklch(0.56 0.11 215); /* Novus Holdings */
 
