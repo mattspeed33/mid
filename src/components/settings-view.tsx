@@ -17,6 +17,7 @@ import {
   updateSettings,
 } from "@/actions/settings";
 import { sendTest } from "@/actions/email";
+import { disconnectGmailAction, startGmailConnect } from "@/actions/gmail";
 import {
   FieldRow,
   MoneyField,
@@ -60,15 +61,18 @@ export function SettingsView({
   entityPrefs,
   emailKeyConfigured,
   platformSender,
+  gmail,
   entityStripeStatus,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
   emailKeyConfigured: boolean;
   platformSender: string | null;
+  gmail: { connected: boolean; email: string | null; configured: boolean };
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
 }) {
   const [s, setS] = useState(settings);
+  const [gmailBusy, setGmailBusy] = useState(false);
   const [prefs, setPrefs] = useState<Record<Entity, EntityPref | undefined>>(
     () => {
       const m = {} as Record<Entity, EntityPref | undefined>;
@@ -105,6 +109,28 @@ export function SettingsView({
       setS(prev);
       setToast("Couldn't save setting. Check your connection.");
       console.error(e);
+    }
+  }
+
+  async function connectGmail() {
+    setGmailBusy(true);
+    const res = await startGmailConnect();
+    if (res.url) {
+      window.location.href = res.url; // off to Google consent
+    } else {
+      setToast(res.error || "Couldn't start Gmail connect.");
+      setGmailBusy(false);
+    }
+  }
+
+  async function disconnectGmail() {
+    setGmailBusy(true);
+    try {
+      await disconnectGmailAction();
+      window.location.reload();
+    } catch {
+      setToast("Couldn't disconnect Gmail.");
+      setGmailBusy(false);
     }
   }
 
@@ -180,9 +206,48 @@ export function SettingsView({
                       : "○ No API key — set RESEND_API_KEY in the environment"}
                   </span>
                 </div>
+                {/* Tier 1: connect your own Gmail to send from your real address. */}
+                <div className="card mb-3 p-4 text-[13px]">
+                  <div className="font-medium text-ink">Your email address</div>
+                  {gmail.connected ? (
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <span className="text-muted">
+                        Connected as{" "}
+                        <span className="text-ink">{gmail.email}</span> — guests
+                        see mail from your Gmail, and replies sync to your Inbox.
+                      </span>
+                      <button
+                        onClick={disconnectGmail}
+                        disabled={gmailBusy}
+                        className="shrink-0 rounded-md border border-line px-2.5 py-1 text-[12px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+                      >
+                        Disconnect
+                      </button>
+                    </div>
+                  ) : gmail.configured ? (
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <span className="text-muted">
+                        Send from your own address (one click, no DNS).
+                        Otherwise the platform sender below is used.
+                      </span>
+                      <button
+                        onClick={connectGmail}
+                        disabled={gmailBusy}
+                        className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        {gmailBusy ? "Connecting…" : "Connect Gmail"}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[12px] text-muted">
+                      Connect-your-own-mailbox isn&apos;t configured yet (needs
+                      the Google OAuth client).
+                    </p>
+                  )}
+                </div>
                 {/* Tier 0: with the platform sender configured and no custom
                     From email set, sending + reply capture work with no setup. */}
-                {platformSender && !s.from_email ? (
+                {!gmail.connected && platformSender && !s.from_email ? (
                   <div className="card border-income/30 bg-income/5 p-4 text-[13px]">
                     <div className="font-medium text-ink">
                       ✓ Sending is active — no setup needed

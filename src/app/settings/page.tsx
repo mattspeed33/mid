@@ -4,15 +4,17 @@ import {
   getSettings,
 } from "@/actions/settings";
 import { emailStatus } from "@/actions/email";
+import { gmailStatus } from "@/actions/gmail";
 import { SettingsView } from "@/components/settings-view";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [settings, entityPrefs, email, stripeStatus] = await Promise.all([
+  const [settings, entityPrefs, email, gmail, stripeStatus] = await Promise.all([
     getSettings(),
     getEntityPrefs(),
     emailStatus(),
+    gmailStatus(),
     getEntityStripeStatus(),
   ]);
   return (
@@ -21,6 +23,7 @@ export default async function SettingsPage() {
       entityPrefs={entityPrefs}
       emailKeyConfigured={email.configured}
       platformSender={process.env.PLATFORM_FROM_EMAIL ?? null}
+      gmail={gmail}
       entityStripeStatus={stripeStatus}
     />
   );

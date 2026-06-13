@@ -153,6 +153,16 @@ export interface Reservation {
   updated_at: string;
 }
 
+// The existing reservation that a manual create/edit would overlap, returned to
+// the client so it can name the conflict and point at the next free date.
+export interface ReservationConflict {
+  id: string;
+  guest_name: string | null;
+  check_in: string;
+  check_out: string;
+  next_free: string; // earliest date the unit is free on/after the attempted check-in
+}
+
 export interface IcalFeed {
   id: string;
   owner_id: string;
@@ -336,6 +346,7 @@ export interface MessageThread {
   reservation_id: string | null;
   channel: Platform;
   reply_token: string | null;
+  gmail_thread_id: string | null;
   archived: boolean;
   last_message_at: string | null;
   created_at: string;

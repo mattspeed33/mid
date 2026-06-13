@@ -7,11 +7,13 @@ import { getSettings } from "@/actions/settings";
 import { addMessage } from "@/actions/inbox";
 import {
   bodyToHtml,
+  deliverEmail,
   emailConfigured,
   resolveFrom,
   resolveReplyTo,
   sendEmail,
 } from "@/lib/email";
+import { isGmailConnected } from "@/lib/gmail";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import type {
   EmailTemplate,
@@ -48,11 +50,15 @@ export async function sendToThread(
 ): Promise<SendOutcome> {
   const owner = await currentOwner();
   const s = await getSettings();
-  const from = resolveFrom(s);
-  if (!emailConfigured())
-    return { ok: false, error: "Email isn't configured yet (no API key)." };
-  if (!from)
-    return { ok: false, error: "Set a sender address in Settings → Email." };
+  const gmailOn = await isGmailConnected(owner);
+  // When Gmail is connected we send from that mailbox; otherwise we need a
+  // configured Resend key + a resolvable sender (custom or Tier 0 platform).
+  if (!gmailOn) {
+    if (!emailConfigured())
+      return { ok: false, error: "Email isn't configured yet (no API key)." };
+    if (!resolveFrom(s))
+      return { ok: false, error: "Set a sender address in Settings → Email." };
+  }
 
   const { data: threadRow } = await supabase
     .from("message_threads")
@@ -75,13 +81,27 @@ export async function sendToThread(
     .eq("owner_id", owner)
     .eq("id", threadId);
 
-  const res = await sendEmail({
+  const res = await deliverEmail(owner, {
     to: thread.guest_email,
     subject,
     html: bodyToHtml(body, s.company_name),
-    from,
-    replyTo: resolveReplyTo(s, token),
+    settings: s,
+    replyToToken: token,
+    gmailThreadId: thread.gmail_thread_id,
   });
+
+  // Record the Gmail conversation id so replies thread back to this record.
+  if (
+    res.via === "gmail" &&
+    res.gmailThreadId &&
+    res.gmailThreadId !== thread.gmail_thread_id
+  ) {
+    await supabase
+      .from("message_threads")
+      .update({ gmail_thread_id: res.gmailThreadId })
+      .eq("owner_id", owner)
+      .eq("id", threadId);
+  }
 
   // Audit every attempt; only mirror successful sends into the conversation.
   await supabase.from("email_sends").insert({

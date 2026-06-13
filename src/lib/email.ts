@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { isGmailConnected, sendGmail } from "@/lib/gmail";
 
 // Thin Resend adapter. Sending is inert until RESEND_API_KEY is set (mirrors the
 // categorize() fail-soft pattern), so the app runs fine before email is wired.
@@ -99,6 +100,57 @@ export async function fetchInboundText(emailId: string): Promise<string> {
     console.warn("fetchInboundText failed:", e instanceof Error ? e.message : String(e));
     return "";
   }
+}
+
+interface SenderSettings {
+  from_email: string | null;
+  from_name: string | null;
+  company_name: string;
+  inbound_domain: string | null;
+  reply_to: string | null;
+}
+
+export interface DeliverResult {
+  id: string | null;
+  error: string | null;
+  gmailThreadId: string | null;
+  via: "gmail" | "resend";
+}
+
+// The send router. If the owner has connected Gmail (Tier 1) → send from their
+// real address via the Gmail API (threaded by gmailThreadId; replies thread
+// natively, no reply token needed). Otherwise → Resend, with the resolved
+// sender (custom or Tier 0 platform) and a token-addressed reply-to.
+export async function deliverEmail(
+  owner: string,
+  args: {
+    to: string;
+    subject: string;
+    html: string;
+    settings: SenderSettings;
+    replyToToken: string | null;
+    gmailThreadId?: string | null;
+  },
+): Promise<DeliverResult> {
+  if (await isGmailConnected(owner)) {
+    const g = await sendGmail(owner, {
+      to: args.to,
+      subject: args.subject,
+      html: args.html,
+      fromName:
+        args.settings.from_name || args.settings.company_name || "Modernova",
+      gmailThreadId: args.gmailThreadId ?? null,
+    });
+    return { id: g.id, error: g.error, gmailThreadId: g.threadId, via: "gmail" };
+  }
+  const res = await sendEmail({
+    to: args.to,
+    subject: args.subject,
+    html: args.html,
+    from: resolveFrom(args.settings) ?? "",
+    replyTo: resolveReplyTo(args.settings, args.replyToToken),
+  });
+  return { id: res.id, error: res.error, gmailThreadId: null, via: "resend" };
 }
 
 // Wrap a plain-text body in a minimal, readable HTML shell. Keeps template

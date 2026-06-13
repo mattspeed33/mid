@@ -5,13 +5,8 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { addMessage } from "@/actions/inbox";
 import { logEvent } from "@/actions/events";
-import {
-  bodyToHtml,
-  emailConfigured,
-  resolveFrom,
-  resolveReplyTo,
-  sendEmail,
-} from "@/lib/email";
+import { bodyToHtml, deliverEmail, emailConfigured, resolveFrom } from "@/lib/email";
+import { isGmailConnected } from "@/lib/gmail";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import {
   DEFAULT_SETTINGS,
@@ -141,10 +136,10 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
       settings = await ownerSettings(owner);
       settingsCache.set(owner, settings);
     }
-    // Tier 0: resolveFrom falls back to the platform sender, so an owner needs
-    // no setup of their own. Only skip if neither platform nor custom is set.
-    const from = resolveFrom(settings);
-    if (!emailConfigured() || !from) continue;
+    // Gmail (Tier 1) sends from the owner's mailbox; otherwise Tier 0/custom
+    // via Resend needs a key + a resolvable sender. Skip owners with neither.
+    const gmailOn = await isGmailConnected(owner);
+    if (!gmailOn && (!emailConfigured() || !resolveFrom(settings))) continue;
 
     const { data: tpl } = await supabase
       .from("email_templates")
@@ -225,15 +220,27 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
         const ctx = buildContext({ reservation: r, property, settings });
         const subject = renderTemplate(template.subject, ctx);
         const body = renderTemplate(template.body, ctx);
-        const replyTo = resolveReplyTo(settings, thread.reply_token);
 
-        const sendRes = await sendEmail({
+        const sendRes = await deliverEmail(owner, {
           to: r.guest_email as string,
           subject,
           html: bodyToHtml(body, settings.company_name),
-          from,
-          replyTo,
+          settings,
+          replyToToken: thread.reply_token,
+          gmailThreadId: thread.gmail_thread_id,
         });
+
+        if (
+          sendRes.via === "gmail" &&
+          sendRes.gmailThreadId &&
+          sendRes.gmailThreadId !== thread.gmail_thread_id
+        ) {
+          await supabase
+            .from("message_threads")
+            .update({ gmail_thread_id: sendRes.gmailThreadId })
+            .eq("owner_id", owner)
+            .eq("id", thread.id);
+        }
 
         await supabase.from("email_sends").insert({
           owner_id: owner,
