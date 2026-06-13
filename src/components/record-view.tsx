@@ -683,11 +683,13 @@ function FieldButton({
   return (
     <button
       onClick={onClick}
-      className={`field-touch -mx-1.5 flex w-full items-center rounded-md px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-hover ${
+      className={`field-touch -mx-1.5 flex w-full min-w-0 items-center rounded-md px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-hover ${
         empty ? "text-muted" : "text-ink"
       } ${mono ? "font-mono" : ""}`}
     >
-      {children}
+      {/* Truncate long single-line values (e.g. Stripe URLs) so they never
+          overflow the narrow rail; the full value shows on click-to-edit. */}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
     </button>
   );
 }
