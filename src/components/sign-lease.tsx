@@ -1,24 +1,17 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { signLease } from "@/actions/leases";
 
 // Native click-to-sign: type your full name + agree, and we record the signature
 // (name, time, IP) against the exact lease text. The token authorizes it.
 export function SignLease({ token }: { token: string }) {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [agree, setAgree] = useState(false);
-  const [signed, setSigned] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-
-  if (signed) {
-    return (
-      <p className="text-[13px] text-income">
-        ✓ Signed — thank you, {name.trim()}. You can close this page.
-      </p>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -48,7 +41,7 @@ export function SignLease({ token }: { token: string }) {
           start(async () => {
             setError(null);
             const r = await signLease(token, name);
-            if (r.ok) setSigned(true);
+            if (r.ok) router.push("/lease/thanks");
             else setError(r.error || "Couldn't sign the lease.");
           })
         }

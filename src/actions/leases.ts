@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { startConversation } from "@/actions/email";
+import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import type { Lease, Property, Reservation } from "@/lib/types";
 
@@ -54,6 +55,28 @@ function clientIp(h: Headers): string | null {
   const fwd = h.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   return h.get("x-real-ip");
+}
+
+// Sender config for an owner, read without a session (signLease is public).
+async function senderSettingsFor(owner: string): Promise<{
+  from_email: string | null;
+  from_name: string | null;
+  company_name: string;
+  inbound_domain: string | null;
+  reply_to: string | null;
+}> {
+  const { data } = await supabase
+    .from("settings")
+    .select("from_email, from_name, company_name, inbound_domain, reply_to")
+    .eq("owner_id", owner)
+    .maybeSingle();
+  return {
+    from_email: (data?.from_email as string) ?? null,
+    from_name: (data?.from_name as string) ?? null,
+    company_name: (data?.company_name as string) ?? "Modernova",
+    inbound_domain: (data?.inbound_domain as string) ?? null,
+    reply_to: (data?.reply_to as string) ?? null,
+  };
 }
 
 /* ---------- template ---------- */
@@ -274,6 +297,41 @@ export async function signLease(
     .eq("token", token)
     .neq("status", "signed");
   if (error) return { ok: false, error: error.message };
+
+  // Best-effort: email the guest a printable copy of the signed lease.
+  try {
+    const [{ data: resv }, { data: full }] = await Promise.all([
+      supabase
+        .from("reservations")
+        .select("guest_email")
+        .eq("id", lease.reservation_id)
+        .maybeSingle(),
+      supabase
+        .from("leases")
+        .select("body, owner_id")
+        .eq("token", token)
+        .maybeSingle(),
+    ]);
+    const guestEmail = resv?.guest_email as string | undefined;
+    if (guestEmail && full) {
+      const origin = await appOrigin();
+      const signedDate = new Date().toISOString().slice(0, 10);
+      const text = `${full.body}\n\n———\nSigned by ${signer} on ${signedDate}.\n\nView or print your copy any time: ${origin}/lease/${token}`;
+      const settings = await senderSettingsFor(full.owner_id as string);
+      await deliverEmail(full.owner_id as string, {
+        to: guestEmail,
+        subject: "Your signed lease",
+        html: bodyToHtml(text, settings.company_name),
+        settings,
+        replyToToken: null,
+      });
+    }
+  } catch (e) {
+    console.warn(
+      "signed-lease email failed:",
+      e instanceof Error ? e.message : String(e),
+    );
+  }
 
   revalidatePath(`/lease/${token}`);
   revalidatePath(`/reservations/${lease.reservation_id}`);
