@@ -7,6 +7,7 @@ import {
 } from "@/actions/transactions";
 import { listEvents } from "@/actions/events";
 import { getSettings } from "@/actions/settings";
+import { getLeaseForReservation } from "@/actions/leases";
 import { ReservationDetail } from "@/components/reservation-detail";
 import { ActivityFeed } from "@/components/activity-feed";
 
@@ -21,7 +22,7 @@ export default async function ReservationPage({
   const reservation = await getReservation(id);
   if (!reservation) notFound();
 
-  const [property, siblings, linkedPayouts, candidates, events, settings] =
+  const [property, siblings, linkedPayouts, candidates, events, settings, lease] =
     await Promise.all([
       getProperty(reservation.property_id),
       listReservations({}),
@@ -29,6 +30,7 @@ export default async function ReservationPage({
       listCandidatePayouts(id),
       listEvents("reservation", id),
       getSettings(),
+      getLeaseForReservation(id),
     ]);
 
   return (
@@ -38,6 +40,7 @@ export default async function ReservationPage({
       siblingIds={siblings.map((s) => s.id)}
       linkedPayouts={linkedPayouts}
       candidates={candidates}
+      lease={lease}
       basis={settings.rent_days_basis}
       activitySlot={
         <ActivityFeed

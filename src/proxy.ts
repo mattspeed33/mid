@@ -7,6 +7,7 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/lease/(.*)", // public lease sign page (token-scoped)
   "/api/cron/(.*)",
   "/api/webhooks/(.*)",
   "/api/oauth/google/callback",

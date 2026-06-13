@@ -420,3 +420,29 @@ export interface Message {
   sent_at: string;
   created_at: string;
 }
+
+// ---------- Leases ----------
+// Mirrors supabase/migrations/20260628000000_leases.sql.
+
+export const LEASE_STATUSES = ["draft", "sent", "signed", "void"] as const;
+export type LeaseStatus = (typeof LEASE_STATUSES)[number];
+
+export interface LeaseTemplate {
+  owner_id: string;
+  body: string;
+  updated_at: string;
+}
+
+export interface Lease {
+  id: string;
+  owner_id: string;
+  reservation_id: string;
+  token: string;
+  body: string; // merged snapshot — exactly what the guest signs
+  status: LeaseStatus;
+  signer_name: string | null;
+  signed_at: string | null;
+  signed_ip: string | null;
+  created_at: string;
+  updated_at: string;
+}

@@ -1,0 +1,281 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { supabase } from "@/lib/supabase";
+import { currentOwner } from "@/lib/owner";
+import { getSettings } from "@/actions/settings";
+import { startConversation } from "@/actions/email";
+import { buildContext, renderTemplate } from "@/lib/email-vars";
+import type { Lease, Property, Reservation } from "@/lib/types";
+
+// Default lease body — a plain month-to-month furnished-rental agreement using
+// the {token} variable engine. Owners edit this in Settings → Lease.
+const DEFAULT_LEASE_BODY = `FURNISHED RESIDENTIAL LEASE AGREEMENT
+
+This agreement is between {company_name} ("Host") and {guest_name} ("Guest")
+for the furnished property at {property_address} ("Premises").
+
+1. TERM. The tenancy runs from {check_in} to {check_out}.
+
+2. RENT. Guest agrees to pay {monthly_rent} per month. The first payment of
+{due_today} (first month plus one-time fees) is due to reserve the Premises;
+thereafter {monthly_rent} per month until checkout. A final partial month, if
+any, is prorated.
+
+3. OCCUPANCY. The Premises are for residential use by the Guest and approved
+occupants only. No subletting without written consent.
+
+4. CARE OF PREMISES. Guest will keep the Premises clean and undamaged and
+report any damage promptly. Guest is responsible for damage beyond normal
+wear and tear.
+
+5. HOUSE RULES. Guest agrees to the house rules: {house_rules}
+
+6. UTILITIES. Included unless otherwise stated in writing.
+
+7. CHECK-OUT. Guest will vacate by {check_out_time} on {check_out} and return
+all keys/access devices.
+
+By signing below, the Guest acknowledges they have read and agree to the terms
+of this agreement.
+
+— {company_name}`;
+
+async function appOrigin(): Promise<string> {
+  const h = await headers();
+  const host = h.get("host") ?? "";
+  const proto =
+    host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https";
+  return `${proto}://${host}`;
+}
+
+function clientIp(h: Headers): string | null {
+  const fwd = h.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return h.get("x-real-ip");
+}
+
+/* ---------- template ---------- */
+
+export async function getLeaseTemplate(): Promise<{ body: string }> {
+  try {
+    const owner = await currentOwner();
+    const { data } = await supabase
+      .from("lease_templates")
+      .select("body")
+      .eq("owner_id", owner)
+      .maybeSingle();
+    return { body: (data?.body as string) ?? DEFAULT_LEASE_BODY };
+  } catch {
+    return { body: DEFAULT_LEASE_BODY };
+  }
+}
+
+export async function updateLeaseTemplate(body: string): Promise<void> {
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("lease_templates")
+    .upsert({ owner_id: owner, body }, { onConflict: "owner_id" });
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
+}
+
+/* ---------- per-reservation lease ---------- */
+
+async function loadReservationContext(owner: string, reservationId: string) {
+  const { data: resRow } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("owner_id", owner)
+    .eq("id", reservationId)
+    .maybeSingle();
+  const reservation = (resRow as Reservation) ?? null;
+  if (!reservation) return null;
+  let property: Property | null = null;
+  if (reservation.property_id) {
+    const { data } = await supabase
+      .from("properties")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("id", reservation.property_id)
+      .maybeSingle();
+    property = (data as Property) ?? null;
+  }
+  const settings = await getSettings();
+  return { reservation, property, settings };
+}
+
+export async function getLeaseForReservation(
+  reservationId: string,
+): Promise<Lease | null> {
+  try {
+    const owner = await currentOwner();
+    const { data } = await supabase
+      .from("leases")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("reservation_id", reservationId)
+      .neq("status", "void")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    return (data?.[0] as Lease) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface LeaseResult {
+  ok: boolean;
+  lease?: Lease;
+  error?: string;
+}
+
+// Generate (or regenerate) the lease for a reservation: merge the template with
+// the booking's data, snapshot it, and point reservation.lease_url at the public
+// page. Regenerating voids any prior unsigned lease.
+export async function generateLease(reservationId: string): Promise<LeaseResult> {
+  const owner = await currentOwner();
+  const ctx = await loadReservationContext(owner, reservationId);
+  if (!ctx) return { ok: false, error: "Reservation not found." };
+
+  const { body: templateBody } = await getLeaseTemplate();
+  const merged = renderTemplate(
+    templateBody,
+    buildContext({
+      reservation: ctx.reservation,
+      property: ctx.property,
+      settings: ctx.settings,
+    }),
+  );
+
+  // Void prior non-signed leases for this reservation (keep signed ones as record).
+  await supabase
+    .from("leases")
+    .update({ status: "void" })
+    .eq("owner_id", owner)
+    .eq("reservation_id", reservationId)
+    .neq("status", "signed");
+
+  const token = crypto.randomUUID().replace(/-/g, "");
+  const { data, error } = await supabase
+    .from("leases")
+    .insert({
+      owner_id: owner,
+      reservation_id: reservationId,
+      token,
+      body: merged,
+      status: "draft",
+    })
+    .select("*")
+    .single();
+  if (error) return { ok: false, error: error.message };
+
+  const url = `${await appOrigin()}/lease/${token}`;
+  await supabase
+    .from("reservations")
+    .update({ lease_url: url })
+    .eq("owner_id", owner)
+    .eq("id", reservationId);
+
+  revalidatePath(`/reservations/${reservationId}`);
+  return { ok: true, lease: data as Lease };
+}
+
+// Email the guest the lease link (reuses the email send path) and mark it sent.
+export async function sendLease(reservationId: string): Promise<LeaseResult> {
+  const owner = await currentOwner();
+  const lease = await getLeaseForReservation(reservationId);
+  if (!lease) return { ok: false, error: "Generate the lease first." };
+
+  const ctx = await loadReservationContext(owner, reservationId);
+  if (!ctx) return { ok: false, error: "Reservation not found." };
+  const { reservation, property, settings } = ctx;
+  if (!reservation.guest_email)
+    return { ok: false, error: "Add the guest's email to this reservation first." };
+
+  const vars = buildContext({ reservation, property, settings });
+  const subject = renderTemplate("Your lease for {property_name}", vars);
+  const body = renderTemplate(
+    "Hi {guest_name},\n\nYour lease is ready to review and sign:\n\n{lease_link}\n\nReply here with any questions.\n\n— {company_name}",
+    vars,
+  );
+
+  const res = await startConversation({
+    guestEmail: reservation.guest_email,
+    guestName: reservation.guest_name,
+    reservationId,
+    propertyId: reservation.property_id,
+    channel: reservation.platform,
+    subject,
+    body,
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+
+  await supabase
+    .from("leases")
+    .update({ status: "sent" })
+    .eq("owner_id", owner)
+    .eq("id", lease.id)
+    .neq("status", "signed");
+  revalidatePath(`/reservations/${reservationId}`);
+  return { ok: true };
+}
+
+/* ---------- public (token-scoped, session-less) ---------- */
+
+export async function getPublicLease(token: string): Promise<{
+  body: string;
+  status: string;
+  signer_name: string | null;
+  signed_at: string | null;
+} | null> {
+  const { data } = await supabase
+    .from("leases")
+    .select("body, status, signer_name, signed_at")
+    .eq("token", token)
+    .maybeSingle();
+  if (!data || data.status === "void") return null;
+  return data as {
+    body: string;
+    status: string;
+    signer_name: string | null;
+    signed_at: string | null;
+  };
+}
+
+// Record a signature. Public: the unguessable token is the authorization (like
+// the inbound reply token). Idempotent — a second submit is a no-op.
+export async function signLease(
+  token: string,
+  name: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const signer = name.trim();
+  if (!signer) return { ok: false, error: "Enter your full name to sign." };
+
+  const { data: lease } = await supabase
+    .from("leases")
+    .select("id, status, reservation_id")
+    .eq("token", token)
+    .maybeSingle();
+  if (!lease || lease.status === "void")
+    return { ok: false, error: "This lease link is no longer valid." };
+  if (lease.status === "signed") return { ok: true }; // already signed
+
+  const ip = clientIp(await headers());
+  const { error } = await supabase
+    .from("leases")
+    .update({
+      status: "signed",
+      signer_name: signer,
+      signed_at: new Date().toISOString(),
+      signed_ip: ip,
+    })
+    .eq("token", token)
+    .neq("status", "signed");
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath(`/lease/${token}`);
+  revalidatePath(`/reservations/${lease.reservation_id}`);
+  return { ok: true };
+}

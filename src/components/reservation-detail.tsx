@@ -7,9 +7,11 @@ import {
 } from "@/actions/reservations";
 import { linkPayout } from "@/actions/transactions";
 import { generateCheckoutLink } from "@/actions/stripe";
+import { generateLease, sendLease } from "@/actions/leases";
 import {
   PLATFORMS,
   RESERVATION_STATUSES,
+  type Lease,
   type Platform,
   type Reservation,
   type ReservationConflict,
@@ -61,6 +63,7 @@ export function ReservationDetail({
   siblingIds,
   linkedPayouts,
   candidates,
+  lease,
   activitySlot,
   basis,
 }: {
@@ -69,6 +72,7 @@ export function ReservationDetail({
   siblingIds: string[];
   linkedPayouts: Transaction[];
   candidates: Transaction[];
+  lease: Lease | null;
   activitySlot: ReactNode;
   basis: number;
 }) {
@@ -79,7 +83,43 @@ export function ReservationDetail({
   const [conflict, setConflict] = useState<ReservationConflict | null>(null);
   const [saving, setSaving] = useState<keyof Editable | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [leaseState, setLeaseState] = useState<Lease | null>(lease);
+  const [leaseBusy, setLeaseBusy] = useState<null | "gen" | "send">(null);
   const [pending, startTransition] = useTransition();
+
+  async function doGenerateLease() {
+    setLeaseBusy("gen");
+    try {
+      const res = await generateLease(r.id);
+      if (res.ok && res.lease) {
+        setLeaseState(res.lease);
+        setR((cur) => ({ ...cur, lease_url: cur.lease_url }));
+        setToast("Lease generated.");
+        router.refresh();
+      } else {
+        setToast(res.error || "Couldn't generate the lease.");
+      }
+    } finally {
+      setLeaseBusy(null);
+    }
+  }
+
+  async function doSendLease() {
+    setLeaseBusy("send");
+    try {
+      const res = await sendLease(r.id);
+      if (res.ok) {
+        setLeaseState((cur) =>
+          cur && cur.status !== "signed" ? { ...cur, status: "sent" } : cur,
+        );
+        setToast("Lease emailed to the guest.");
+      } else {
+        setToast(res.error || "Couldn't send the lease.");
+      }
+    } finally {
+      setLeaseBusy(null);
+    }
+  }
 
   async function generateLink() {
     setGenerating(true);
@@ -480,6 +520,116 @@ export function ReservationDetail({
                       />
                     </MainSection>
                   </>
+                );
+              })(),
+            },
+            {
+              id: "lease",
+              label: "Lease",
+              content: (() => {
+                const ls = leaseState;
+                const statusBadge =
+                  ls?.status === "signed"
+                    ? { label: "Signed", cls: "bg-income/10 text-income" }
+                    : ls?.status === "sent"
+                      ? { label: "Sent", cls: "bg-hover text-ink" }
+                      : ls
+                        ? { label: "Draft", cls: "bg-hover text-muted" }
+                        : { label: "Not generated", cls: "bg-hover text-muted" };
+                return (
+                  <MainSection
+                    title="Lease"
+                    action={
+                      <span
+                        className={`rounded px-2 py-0.5 text-[12px] ${statusBadge.cls}`}
+                      >
+                        {statusBadge.label}
+                      </span>
+                    }
+                  >
+                    {!ls ? (
+                      <div className="card p-4 text-[13px]">
+                        <p className="text-muted">
+                          Generate a lease for this reservation from your lease
+                          template (Settings → Lease). The guest can sign it at a
+                          private link.
+                        </p>
+                        <button
+                          onClick={doGenerateLease}
+                          disabled={leaseBusy === "gen"}
+                          className="btn btn-primary mt-3 disabled:opacity-50"
+                        >
+                          {leaseBusy === "gen" ? "Generating…" : "Generate lease"}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        <div className="card flex flex-col gap-2 p-4 text-[13px]">
+                          {ls.status === "signed" ? (
+                            <p className="text-income">
+                              ✓ Signed by{" "}
+                              <span className="text-ink">{ls.signer_name}</span>
+                              {ls.signed_at
+                                ? ` on ${formatDate(ls.signed_at.slice(0, 10))}`
+                                : ""}
+                              .
+                            </p>
+                          ) : (
+                            <p className="text-muted">
+                              Awaiting the guest&apos;s signature.
+                            </p>
+                          )}
+                          {r.lease_url && (
+                            <div className="flex items-center gap-3">
+                              <a
+                                href={r.lease_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="truncate text-[12px] text-accent hover:opacity-80"
+                              >
+                                {r.lease_url}
+                              </a>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(r.lease_url!);
+                                  setToast("Lease link copied.");
+                                }}
+                                className="shrink-0 text-[12px] text-muted hover:text-ink"
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          )}
+                          <div className="flex gap-2 pt-1">
+                            {ls.status !== "signed" && (
+                              <button
+                                onClick={doSendLease}
+                                disabled={leaseBusy === "send"}
+                                className="btn btn-primary disabled:opacity-50"
+                              >
+                                {leaseBusy === "send" ? "Sending…" : "Send to guest"}
+                              </button>
+                            )}
+                            <button
+                              onClick={doGenerateLease}
+                              disabled={leaseBusy === "gen"}
+                              className="rounded-md border border-line px-2.5 py-1 text-[13px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+                            >
+                              {leaseBusy === "gen" ? "Regenerating…" : "Regenerate"}
+                            </button>
+                          </div>
+                        </div>
+                        <details className="[&_summary]:cursor-pointer">
+                          <summary className="text-[12px] text-muted hover:text-ink">
+                            Preview lease text
+                          </summary>
+                          <pre className="card mt-2 max-h-80 overflow-auto whitespace-pre-wrap p-4 font-sans text-[12px] leading-relaxed text-ink">
+                            {ls.body}
+                          </pre>
+                        </details>
+                      </div>
+                    )}
+                  </MainSection>
                 );
               })(),
             },
