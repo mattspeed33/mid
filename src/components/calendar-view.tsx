@@ -95,10 +95,17 @@ export function CalendarView({
 
   function createOn(propertyId: string, dateIso: string) {
     if (pending) return;
+    const checkOut = new Date(Date.parse(`${dateIso}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
     startTransition(async () => {
       try {
         setConflict(null);
-        const res = await createReservation(propertyId, dateIso);
+        const res = await createReservation({
+          propertyId,
+          checkIn: dateIso,
+          checkOut,
+        });
         if (res.ok) router.push(`/reservations/${res.reservation.id}`);
         else setConflict(res.conflict);
       } catch (e) {

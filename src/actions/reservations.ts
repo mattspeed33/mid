@@ -214,16 +214,22 @@ export type CreateReservationResult =
   | { ok: true; reservation: Reservation }
   | { ok: false; conflict: ReservationConflict };
 
+export interface CreateReservationInput {
+  propertyId: string;
+  checkIn: string; // ISO date — caller supplies real dates (never assume today)
+  checkOut: string; // ISO date, exclusive
+  guestName?: string | null;
+}
+
 export async function createReservation(
-  propertyId: string,
-  startDate?: string,
+  input: CreateReservationInput,
 ): Promise<CreateReservationResult> {
   const owner = await currentOwner();
-  const checkIn = startDate ?? todayIso();
-  const checkOut = new Date(Date.parse(`${checkIn}T00:00:00Z`) + 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  // Refuse to double-book: this property must be free for the new stay.
+  const { propertyId, checkIn, checkOut } = input;
+  if (!checkIn || !checkOut || Date.parse(checkOut) <= Date.parse(checkIn)) {
+    throw new Error("Check-out must be after check-in.");
+  }
+  // Refuse to double-book: this property must be free for the requested stay.
   const hit = await findConflict(owner, propertyId, checkIn, checkOut);
   if (hit) {
     return {
@@ -247,6 +253,7 @@ export async function createReservation(
       check_in: checkIn,
       check_out: checkOut,
       status: "Confirmed",
+      guest_name: input.guestName?.trim() || null,
       monthly_rent: pricing.monthly_rent,
       cleaning_fee: pricing.cleaning_fee,
       pet_fee: pricing.pet_fee,
