@@ -8,6 +8,7 @@ import { getSettings } from "@/actions/settings";
 import { startConversation } from "@/actions/email";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
+import { renderLeasePdf } from "@/lib/lease-pdf";
 import type { Lease, Property, Reservation } from "@/lib/types";
 
 // Default lease body — a plain month-to-month furnished-rental agreement using
@@ -316,14 +317,26 @@ export async function signLease(
     if (guestEmail && full) {
       const origin = await appOrigin();
       const signedDate = new Date().toISOString().slice(0, 10);
-      const text = `${full.body}\n\n———\nSigned by ${signer} on ${signedDate}.\n\nView or print your copy any time: ${origin}/lease/${token}`;
+      const text = `Your lease is signed — a PDF copy is attached for your records.\n\nYou can also view or print it any time: ${origin}/lease/${token}\n\nSigned by ${signer} on ${signedDate}.`;
       const settings = await senderSettingsFor(full.owner_id as string);
+      const pdf = await renderLeasePdf({
+        body: full.body as string,
+        signerName: signer,
+        signedAt: signedDate,
+      });
       await deliverEmail(full.owner_id as string, {
         to: guestEmail,
         subject: "Your signed lease",
         html: bodyToHtml(text, settings.company_name),
         settings,
         replyToToken: null,
+        attachments: [
+          {
+            filename: "signed-lease.pdf",
+            content: Buffer.from(pdf).toString("base64"),
+            contentType: "application/pdf",
+          },
+        ],
       });
     }
   } catch (e) {

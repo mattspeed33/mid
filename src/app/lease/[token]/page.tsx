@@ -23,13 +23,23 @@ export default async function LeasePage({
 
         <div className="mt-6 border-t border-line pt-5">
           {lease.status === "signed" ? (
-            <p className="text-[13px] text-income">
-              ✓ Signed by {lease.signer_name}
-              {lease.signed_at
-                ? ` on ${formatDate(lease.signed_at.slice(0, 10))}`
-                : ""}
-              .
-            </p>
+            <div className="flex flex-col gap-2">
+              <p className="text-[13px] text-income">
+                ✓ Signed by {lease.signer_name}
+                {lease.signed_at
+                  ? ` on ${formatDate(lease.signed_at.slice(0, 10))}`
+                  : ""}
+                .
+              </p>
+              <a
+                href={`/lease/${token}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[13px] text-accent hover:opacity-80"
+              >
+                Download signed PDF
+              </a>
+            </div>
           ) : (
             <SignLease token={token} />
           )}

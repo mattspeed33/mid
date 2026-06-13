@@ -598,6 +598,14 @@ export function ReservationDetail({
                               >
                                 Copy
                               </button>
+                              <a
+                                href={`/lease/${ls.token}/pdf`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="shrink-0 text-[12px] text-accent hover:opacity-80"
+                              >
+                                PDF
+                              </a>
                             </div>
                           )}
                           <div className="flex gap-2 pt-1">

@@ -130,21 +130,53 @@ function b64url(s: string): string {
     .replace(/=+$/, "");
 }
 
+interface MimeAttachment {
+  filename: string;
+  content: string; // base64
+  contentType?: string;
+}
+
+function wrap76(b64: string): string {
+  return (b64.match(/.{1,76}/g) ?? []).join("\r\n");
+}
+
 function buildMime(args: {
   from: string;
   to: string;
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: MimeAttachment[];
 }): string {
-  const headers = [
-    `From: ${args.from}`,
-    `To: ${args.to}`,
-    `Subject: ${args.subject}`,
+  const head = [`From: ${args.from}`, `To: ${args.to}`, `Subject: ${args.subject}`];
+  if (args.replyTo) head.push(`Reply-To: ${args.replyTo}`);
+  head.push("MIME-Version: 1.0");
+
+  if (!args.attachments?.length) {
+    head.push('Content-Type: text/html; charset="UTF-8"');
+    return head.join("\r\n") + "\r\n\r\n" + args.html;
+  }
+
+  const boundary = `mn_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  head.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+  const parts: string[] = [
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "",
+    args.html,
   ];
-  if (args.replyTo) headers.push(`Reply-To: ${args.replyTo}`);
-  headers.push("MIME-Version: 1.0", 'Content-Type: text/html; charset="UTF-8"');
-  return headers.join("\r\n") + "\r\n\r\n" + args.html;
+  for (const a of args.attachments) {
+    parts.push(
+      `--${boundary}`,
+      `Content-Type: ${a.contentType ?? "application/octet-stream"}; name="${a.filename}"`,
+      "Content-Transfer-Encoding: base64",
+      `Content-Disposition: attachment; filename="${a.filename}"`,
+      "",
+      wrap76(a.content),
+    );
+  }
+  parts.push(`--${boundary}--`, "");
+  return head.join("\r\n") + "\r\n\r\n" + parts.join("\r\n");
 }
 
 export interface GmailSendResult {
@@ -165,6 +197,7 @@ export async function sendGmail(
     fromName: string;
     replyTo?: string;
     gmailThreadId?: string | null;
+    attachments?: MimeAttachment[];
   },
 ): Promise<GmailSendResult> {
   try {
@@ -179,6 +212,7 @@ export async function sendGmail(
         subject: args.subject,
         html: args.html,
         replyTo: args.replyTo,
+        attachments: args.attachments,
       }),
     );
     const body: Record<string, unknown> = { raw };

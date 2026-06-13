@@ -41,7 +41,7 @@ export function SignLease({ token }: { token: string }) {
           start(async () => {
             setError(null);
             const r = await signLease(token, name);
-            if (r.ok) router.push("/lease/thanks");
+            if (r.ok) router.push(`/lease/thanks?token=${token}`);
             else setError(r.error || "Couldn't sign the lease.");
           })
         }

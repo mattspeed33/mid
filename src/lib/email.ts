@@ -46,12 +46,19 @@ export function resolveReplyTo(
   return s.reply_to || undefined;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: string; // base64
+  contentType?: string;
+}
+
 export interface SendArgs {
   to: string;
   subject: string;
   html: string;
   from: string; // "Name <addr@domain>"
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface SendResult {
@@ -70,6 +77,14 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
       subject: args.subject,
       html: args.html,
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
+      ...(args.attachments?.length
+        ? {
+            attachments: args.attachments.map((a) => ({
+              filename: a.filename,
+              content: a.content, // base64
+            })),
+          }
+        : {}),
     });
     if (error) return { id: null, error: error.message };
     return { id: data?.id ?? null, error: null };
@@ -130,6 +145,7 @@ export async function deliverEmail(
     settings: SenderSettings;
     replyToToken: string | null;
     gmailThreadId?: string | null;
+    attachments?: EmailAttachment[];
   },
 ): Promise<DeliverResult> {
   if (await isGmailConnected(owner)) {
@@ -142,6 +158,7 @@ export async function deliverEmail(
       // Route replies back through the platform inbound webhook (no Gmail read).
       replyTo: resolveReplyTo(args.settings, args.replyToToken),
       gmailThreadId: args.gmailThreadId ?? null,
+      attachments: args.attachments,
     });
     return { id: g.id, error: g.error, gmailThreadId: g.threadId, via: "gmail" };
   }
@@ -151,6 +168,7 @@ export async function deliverEmail(
     html: args.html,
     from: resolveFrom(args.settings) ?? "",
     replyTo: resolveReplyTo(args.settings, args.replyToToken),
+    attachments: args.attachments,
   });
   return { id: res.id, error: res.error, gmailThreadId: null, via: "resend" };
 }
