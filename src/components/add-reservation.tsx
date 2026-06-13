@@ -19,7 +19,7 @@ function addDay(iso: string): string {
 export function AddReservation({ properties }: { properties: Property[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [propertyId, setPropertyId] = useState(properties[0]?.id ?? "");
+  const [propertyId, setPropertyId] = useState(""); // pick a property first
   const [guestName, setGuestName] = useState("");
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -38,6 +38,7 @@ export function AddReservation({ properties }: { properties: Property[] }) {
   }, [open]);
 
   function reset() {
+    setPropertyId("");
     setGuestName("");
     setCheckIn("");
     setCheckOut("");
@@ -122,9 +123,15 @@ export function AddReservation({ properties }: { properties: Property[] }) {
               <Field label="Property">
                 <select
                   value={propertyId}
-                  onChange={(e) => setPropertyId(e.target.value)}
+                  onChange={(e) => {
+                    setPropertyId(e.target.value);
+                    setConflict(null);
+                  }}
                   className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
                 >
+                  <option value="" disabled>
+                    Select a property…
+                  </option>
                   {properties.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -133,55 +140,63 @@ export function AddReservation({ properties }: { properties: Property[] }) {
                 </select>
               </Field>
 
-              <Field label="Guest name (optional)">
-                <input
-                  type="text"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="e.g. Jordan Rivera"
-                  className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-accent"
-                />
-              </Field>
+              {/* The rest of the form appears once a property is chosen. */}
+              {propertyId && (
+                <>
+                  <Field label="Guest name (optional)">
+                    <input
+                      type="text"
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="e.g. Jordan Rivera"
+                      className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-accent"
+                    />
+                  </Field>
 
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Check-in">
-                  <input
-                    type="date"
-                    value={checkIn}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setCheckIn(v);
-                      setConflict(null);
-                      if (v && (!checkOut || Date.parse(checkOut) <= Date.parse(v)))
-                        setCheckOut(addDay(v));
-                    }}
-                    className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
-                  />
-                </Field>
-                <Field label="Check-out">
-                  <input
-                    type="date"
-                    value={checkOut}
-                    min={checkIn ? addDay(checkIn) : undefined}
-                    onChange={(e) => {
-                      setCheckOut(e.target.value);
-                      setConflict(null);
-                    }}
-                    className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
-                  />
-                </Field>
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Check-in">
+                      <input
+                        type="date"
+                        value={checkIn}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setCheckIn(v);
+                          setConflict(null);
+                          if (
+                            v &&
+                            (!checkOut || Date.parse(checkOut) <= Date.parse(v))
+                          )
+                            setCheckOut(addDay(v));
+                        }}
+                        className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
+                      />
+                    </Field>
+                    <Field label="Check-out">
+                      <input
+                        type="date"
+                        value={checkOut}
+                        min={checkIn ? addDay(checkIn) : undefined}
+                        onChange={(e) => {
+                          setCheckOut(e.target.value);
+                          setConflict(null);
+                        }}
+                        className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
+                      />
+                    </Field>
+                  </div>
 
-              {checkIn && checkOut && !datesValid && (
-                <p className="text-[12px] text-expense">
-                  Check-out must be after check-in.
-                </p>
+                  {checkIn && checkOut && !datesValid && (
+                    <p className="text-[12px] text-expense">
+                      Check-out must be after check-in.
+                    </p>
+                  )}
+                  {error && <p className="text-[12px] text-expense">{error}</p>}
+                  <ConflictNotice
+                    conflict={conflict}
+                    onDismiss={() => setConflict(null)}
+                  />
+                </>
               )}
-              {error && <p className="text-[12px] text-expense">{error}</p>}
-              <ConflictNotice
-                conflict={conflict}
-                onDismiss={() => setConflict(null)}
-              />
             </div>
 
             <div className="mt-5 flex justify-end gap-2">
@@ -191,13 +206,15 @@ export function AddReservation({ properties }: { properties: Property[] }) {
               >
                 Cancel
               </button>
-              <button
-                onClick={submit}
-                disabled={!canCreate}
-                className="btn btn-primary disabled:opacity-50"
-              >
-                {pending ? "Creating…" : "Create reservation"}
-              </button>
+              {propertyId && (
+                <button
+                  onClick={submit}
+                  disabled={!canCreate}
+                  className="btn btn-primary disabled:opacity-50"
+                >
+                  {pending ? "Creating…" : "Create reservation"}
+                </button>
+              )}
             </div>
           </div>
         </div>
