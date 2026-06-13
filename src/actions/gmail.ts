@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { currentOwner } from "@/lib/owner";
-import { getGmailStatus, disconnectGmail } from "@/lib/gmail";
+import { getGmailStatus, disconnectGmail, syncInbound } from "@/lib/gmail";
 import { buildAuthUrl, googleOAuthConfigured } from "@/lib/google-oauth";
 
 async function originFromHeaders(): Promise<string> {
@@ -51,4 +51,19 @@ export async function disconnectGmailAction(): Promise<void> {
   const owner = await currentOwner();
   await disconnectGmail(owner);
   revalidatePath("/settings");
+}
+
+// Fail-soft: pull new Gmail replies for the signed-in owner (called on inbox
+// load). Never throws so the inbox always renders.
+export async function syncGmailForCurrentOwner(): Promise<{ added: number }> {
+  try {
+    const owner = await currentOwner();
+    return await syncInbound(owner);
+  } catch (e) {
+    console.warn(
+      "syncGmailForCurrentOwner failed:",
+      e instanceof Error ? e.message : String(e),
+    );
+    return { added: 0 };
+  }
 }

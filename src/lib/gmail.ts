@@ -1,6 +1,7 @@
 import "server-only";
 import { supabase } from "@/lib/supabase";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { htmlToText, stripQuoted } from "@/lib/email-text";
 import {
   exchangeCode,
   fetchUserEmail,
@@ -205,4 +206,178 @@ export async function sendGmail(
       error: e instanceof Error ? e.message : String(e),
     };
   }
+}
+
+/* ---------- reply sync ---------- */
+
+interface GmailPart {
+  mimeType?: string;
+  body?: { data?: string };
+  parts?: GmailPart[];
+  headers?: { name: string; value: string }[];
+}
+interface GmailMessage {
+  id: string;
+  threadId: string;
+  labelIds?: string[];
+  payload?: GmailPart;
+}
+
+function gmailGet(accessToken: string, path: string): Promise<Response> {
+  return fetch(`${GMAIL_API}/${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+function decodeB64Url(data: string): string {
+  return Buffer.from(
+    data.replace(/-/g, "+").replace(/_/g, "/"),
+    "base64",
+  ).toString("utf8");
+}
+
+function findPart(part: GmailPart | undefined, mime: string): GmailPart | null {
+  if (!part) return null;
+  if (part.mimeType === mime && part.body?.data) return part;
+  for (const p of part.parts ?? []) {
+    const f = findPart(p, mime);
+    if (f) return f;
+  }
+  return null;
+}
+
+function extractBody(payload: GmailPart | undefined): string {
+  const plain = findPart(payload, "text/plain");
+  if (plain?.body?.data) return decodeB64Url(plain.body.data);
+  const html = findPart(payload, "text/html");
+  if (html?.body?.data) return htmlToText(decodeB64Url(html.body.data));
+  return "";
+}
+
+function headerValue(msg: GmailMessage, name: string): string {
+  const h = (msg.payload?.headers ?? []).find(
+    (x) => x.name.toLowerCase() === name.toLowerCase(),
+  );
+  return h?.value ?? "";
+}
+
+// Pull new inbound replies for one owner and append them to the matching thread
+// (by gmail_thread_id), deduped by gmail_message_id. Uses the Gmail history API
+// incrementally; falls back to a recent-inbox scan if the cursor is stale.
+export async function syncInbound(owner: string): Promise<{ added: number }> {
+  const conn = await getConnection(owner);
+  if (!conn) return { added: 0 };
+  const accessToken = await getAccessToken(conn);
+
+  const ids = new Set<string>();
+  let newHistoryId: string | null = conn.history_id;
+  let usedHistory = false;
+
+  if (conn.history_id) {
+    const r = await gmailGet(
+      accessToken,
+      `history?startHistoryId=${conn.history_id}&historyTypes=messageAdded&labelId=INBOX`,
+    );
+    if (r.ok) {
+      const j = (await r.json()) as {
+        historyId?: string;
+        history?: { messagesAdded?: { message: { id: string } }[] }[];
+      };
+      newHistoryId = j.historyId ?? conn.history_id;
+      for (const h of j.history ?? [])
+        for (const m of h.messagesAdded ?? []) ids.add(m.message.id);
+      usedHistory = true;
+    }
+  }
+
+  if (!usedHistory) {
+    // Cursor missing or too old — scan the recent inbox instead.
+    const r = await gmailGet(
+      accessToken,
+      `messages?q=${encodeURIComponent("in:inbox newer_than:3d")}&maxResults=30`,
+    );
+    if (r.ok) {
+      const j = (await r.json()) as { messages?: { id: string }[] };
+      for (const m of j.messages ?? []) ids.add(m.id);
+    }
+    const p = await gmailGet(accessToken, "profile");
+    if (p.ok) newHistoryId = ((await p.json()) as { historyId?: string }).historyId ?? newHistoryId;
+  }
+
+  let added = 0;
+  for (const id of ids) {
+    const mr = await gmailGet(accessToken, `messages/${id}?format=full`);
+    if (!mr.ok) continue;
+    const msg = (await mr.json()) as GmailMessage;
+    const labels = msg.labelIds ?? [];
+    if (labels.includes("SENT") || labels.includes("DRAFT")) continue;
+    if (!msg.threadId) continue;
+
+    const { data: thread } = await supabase
+      .from("message_threads")
+      .select("id")
+      .eq("owner_id", owner)
+      .eq("gmail_thread_id", msg.threadId)
+      .maybeSingle();
+    if (!thread) continue; // not a tracked conversation
+
+    const from = headerValue(msg, "From").toLowerCase();
+    if (from.includes(conn.email.toLowerCase())) continue; // our own send
+
+    const { data: existing } = await supabase
+      .from("messages")
+      .select("id")
+      .eq("owner_id", owner)
+      .eq("gmail_message_id", id)
+      .limit(1);
+    if (existing?.length) continue; // already imported
+
+    const body = stripQuoted(extractBody(msg.payload)) || "(empty reply)";
+    const { data: inserted } = await supabase
+      .from("messages")
+      .insert({
+        owner_id: owner,
+        thread_id: thread.id,
+        direction: "received",
+        body,
+        gmail_message_id: id,
+      })
+      .select("sent_at")
+      .single();
+    await supabase
+      .from("message_threads")
+      .update({ last_message_at: (inserted as { sent_at: string })?.sent_at })
+      .eq("id", thread.id);
+    added += 1;
+  }
+
+  if (newHistoryId && newHistoryId !== conn.history_id) {
+    await supabase
+      .from("gmail_connections")
+      .update({ history_id: newHistoryId })
+      .eq("owner_id", owner);
+  }
+  return { added };
+}
+
+// Sync every connected owner (the cron path).
+export async function syncAllGmail(): Promise<{
+  owners: number;
+  added: number;
+  errors: string[];
+}> {
+  const { data } = await supabase.from("gmail_connections").select("owner_id");
+  const result = { owners: 0, added: 0, errors: [] as string[] };
+  for (const row of data ?? []) {
+    result.owners += 1;
+    try {
+      const r = await syncInbound(row.owner_id as string);
+      result.added += r.added;
+    } catch (e) {
+      result.errors.push(
+        `${row.owner_id}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+  return result;
 }
