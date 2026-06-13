@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
-import { syncGmailForCurrentOwner } from "@/actions/gmail";
 import type {
   Message,
   MessageDirection,
@@ -194,15 +193,9 @@ export async function unreadThreadCount(): Promise<number> {
   }
 }
 
-// Background refresh for the sidebar badge: pull any new Gmail replies (so a new
-// message lights the badge without opening the Inbox), then return the count.
-// Both steps are best-effort. Inbound Resend replies already arrive via webhook,
-// so this mainly covers the Gmail-poll path.
+// Background refresh for the sidebar badge: return the unread-thread count.
+// Inbound replies (Tier 0 and Gmail-sent Tier 1) arrive via the Resend webhook,
+// which marks threads unread — so this is just a count.
 export async function refreshInbox(): Promise<number> {
-  try {
-    await syncGmailForCurrentOwner();
-  } catch {
-    /* sync is best-effort — fall through to the count */
-  }
   return unreadThreadCount();
 }

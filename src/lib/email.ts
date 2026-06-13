@@ -139,6 +139,8 @@ export async function deliverEmail(
       html: args.html,
       fromName:
         args.settings.from_name || args.settings.company_name || "Modernova",
+      // Route replies back through the platform inbound webhook (no Gmail read).
+      replyTo: resolveReplyTo(args.settings, args.replyToToken),
       gmailThreadId: args.gmailThreadId ?? null,
     });
     return { id: g.id, error: g.error, gmailThreadId: g.threadId, via: "gmail" };
