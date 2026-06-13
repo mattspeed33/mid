@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Webhook } from "svix";
 import { appendInboundReply } from "@/actions/inbox";
+import { fetchInboundText } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ interface InboundData {
   recipient?: unknown;
   text?: unknown;
   html?: unknown;
+  email_id?: unknown;
+  id?: unknown;
   email?: { to?: unknown; text?: unknown; html?: unknown };
 }
 
@@ -100,13 +103,24 @@ export async function POST(req: Request) {
   // Always 200 on unknown recipients so Resend doesn't retry / leak thread info.
   if (!token) return NextResponse.json({ ok: true, matched: false });
 
-  const html = data.html ?? data.email?.html;
-  const raw =
+  // The email.received payload is metadata-only — fetch the body by id.
+  const emailId =
+    typeof data.email_id === "string"
+      ? data.email_id
+      : typeof data.id === "string"
+        ? data.id
+        : null;
+  let raw =
     (typeof data.text === "string" && data.text) ||
     (typeof data.email?.text === "string" && data.email.text) ||
-    (typeof html === "string" ? html.replace(/<[^>]+>/g, " ") : "") ||
     "";
+  if (!raw && emailId) raw = await fetchInboundText(emailId);
+  if (!raw) {
+    const html = data.html ?? data.email?.html;
+    if (typeof html === "string") raw = html.replace(/<[^>]+>/g, " ");
+  }
   const body = stripQuoted(String(raw)) || "(empty reply)";
+  console.log("[resend-inbound] body length:", body.length, "emailId:", emailId ?? "none");
 
   const matched = await appendInboundReply(token, body);
   console.log(

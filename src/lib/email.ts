@@ -77,6 +77,30 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
   }
 }
 
+// Resend's email.received webhook payload is metadata-only (no body). Fetch the
+// full inbound email by id and return its plain text (falling back to stripped
+// HTML). Empty string on any failure so the caller degrades gracefully.
+export async function fetchInboundText(emailId: string): Promise<string> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return "";
+  try {
+    const resend = new Resend(key);
+    const { data, error } = await resend.emails.receiving.get(emailId);
+    if (error || !data) {
+      if (error) console.warn("fetchInboundText error:", error.message);
+      return "";
+    }
+    if (typeof data.text === "string" && data.text.trim()) return data.text;
+    if (typeof data.html === "string" && data.html.trim()) {
+      return data.html.replace(/<[^>]+>/g, " ");
+    }
+    return "";
+  } catch (e) {
+    console.warn("fetchInboundText failed:", e instanceof Error ? e.message : String(e));
+    return "";
+  }
+}
+
 // Wrap a plain-text body in a minimal, readable HTML shell. Keeps template
 // editing plain-text while emails still render cleanly.
 export function bodyToHtml(body: string, companyName: string): string {
