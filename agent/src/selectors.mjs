@@ -40,4 +40,33 @@ export const SELECTORS = {
     'button[type="submit"]',
     'button:has-text("Send")',
   ],
+
+  // --- READ LOOP (confirm against the live FF inbox; email backup covers inbound
+  //     if these aren't dialed in yet) ---
+
+  // Conversation rows in the left-hand Messages list.
+  threadListItem: [
+    '[data-testid="conversation"]',
+    "a[href*='tenant-message?channel=']",
+    "[class*='conversation']",
+  ],
+  // An unread marker on a conversation row (so we only open new ones).
+  unreadThread: [
+    "[class*='unread']",
+    "[data-unread='true']",
+    "span[class*='badge']",
+  ],
+  // Message bubbles inside an open thread.
+  messageBubble: [
+    "[class*='message']",
+    "[class*='bubble']",
+    "[data-message]",
+  ],
+  // Marks a bubble as FROM THE TRAVELER (vs. us). FF typically left-aligns the
+  // other party; confirm the real class.
+  inboundBubble: [
+    "[class*='received']",
+    "[class*='incoming']",
+    "[class*='left']",
+  ],
 };

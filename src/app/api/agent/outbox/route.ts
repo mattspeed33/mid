@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { agentAuthorized } from "@/lib/agent-auth";
-import { listOutbox } from "@/actions/leads";
+import { listOutbox } from "@/actions/conversation";
 
 export const dynamic = "force-dynamic";
 

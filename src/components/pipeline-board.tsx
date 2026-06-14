@@ -1,12 +1,7 @@
 import Link from "next/link";
 import { LeadCard } from "@/components/lead-card";
 import { Badge } from "@/components/status";
-import {
-  desiredRange,
-  draftStatusLabel,
-  draftStatusTone,
-  tierTone,
-} from "@/lib/lead-format";
+import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -93,7 +88,7 @@ function PipelineList({
             <th className="px-4 py-2 font-medium">Stage</th>
             <th className="px-4 py-2 font-medium">Property</th>
             <th className="px-4 py-2 font-medium">Dates</th>
-            <th className="px-4 py-2 font-medium">Draft</th>
+            <th className="px-4 py-2 font-medium">AI status</th>
           </tr>
         </thead>
         <tbody>
@@ -130,9 +125,10 @@ function PipelineList({
                 {desiredRange(l.desired_check_in, l.desired_check_out) || "—"}
               </td>
               <td className="px-4 py-2">
-                <Badge tone={draftStatusTone(l.draft_status)}>
-                  {draftStatusLabel(l.draft_status)}
-                </Badge>
+                {(() => {
+                  const s = leadAiStatus(l);
+                  return <Badge tone={s.tone}>{s.label}</Badge>;
+                })()}
               </td>
             </tr>
           ))}

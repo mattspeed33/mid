@@ -1,25 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
-import {
-  desiredRange,
-  draftStatusLabel,
-  draftStatusTone,
-  tierTone,
-} from "@/lib/lead-format";
-import { approveDraft, moveLeadStage } from "@/actions/leads";
-import {
-  LEAD_STAGES,
-  LEAD_STAGE_LABELS,
-  type Lead,
-} from "@/lib/types";
+import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
+import { moveLeadStage } from "@/actions/leads";
+import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
 
-// One lead on the Kanban board: tier, fit score, desired dates, a draft chip, a
-// stage select (drag comes later), and a one-tap Approve & send when a draft is
-// waiting. The title links to the full lead.
 export function LeadCard({
   lead,
   propertyName,
@@ -29,8 +17,8 @@ export function LeadCard({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
+  const status = leadAiStatus(lead);
 
   function changeStage(stage: string) {
     start(async () => {
@@ -39,17 +27,10 @@ export function LeadCard({
     });
   }
 
-  function approve() {
-    start(async () => {
-      setError(null);
-      const r = await approveDraft(lead.id);
-      if (!r.ok) setError(r.error ?? "Couldn't send.");
-      router.refresh();
-    });
-  }
-
   return (
-    <div className="card p-3">
+    <div
+      className={`card p-3 ${lead.needs_attention ? "ring-1 ring-warm/40" : ""}`}
+    >
       <div className="flex items-start justify-between gap-2">
         <Link
           href={`/leads/${lead.id}`}
@@ -71,27 +52,22 @@ export function LeadCard({
       {range && (
         <div className="mt-0.5 text-[12px] tabular-nums text-faint">{range}</div>
       )}
-      {lead.profile_summary && (
-        <p className="mt-2 line-clamp-2 text-[12px] leading-snug text-muted">
-          {lead.profile_summary}
+
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+      {lead.needs_attention && lead.attention_reason && (
+        <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-muted">
+          {lead.attention_reason}
         </p>
       )}
 
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <Badge tone={draftStatusTone(lead.draft_status)}>
-          {draftStatusLabel(lead.draft_status)}
-        </Badge>
-        {lead.needs_review && <Badge tone="warm">Needs review</Badge>}
-      </div>
-
-      {error && <p className="mt-2 text-[12px] text-expense">{error}</p>}
-
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3">
         <select
           value={lead.stage}
           disabled={pending}
           onChange={(e) => changeStage(e.target.value)}
-          className="min-w-0 flex-1 rounded-md border border-line bg-app px-2 py-1 text-[12px] text-ink outline-none focus:border-accent"
+          className="w-full rounded-md border border-line bg-app px-2 py-1 text-[12px] text-ink outline-none focus:border-accent"
           aria-label="Move stage"
         >
           {LEAD_STAGES.map((s) => (
@@ -100,15 +76,6 @@ export function LeadCard({
             </option>
           ))}
         </select>
-        {lead.draft_status === "drafted" && (
-          <button
-            onClick={approve}
-            disabled={pending}
-            className="btn btn-primary shrink-0 px-2.5 py-1 text-[12px] disabled:opacity-50"
-          >
-            {pending ? "…" : "Approve"}
-          </button>
-        )}
       </div>
     </div>
   );

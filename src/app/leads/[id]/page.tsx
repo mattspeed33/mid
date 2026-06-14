@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLead } from "@/actions/leads";
+import { listLeadMessages } from "@/actions/conversation";
 import { getProperty } from "@/actions/properties";
 import { listEvents } from "@/actions/events";
 import { ActivityFeed } from "@/components/activity-feed";
@@ -17,9 +18,10 @@ export default async function LeadPage({
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [property, events] = await Promise.all([
+  const [property, events, messages] = await Promise.all([
     lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
     listEvents("lead", id),
+    listLeadMessages(id),
   ]);
 
   return (
@@ -32,7 +34,11 @@ export default async function LeadPage({
       </Link>
 
       <div className="mt-4">
-        <LeadDetail lead={lead} propertyName={property?.name ?? null} />
+        <LeadDetail
+          lead={lead}
+          propertyName={property?.name ?? null}
+          messages={messages}
+        />
       </div>
 
       <section className="mt-8">

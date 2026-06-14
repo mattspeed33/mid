@@ -189,6 +189,14 @@ export function PropertyDetail({
             onSave={(v) => save("monthly_rent", v)}
           />
         </FieldRow>
+        <FieldRow icon="money" label="Price floor">
+          <MoneyField
+            value={p.floor_price}
+            format={formatMoney}
+            busy={saving === "floor_price"}
+            onSave={(v) => save("floor_price", v)}
+          />
+        </FieldRow>
         <FieldRow icon="money" label="Mortgage">
           <MoneyField
             value={p.mortgage_payment}
