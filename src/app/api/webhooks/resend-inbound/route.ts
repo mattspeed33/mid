@@ -14,11 +14,12 @@ export const dynamic = "force-dynamic";
 interface InboundData {
   to?: unknown;
   recipient?: unknown;
+  subject?: unknown;
   text?: unknown;
   html?: unknown;
   email_id?: unknown;
   id?: unknown;
-  email?: { to?: unknown; text?: unknown; html?: unknown };
+  email?: { to?: unknown; subject?: unknown; text?: unknown; html?: unknown };
 }
 
 // Pull the +tag token out of a recipient list for a given local-part prefix
@@ -129,8 +130,15 @@ export async function POST(req: Request) {
   }
 
   // leads+<token>@ → a forwarded Furnished Finder notification: parse → new lead.
+  // Prepend the subject ("Direct Message from <name> for <property>") — the
+  // cleanest source of guest + property for the extractor.
   if (ingestToken) {
-    const captured = await ingestForwardedFfEmail(ingestToken, String(raw));
+    const subject =
+      (typeof data.subject === "string" && data.subject) ||
+      (typeof data.email?.subject === "string" && data.email.subject) ||
+      "";
+    const withSubject = subject ? `Subject: ${subject}\n\n${raw}` : String(raw);
+    const captured = await ingestForwardedFfEmail(ingestToken, withSubject);
     console.log("[resend-inbound] FF capture:", captured ? "lead created" : "no owner");
     return NextResponse.json({ ok: true, captured });
   }
