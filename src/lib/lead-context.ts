@@ -80,6 +80,68 @@ export function floorPriceFor(
   return Math.round(list * (1 - pct / 100));
 }
 
+export interface VacancyAnalysis {
+  maxDays: number | null; // the operator's limit (null = unset / not enforced)
+  beforeGapDays: number | null; // idle days between the prior booking and check-in
+  afterGapDays: number | null; // idle days between check-out and the next booking
+  createsGap: boolean; // a neighbor exists and its gap exceeds maxDays
+}
+
+function daysBetween(aIso: string, bIso: string): number {
+  return Math.round((Date.parse(aIso) - Date.parse(bIso)) / 86_400_000);
+}
+
+// Would accepting [checkIn, checkOut) strand an idle gap larger than the operator's
+// limit next to an existing booking? Looks at the nearest occupying reservation
+// before check-in and after check-out for the same property.
+export async function vacancyAnalysis(
+  owner: string,
+  propertyId: string | null,
+  checkIn: string | null,
+  checkOut: string | null,
+  maxDays: number | null,
+): Promise<VacancyAnalysis> {
+  const none: VacancyAnalysis = {
+    maxDays,
+    beforeGapDays: null,
+    afterGapDays: null,
+    createsGap: false,
+  };
+  if (maxDays == null || !propertyId || !checkIn || !checkOut) return none;
+
+  const occupying = ["Confirmed", "Active", "Completed"];
+  const [before, after] = await Promise.all([
+    supabase
+      .from("reservations")
+      .select("check_out")
+      .eq("owner_id", owner)
+      .eq("property_id", propertyId)
+      .in("status", occupying)
+      .lte("check_out", checkIn)
+      .order("check_out", { ascending: false })
+      .limit(1),
+    supabase
+      .from("reservations")
+      .select("check_in")
+      .eq("owner_id", owner)
+      .eq("property_id", propertyId)
+      .in("status", occupying)
+      .gte("check_in", checkOut)
+      .order("check_in", { ascending: true })
+      .limit(1),
+  ]);
+
+  const prevOut = (before.data?.[0]?.check_out as string) ?? null;
+  const nextIn = (after.data?.[0]?.check_in as string) ?? null;
+  const beforeGapDays = prevOut ? daysBetween(checkIn, prevOut) : null;
+  const afterGapDays = nextIn ? daysBetween(nextIn, checkOut) : null;
+  const createsGap =
+    (beforeGapDays != null && beforeGapDays > maxDays) ||
+    (afterGapDays != null && afterGapDays > maxDays);
+
+  return { maxDays, beforeGapDays, afterGapDays, createsGap };
+}
+
 export function buildKB(settings: Settings): ConverseKB {
   return {
     companyName: settings.company_name,

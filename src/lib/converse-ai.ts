@@ -48,6 +48,12 @@ export interface ConverseInput {
     checkOut: string | null;
     available: boolean | null;
   };
+  vacancy: {
+    maxDays: number | null;
+    beforeGapDays: number | null;
+    afterGapDays: number | null;
+    createsGap: boolean;
+  };
   portalUrl: string;
 }
 
@@ -99,7 +105,7 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
       offered_price: null,
     };
   }
-  const { kb, terms } = input;
+  const { kb, terms, vacancy } = input;
   const name = input.guestName?.trim() || "the traveler";
 
   const faqLines = (kb.faqs ?? [])
@@ -126,6 +132,19 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
     "  - Record what they asked for in asked_discount (their requested monthly price) and what you offered in offered_price.",
     "",
     "ESCALATE (decision='escalate', and write reply='' ) when: they push below the floor; they ask something you cannot answer from the facts/FAQs below; or they are ready to book/commit (hand the warm lead to the human). Otherwise decision='send'.",
+    "",
+    "AVAILABILITY & VACANCY:",
+    vacancy.maxDays != null
+      ? `  - Never strand an idle gap larger than ${vacancy.maxDays} days next to an existing booking.`
+      : "",
+    vacancy.createsGap
+      ? `  - WARNING: these EXACT dates would strand too large a gap (${[
+          vacancy.beforeGapDays != null ? `${vacancy.beforeGapDays} days before` : null,
+          vacancy.afterGapDays != null ? `${vacancy.afterGapDays} days after` : null,
+        ]
+          .filter(Boolean)
+          .join(", ")}). Do NOT tell them these exact dates are available or offer to book them. Warmly ask whether they can shift their start earlier (or end later) to sit within ${vacancy.maxDays} days of the neighboring booking. If they can't move and still want these exact dates, decision='escalate'.`
+      : "",
     "",
     "GROUNDING & SAFETY:",
     "  - Answer ONLY from the property facts, FAQs, policies, and terms provided. Never invent amenities, prices, or rules. If unknown, escalate.",

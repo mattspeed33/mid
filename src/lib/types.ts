@@ -314,6 +314,7 @@ export interface Settings {
   // Knowledge base — what the conversation AI answers + negotiates from.
   max_discount_pct: number | null; // e.g. 10 = up to 10% off list
   min_stay_nights: number | null;
+  max_vacancy_days: number | null; // largest idle gap the AI may leave by a booking
   kb_persona: string | null;
   kb_policies: string | null;
   kb_faqs: KbFaq[] | null;
@@ -350,6 +351,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lead_ingest_token: null,
   max_discount_pct: null,
   min_stay_nights: null,
+  max_vacancy_days: null,
   kb_persona: null,
   kb_policies: null,
   kb_faqs: null,

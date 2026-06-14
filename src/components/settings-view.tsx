@@ -358,6 +358,13 @@ export function SettingsView({
                       onSave={(v) => save("min_stay_nights", v)}
                     />
                   </FieldRow>
+                  <FieldRow icon="calendar" label="Max vacancy">
+                    <NumberField
+                      value={s.max_vacancy_days}
+                      suffix="days between bookings"
+                      onSave={(v) => save("max_vacancy_days", v)}
+                    />
+                  </FieldRow>
                   <FieldRow icon="phone" label="Direct phone">
                     <TextField
                       value={s.direct_phone}
@@ -374,7 +381,9 @@ export function SettingsView({
                 <p className="mt-2 text-[12px] text-muted">
                   The AI may discount down to {s.max_discount_pct ? `${s.max_discount_pct}% off` : "your floor"};
                   below that it pauses and pulls you in. Set a hard floor per
-                  property on each property&apos;s page.
+                  property on each property&apos;s page. <strong className="font-medium text-ink">Max vacancy</strong>{" "}
+                  caps the idle gap it&apos;ll leave next to an existing booking —
+                  dates that strand a bigger gap aren&apos;t offered freely.
                 </p>
 
                 <Card className="mt-3">

@@ -15,6 +15,7 @@ import {
   loadProperty,
   portalUrl,
   propertyAvailable,
+  vacancyAnalysis,
 } from "@/lib/lead-context";
 import type { Lead, LeadMessage, LeadMessageDirection } from "@/lib/types";
 
@@ -164,6 +165,13 @@ export async function advanceConversation(leadId: string): Promise<void> {
       checkOut: lead.desired_check_out,
       available: await propertyAvailable(owner, lead),
     },
+    vacancy: await vacancyAnalysis(
+      owner,
+      lead.property_id,
+      lead.desired_check_in,
+      lead.desired_check_out,
+      settings.max_vacancy_days,
+    ),
     portalUrl: portalUrl(origin, lead.portal_token ?? ""),
   });
 
