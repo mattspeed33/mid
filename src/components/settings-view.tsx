@@ -8,6 +8,7 @@ import {
   type Category,
   type Entity,
   type EntityPref,
+  type LeadAutonomy,
   type Settings,
 } from "@/lib/types";
 import { formatMoney } from "@/lib/format";
@@ -19,6 +20,7 @@ import {
 import { sendTest } from "@/actions/email";
 import { disconnectGmailAction, startGmailConnect } from "@/actions/gmail";
 import { updateLeaseTemplate } from "@/actions/leases";
+import { previewFirstResponse } from "@/actions/leads";
 import {
   EMAIL_VARIABLES,
   SAMPLE_CONTEXT,
@@ -70,6 +72,7 @@ export function SettingsView({
   gmail,
   leaseBody,
   entityStripeStatus,
+  leadIngestAddress,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
@@ -78,11 +81,18 @@ export function SettingsView({
   gmail: { connected: boolean; email: string | null; configured: boolean };
   leaseBody: string;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
+  leadIngestAddress: string | null;
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [leaseDraft, setLeaseDraft] = useState(leaseBody);
   const [leaseSaved, setLeaseSaved] = useState(true);
+  const [voice, setVoice] = useState(settings.ai_voice_sample ?? "");
+  const [signoff, setSignoff] = useState(settings.ai_signoff ?? "");
+  const [preview, setPreview] = useState<{ subject: string; body: string } | null>(
+    null,
+  );
+  const [previewing, setPreviewing] = useState(false);
   const [prefs, setPrefs] = useState<Record<Entity, EntityPref | undefined>>(
     () => {
       const m = {} as Record<Entity, EntityPref | undefined>;
@@ -106,6 +116,18 @@ export function SettingsView({
       console.error(e);
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function runPreview() {
+    setPreviewing(true);
+    try {
+      const r = await previewFirstResponse(voice || null, signoff || null);
+      setPreview(r);
+    } catch {
+      setToast("Couldn't generate a preview.");
+    } finally {
+      setPreviewing(false);
     }
   }
 
@@ -198,6 +220,112 @@ export function SettingsView({
                   />
                 </FieldRow>
               </Card>
+            ),
+          },
+          {
+            id: "ai",
+            label: "AI & Pipeline",
+            content: (
+              <>
+                <p className="mb-3 text-[12px] text-muted">
+                  How the AI handles new leads: enrich, score, and draft your
+                  first response. Pick how much it does on its own.
+                </p>
+                <Card>
+                  <FieldRow icon="status" label="Autonomy">
+                    <select
+                      value={s.lead_autonomy}
+                      onChange={(e) =>
+                        save("lead_autonomy", e.target.value as LeadAutonomy)
+                      }
+                      className={SELECT}
+                    >
+                      <option value="manual">Manual — score only, I draft</option>
+                      <option value="review">Review — AI drafts, I approve</option>
+                      <option value="auto">Auto — AI sends on its own</option>
+                    </select>
+                  </FieldRow>
+                </Card>
+
+                <Card className="mt-3">
+                  <div className="mb-2 text-[13px] font-medium text-ink">
+                    Your voice
+                  </div>
+                  <p className="mb-2 text-[12px] text-muted">
+                    Paste a few sentences you&apos;ve actually written to a guest.
+                    The AI mirrors this tone.
+                  </p>
+                  <textarea
+                    value={voice}
+                    onChange={(e) => setVoice(e.target.value)}
+                    onBlur={() => save("ai_voice_sample", voice || null)}
+                    rows={4}
+                    placeholder="e.g. Hey! So glad you reached out — the place is cozy and super close to the hospital…"
+                    className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
+                  />
+                  <div className="mt-3 text-[13px] font-medium text-ink">
+                    Sign-off
+                  </div>
+                  <input
+                    value={signoff}
+                    onChange={(e) => setSignoff(e.target.value)}
+                    onBlur={() => save("ai_signoff", signoff || null)}
+                    placeholder="— Matt, Modernova"
+                    className={`${SELECT} mt-1 w-full`}
+                  />
+                </Card>
+
+                <div className="card mt-3 p-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="text-[13px] font-medium text-ink">
+                      Preview the first response
+                    </div>
+                    <button
+                      onClick={runPreview}
+                      disabled={previewing}
+                      className="btn btn-primary disabled:opacity-50"
+                    >
+                      {previewing ? "Generating…" : "Generate"}
+                    </button>
+                  </div>
+                  {preview ? (
+                    <div className="text-[13px]">
+                      <div className="font-medium text-ink">
+                        {preview.subject}
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap leading-relaxed text-muted">
+                        {preview.body}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[12px] text-faint">
+                      Runs against a sample travel-nurse inquiry so you can hear
+                      the tone before it goes out.
+                    </p>
+                  )}
+                </div>
+
+                <Card className="mt-3">
+                  <div className="mb-1 text-[13px] font-medium text-ink">
+                    Capture Furnished Finder leads by email
+                  </div>
+                  {leadIngestAddress ? (
+                    <p className="text-[12px] leading-relaxed text-muted">
+                      Auto-forward your FF notification emails to this address and
+                      they&apos;ll land in your pipeline automatically:
+                      <br />
+                      <code className="mt-1 inline-block rounded bg-surface-2 px-2 py-1 text-[12px] text-ink">
+                        {leadIngestAddress}
+                      </code>
+                    </p>
+                  ) : (
+                    <p className="text-[12px] text-muted">
+                      Email capture needs a platform inbound domain
+                      (PLATFORM_INBOUND_DOMAIN) configured.
+                    </p>
+                  )}
+                </Card>
+              </>
             ),
           },
           {

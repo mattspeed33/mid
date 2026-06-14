@@ -304,6 +304,12 @@ export interface Settings {
   from_email: string | null;
   reply_to: string | null;
   inbound_domain: string | null;
+  // AI & pipeline: how autonomously the AI handles the first response, plus the
+  // operator's voice so drafts sound like them.
+  lead_autonomy: LeadAutonomy;
+  ai_voice_sample: string | null;
+  ai_signoff: string | null;
+  lead_ingest_token: string | null; // FF email-forward capture token
   updated_at: string;
 }
 
@@ -324,6 +330,10 @@ export const DEFAULT_SETTINGS: Settings = {
   from_email: null,
   reply_to: null,
   inbound_domain: null,
+  lead_autonomy: "review",
+  ai_voice_sample: null,
+  ai_signoff: null,
+  lead_ingest_token: null,
   updated_at: "",
 };
 
@@ -445,4 +455,97 @@ export interface Lease {
   signed_ip: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// ---------- Leads / pipeline (the AI GTM CRM spine) ----------
+// Mirrors supabase/migrations/20260629000000_leads.sql.
+
+// Pipeline stages in display order. The board renders one column per stage.
+export const LEAD_STAGES = [
+  "new",
+  "contacted",
+  "portal_opened",
+  "screening",
+  "lease_sent",
+  "signed",
+  "active",
+  "renewal",
+  "lost",
+] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+
+export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
+  new: "New Lead",
+  contacted: "Contacted",
+  portal_opened: "Portal Opened",
+  screening: "Screening",
+  lease_sent: "Lease Sent",
+  signed: "Signed",
+  active: "Active Tenant",
+  renewal: "Renewal",
+  lost: "Lost",
+};
+
+export type LeadDraftStatus = "none" | "drafted" | "approved" | "sent";
+export type LeadTier = "A" | "B" | "C";
+export type LeadAutonomy = "manual" | "review" | "auto";
+
+export interface Lead {
+  id: string;
+  owner_id: string;
+  stage: LeadStage;
+  source: Platform;
+
+  guest_name: string | null;
+  guest_email: string | null;
+  guest_phone: string | null;
+  inquiry_message: string | null;
+  desired_check_in: string | null; // ISO date
+  desired_check_out: string | null; // ISO date
+  property_id: string | null;
+
+  profession: string | null;
+  employer: string | null;
+  profile_summary: string | null;
+  enrichment: Record<string, unknown> | null;
+  enriched_at: string | null;
+
+  score: number | null; // 0–100
+  score_tier: LeadTier | null;
+  score_reasons: string[] | null;
+  scored_at: string | null;
+
+  draft_subject: string | null;
+  draft_body: string | null;
+  draft_status: LeadDraftStatus;
+  drafted_at: string | null;
+  sent_at: string | null;
+  ff_reply_posted_at: string | null;
+
+  portal_token: string | null;
+  portal_opened_at: string | null;
+
+  reservation_id: string | null;
+  external_id: string | null;
+  raw_email: string | null;
+  needs_review: boolean;
+
+  created_at: string;
+  updated_at: string;
+  last_activity_at: string;
+}
+
+// Payload the FF browser agent (or email parser) posts to create a lead.
+export interface LeadIngestPayload {
+  source?: Platform;
+  guestName?: string | null;
+  guestEmail?: string | null;
+  phone?: string | null;
+  message?: string | null;
+  desiredCheckIn?: string | null;
+  desiredCheckOut?: string | null;
+  propertyId?: string | null;
+  externalId?: string | null;
+  rawEmail?: string | null;
+  needsReview?: boolean;
 }

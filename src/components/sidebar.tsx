@@ -11,13 +11,15 @@ import { refreshInbox, unreadThreadCount } from "@/actions/inbox";
 const POLL_MS = 60_000;
 
 const NAV = [
-  { href: "/", label: "Dashboard", icon: DashboardIcon, exact: true },
+  { href: "/", label: "Pipeline", icon: PipelineIcon, exact: true },
   { href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { href: "/automations", label: "Automations", icon: AutomationsIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
   { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
-  { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
   { href: "/properties", label: "Properties", icon: PropertiesIcon },
+  { href: "/automations", label: "Automations", icon: AutomationsIcon },
+  // Books / accounting — secondary to the pipeline (the personal-portfolio tools).
+  { href: "/insights", label: "Insights", icon: DashboardIcon },
+  { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
 ];
 
 export function Sidebar({
@@ -164,6 +166,16 @@ function SettingsIcon({ className }: { className?: string }) {
         strokeWidth="1.3"
         strokeLinecap="round"
       />
+    </svg>
+  );
+}
+
+function PipelineIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <rect x="2" y="2.5" width="3.2" height="11" rx="1" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="6.4" y="2.5" width="3.2" height="7.5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="10.8" y="2.5" width="3.2" height="4.5" rx="1" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   );
 }
