@@ -33,6 +33,80 @@ async function runJson<T>(
   return null;
 }
 
+/* ---------- FF email extraction ---------- */
+
+export interface FfExtract {
+  guestName: string | null;
+  profession: string | null;
+  propertyTitle: string | null;
+  location: string | null;
+  priceMonthly: number | null;
+  message: string | null;
+  desiredCheckIn: string | null; // ISO date
+  desiredCheckOut: string | null; // ISO date
+}
+
+const FF_EXTRACT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    guestName: { type: ["string", "null"] },
+    profession: { type: ["string", "null"] },
+    propertyTitle: { type: ["string", "null"] },
+    location: { type: ["string", "null"] },
+    priceMonthly: { type: ["number", "null"] },
+    message: { type: ["string", "null"] },
+    desiredCheckIn: { type: ["string", "null"] },
+    desiredCheckOut: { type: ["string", "null"] },
+  },
+  required: [
+    "guestName",
+    "profession",
+    "propertyTitle",
+    "location",
+    "priceMonthly",
+    "message",
+    "desiredCheckIn",
+    "desiredCheckOut",
+  ],
+};
+
+// Robustly parse a Furnished Finder notification email (raw HTML or text) into
+// structured fields. Far more reliable than regex against the templated markup,
+// and it normalizes prose dates ("July 12th–August 12") to ISO. Returns null when
+// the AI is unavailable so callers can fall back to the regex parser.
+export async function extractFfEmailAI(
+  raw: string,
+  todayISO: string,
+): Promise<FfExtract | null> {
+  const c = client();
+  if (!c) return null;
+
+  const system = [
+    "You extract structured data from a Furnished Finder 'new Traveler Message' email.",
+    "The email contains: the property title and location/price, the traveler's name",
+    "and stated profession, and the traveler's quoted message.",
+    "- guestName: the traveler's full name (the sender), NOT the property name.",
+    "- profession: the traveler's stated job/role if shown, else null.",
+    "- propertyTitle / location / priceMonthly: about the listing they inquired on.",
+    "- message: the traveler's actual quoted message text only (strip FF boilerplate,",
+    "  'Reply to This Message', 'Responding matters', headers, footers).",
+    "- desiredCheckIn / desiredCheckOut: ISO YYYY-MM-DD parsed from the message.",
+    `  Today is ${todayISO}; if a year is omitted, pick the soonest date on/after today,`,
+    "  and make check-out after check-in. Null if no dates are mentioned.",
+    "Never invent values. Use null for anything not present.",
+  ].join("\n");
+
+  const user = `Extract from this email:\n\n${raw.slice(0, 8000)}`;
+
+  try {
+    return await runJson<FfExtract>(c, system, user, FF_EXTRACT_SCHEMA);
+  } catch (e) {
+    console.warn("extractFfEmailAI failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /* ---------- enrichment ---------- */
 
 export interface EnrichInput {

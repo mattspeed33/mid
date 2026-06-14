@@ -12,6 +12,7 @@ import {
   enrichLeadAI,
   scoreLeadAI,
   draftResponseAI,
+  extractFfEmailAI,
   type EnrichResult,
 } from "@/lib/lead-ai";
 import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
@@ -667,7 +668,50 @@ export async function ingestForwardedFfEmail(
     .eq("lead_ingest_token", ingestToken)
     .maybeSingle();
   if (!data) return false;
-  const parsed = parseFurnishedFinderEmail(raw);
-  await createLeadFromAgent(data.owner_id as string, parsed);
+  const owner = data.owner_id as string;
+
+  // Prefer the AI extractor (handles the new templated FF email + prose dates);
+  // fall back to the regex parser when no API key is configured.
+  const today = new Date().toISOString().slice(0, 10);
+  const ai = await extractFfEmailAI(raw, today);
+
+  let payload: LeadIngestPayload;
+  if (ai) {
+    payload = {
+      source: "Furnished Finder",
+      guestName: ai.guestName,
+      message: ai.message,
+      desiredCheckIn: ai.desiredCheckIn,
+      desiredCheckOut: ai.desiredCheckOut,
+      propertyId: await matchPropertyByName(owner, ai.propertyTitle),
+      rawEmail: raw,
+      needsReview: !ai.guestName || !ai.message,
+    };
+  } else {
+    payload = parseFurnishedFinderEmail(raw);
+  }
+
+  await createLeadFromAgent(owner, payload);
   return true;
+}
+
+// Match an FF property title against this owner's properties by name. Tries exact
+// (case-insensitive) then a contains match. Returns null when ambiguous/none.
+async function matchPropertyByName(
+  owner: string,
+  title: string | null,
+): Promise<string | null> {
+  if (!title) return null;
+  const { data } = await supabase
+    .from("properties")
+    .select("id, name")
+    .eq("owner_id", owner);
+  const rows = (data ?? []) as { id: string; name: string }[];
+  const t = title.trim().toLowerCase();
+  const exact = rows.find((r) => r.name?.trim().toLowerCase() === t);
+  if (exact) return exact.id;
+  const contains = rows.filter(
+    (r) => r.name && (t.includes(r.name.toLowerCase()) || r.name.toLowerCase().includes(t)),
+  );
+  return contains.length === 1 ? contains[0].id : null;
 }
