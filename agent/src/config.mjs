@@ -40,7 +40,8 @@ export const CONFIG = {
   ownerId: required("OWNER_ID"),
   ffLoginUrl: process.env.FF_LOGIN_URL || "https://www.furnishedfinder.com/login",
   ffMessagesUrl:
-    process.env.FF_MESSAGES_URL || "https://www.furnishedfinder.com/messages",
+    process.env.FF_MESSAGES_URL ||
+    "https://www.furnishedfinder.com/members/tenant-message",
   pollMs: Number(process.env.POLL_MS || 60000),
   headless: String(process.env.HEADLESS ?? "true").toLowerCase() !== "false",
 };

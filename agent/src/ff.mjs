@@ -64,9 +64,15 @@ export async function postReply(context, item) {
     await box.click();
     await box.fill(item.body);
 
-    const send = await firstVisible(page, SELECTORS.sendButton, 4000);
-    if (!send) throw new Error("Send button not found (confirm SELECTORS.sendButton).");
-    await send.click();
+    // FF's send is an icon button; if we can find it, click it — otherwise fall
+    // back to pressing Enter inside the reply box (works for most chat inputs).
+    const send = await firstVisible(page, SELECTORS.sendButton, 2500);
+    if (send) {
+      await send.click();
+    } else {
+      console.warn("  send button not matched — pressing Enter to send");
+      await box.press("Enter");
+    }
 
     // Give the network a moment to commit the send.
     await page.waitForTimeout(1500);

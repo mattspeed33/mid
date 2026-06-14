@@ -21,19 +21,23 @@ export const SELECTORS = {
     '[data-testid="inbox"]',
   ],
 
-  // The reply text box within an open conversation thread.
+  // The reply text box at the bottom of an open conversation. FF uses the
+  // placeholder "Type your message" (input or textarea, possibly contenteditable).
   replyBox: [
-    'textarea[name="message"]',
+    '[placeholder="Type your message"]',
     'textarea[placeholder*="message" i]',
-    'textarea[placeholder*="reply" i]',
+    'input[placeholder*="message" i]',
     'div[contenteditable="true"]',
+    'textarea[name="message"]',
     "textarea",
   ],
 
-  // The button that sends the reply.
+  // The send control — FF renders it as a paper-plane ICON (no "Send" text), so
+  // target it by role/aria. ff.mjs also falls back to pressing Enter in the box.
   sendButton: [
-    'button:has-text("Send")',
-    'button:has-text("Reply")',
+    'button[aria-label*="send" i]',
+    '[role="button"][aria-label*="send" i]',
     'button[type="submit"]',
+    'button:has-text("Send")',
   ],
 };
