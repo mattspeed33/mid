@@ -7,15 +7,46 @@ import { SELECTORS } from "./selectors.mjs";
 // Browser/session lifecycle + the two FF interactions the agent needs:
 // confirm we're logged in, and post a reply into a thread.
 
+// A realistic, non-automation browser fingerprint. Furnished Finder (like most
+// sites) blocks logins from Playwright's default Chromium, so we use the real
+// installed Chrome and hide the automation flags.
+const REAL_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+export async function launchHardened(headless) {
+  const args = [
+    "--disable-blink-features=AutomationControlled",
+    "--no-default-browser-check",
+  ];
+  try {
+    // Prefer the real Google Chrome binary (far less detectable than bundled).
+    return await chromium.launch({ headless, channel: "chrome", args });
+  } catch {
+    console.warn(
+      "  (real Chrome not found — falling back to bundled Chromium; FF may block login)",
+    );
+    return await chromium.launch({ headless, args });
+  }
+}
+
+export async function newHardenedContext(browser, withState) {
+  return browser.newContext({
+    userAgent: REAL_UA,
+    viewport: { width: 1280, height: 900 },
+    ...(withState && existsSync(STORAGE_STATE)
+      ? { storageState: STORAGE_STATE }
+      : {}),
+  });
+}
+
 export async function openBrowser() {
-  const browser = await chromium.launch({ headless: CONFIG.headless });
   if (!existsSync(STORAGE_STATE)) {
-    await browser.close();
     throw new Error(
       "No saved login. Run `npm run login` once (headed) to sign in to Furnished Finder.",
     );
   }
-  const context = await browser.newContext({ storageState: STORAGE_STATE });
+  const browser = await launchHardened(CONFIG.headless);
+  const context = await newHardenedContext(browser, true);
   return { browser, context };
 }
 
