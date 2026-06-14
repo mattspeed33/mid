@@ -62,6 +62,7 @@ export interface Property {
   trash_day: string | null;
   house_rules: string | null;
   pet_fee: number | null; // per-property default pet fee
+  floor_price: number | null; // monthly floor the AI must never negotiate below
   created_at: string;
   updated_at: string;
 }
@@ -310,7 +311,20 @@ export interface Settings {
   ai_voice_sample: string | null;
   ai_signoff: string | null;
   lead_ingest_token: string | null; // FF email-forward capture token
+  // Knowledge base — what the conversation AI answers + negotiates from.
+  max_discount_pct: number | null; // e.g. 10 = up to 10% off list
+  min_stay_nights: number | null;
+  kb_persona: string | null;
+  kb_policies: string | null;
+  kb_faqs: KbFaq[] | null;
+  direct_phone: string | null;
+  direct_email: string | null;
   updated_at: string;
+}
+
+export interface KbFaq {
+  q: string;
+  a: string;
 }
 
 // Sensible defaults used before the settings row is read (fail-soft).
@@ -330,10 +344,17 @@ export const DEFAULT_SETTINGS: Settings = {
   from_email: null,
   reply_to: null,
   inbound_domain: null,
-  lead_autonomy: "review",
+  lead_autonomy: "auto",
   ai_voice_sample: null,
   ai_signoff: null,
   lead_ingest_token: null,
+  max_discount_pct: null,
+  min_stay_nights: null,
+  kb_persona: null,
+  kb_policies: null,
+  kb_faqs: null,
+  direct_phone: null,
+  direct_email: null,
   updated_at: "",
 };
 
@@ -530,9 +551,30 @@ export interface Lead {
   raw_email: string | null;
   needs_review: boolean;
 
+  // Autonomous conversation state.
+  needs_attention: boolean;
+  attention_reason: string | null;
+  last_ai_action: string | null; // sent | shared_portal | proposed_booking | escalated
+  asked_discount: number | null;
+
   created_at: string;
   updated_at: string;
   last_activity_at: string;
+}
+
+// One turn in a lead's Furnished Finder conversation.
+export type LeadMessageDirection = "in" | "out";
+
+export interface LeadMessage {
+  id: string;
+  owner_id: string;
+  lead_id: string;
+  direction: LeadMessageDirection;
+  channel: string;
+  body: string;
+  ai_generated: boolean;
+  posted_at: string | null; // null = queued for the agent to post on FF
+  created_at: string;
 }
 
 // Payload the FF browser agent (or email parser) posts to create a lead.

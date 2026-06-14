@@ -1,103 +1,21 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { logEvent } from "@/actions/events";
 import { createReservation } from "@/actions/reservations";
-import { bodyToHtml, deliverEmail } from "@/lib/email";
-import { buildContext, SAMPLE_CONTEXT } from "@/lib/email-vars";
 import {
-  enrichLeadAI,
-  scoreLeadAI,
-  draftResponseAI,
-  extractFfEmailAI,
-  type EnrichResult,
-} from "@/lib/lead-ai";
+  appendLeadMessage,
+  advanceConversation,
+  enrichAndScoreLead,
+  ingestLeadReply,
+} from "@/actions/conversation";
+import { draftResponseAI, extractFfEmailAI } from "@/lib/lead-ai";
+import { SAMPLE_CONTEXT } from "@/lib/email-vars";
 import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
-import {
-  DEFAULT_SETTINGS,
-  type Lead,
-  type LeadIngestPayload,
-  type LeadStage,
-  type Property,
-  type Settings,
-} from "@/lib/types";
-
-/* ---------- shared helpers ---------- */
-
-async function appOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get("host") ?? "";
-  const proto =
-    host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https";
-  return `${proto}://${host}`;
-}
-
-function portalUrl(origin: string, token: string): string {
-  return `${origin}/portal/${token}`;
-}
-
-function newToken(): string {
-  return crypto.randomUUID().replace(/-/g, "");
-}
-
-// Full settings for an owner, read without a session (lead pipeline runs from the
-// session-less agent ingest path too). Merges over defaults like getSettings().
-async function loadOwnerSettings(owner: string): Promise<Settings> {
-  const { data } = await supabase
-    .from("settings")
-    .select("*")
-    .eq("owner_id", owner)
-    .maybeSingle();
-  return { ...DEFAULT_SETTINGS, ...((data as Partial<Settings>) ?? {}) };
-}
-
-function senderSettingsFor(s: Settings) {
-  return {
-    from_email: s.from_email,
-    from_name: s.from_name,
-    company_name: s.company_name,
-    inbound_domain: s.inbound_domain,
-    reply_to: s.reply_to,
-  };
-}
-
-async function loadProperty(
-  owner: string,
-  propertyId: string | null,
-): Promise<Property | null> {
-  if (!propertyId) return null;
-  const { data } = await supabase
-    .from("properties")
-    .select("*")
-    .eq("owner_id", owner)
-    .eq("id", propertyId)
-    .maybeSingle();
-  return (data as Property) ?? null;
-}
-
-// Is this property free for the lead's desired window? null when we can't tell
-// (missing property or dates). Mirrors the reservation overlap predicate.
-async function propertyAvailable(
-  owner: string,
-  lead: Pick<Lead, "property_id" | "desired_check_in" | "desired_check_out">,
-): Promise<boolean | null> {
-  if (!lead.property_id || !lead.desired_check_in || !lead.desired_check_out)
-    return null;
-  const { data, error } = await supabase
-    .from("reservations")
-    .select("id")
-    .eq("owner_id", owner)
-    .eq("property_id", lead.property_id)
-    .in("status", ["Confirmed", "Active", "Completed"])
-    .lt("check_in", lead.desired_check_out)
-    .gt("check_out", lead.desired_check_in)
-    .limit(1);
-  if (error) return null;
-  return (data?.length ?? 0) === 0;
-}
+import { appOrigin, newToken, portalUrl } from "@/lib/lead-context";
+import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
 
@@ -224,261 +142,22 @@ export async function createLeadFromAgent(
     ownerId,
   });
 
-  // Run enrich → score → draft (and maybe auto-send) inline so the operator sees
-  // a fully-worked lead the moment it lands.
-  await runLeadPipeline(leadId);
+  // Record the inquiry as the first inbound turn, enrich+score, then let the AI
+  // take the first turn autonomously.
+  if (payload.message) {
+    await appendLeadMessage(ownerId, leadId, "in", payload.message, {
+      aiGenerated: false,
+      posted: true,
+    });
+  }
+  await enrichAndScoreLead(leadId);
+  await advanceConversation(leadId);
 
   return { leadId, portalUrl: portalUrl(origin, tok) };
 }
 
-/* ---------- the AI pipeline ---------- */
-
-// Enrich, score, and (per autonomy) draft/send the first response. Resolves the
-// owner from the lead row so it works both session-less (agent) and in-session.
-export async function runLeadPipeline(leadId: string): Promise<void> {
-  const { data: leadRow, error } = await supabase
-    .from("leads")
-    .select("*")
-    .eq("id", leadId)
-    .maybeSingle();
-  if (error || !leadRow) {
-    console.warn("runLeadPipeline: lead not found", leadId);
-    return;
-  }
-  const lead = leadRow as Lead;
-  const owner = lead.owner_id;
-  const settings = await loadOwnerSettings(owner);
-  const property = await loadProperty(owner, lead.property_id);
-
-  // 1) enrich
-  const enrichment = await enrichLeadAI({
-    message: lead.inquiry_message,
-    guestName: lead.guest_name,
-    desiredCheckIn: lead.desired_check_in,
-    desiredCheckOut: lead.desired_check_out,
-    source: lead.source,
-    rawEmail: lead.raw_email,
-  });
-
-  // 2) score
-  const available = await propertyAvailable(owner, lead);
-  const score = await scoreLeadAI({
-    message: lead.inquiry_message,
-    desiredCheckIn: lead.desired_check_in,
-    desiredCheckOut: lead.desired_check_out,
-    monthlyRent: property?.monthly_rent ?? null,
-    enrichment,
-    propertyAvailable: available,
-  });
-
-  const now = new Date().toISOString();
-  const patch: Record<string, unknown> = {
-    profession: enrichment.profession,
-    employer: enrichment.employer,
-    profile_summary: enrichment.profile_summary,
-    enrichment,
-    enriched_at: now,
-    score: score.score,
-    score_tier: score.tier,
-    score_reasons: score.reasons,
-    scored_at: now,
-    last_activity_at: now,
-  };
-
-  // 3) draft (skipped in 'manual' autonomy)
-  if (settings.lead_autonomy !== "manual") {
-    const draft = await buildDraft(owner, lead, enrichment, settings, property);
-    patch.draft_subject = draft.subject;
-    patch.draft_body = draft.body;
-    patch.draft_status = "drafted";
-    patch.drafted_at = now;
-  }
-
-  await supabase.from("leads").update(patch).eq("id", leadId);
-
-  // 4) auto-send
-  if (settings.lead_autonomy === "auto" && patch.draft_status === "drafted") {
-    await sendLeadResponse(leadId);
-  }
-
-  revalidatePath("/");
-  revalidatePath(`/leads/${leadId}`);
-}
-
-// Build a first-response draft from a lead, using the binder-powered context.
-async function buildDraft(
-  owner: string,
-  lead: Lead,
-  enrichment: EnrichResult,
-  settings: Settings,
-  property: Property | null,
-): Promise<{ subject: string; body: string }> {
-  const origin = await appOrigin();
-  const ctx = buildContext({ reservation: null, property, settings });
-  return draftResponseAI(
-    {
-      guestName: lead.guest_name,
-      message: lead.inquiry_message,
-      enrichment,
-      voiceSample: settings.ai_voice_sample,
-      signoff: settings.ai_signoff,
-      portalUrl: portalUrl(origin, lead.portal_token ?? ""),
-    },
-    ctx,
-  );
-}
-
-/* ---------- draft editing (in-session) ---------- */
-
-export async function updateDraft(
-  id: string,
-  subject: string,
-  body: string,
-): Promise<void> {
-  const owner = await currentOwner();
-  const { error } = await supabase
-    .from("leads")
-    .update({
-      draft_subject: subject,
-      draft_body: body,
-      draft_status: "drafted",
-      drafted_at: new Date().toISOString(),
-    })
-    .eq("owner_id", owner)
-    .eq("id", id);
-  if (error) throw new Error(error.message);
-  revalidatePath(`/leads/${id}`);
-}
-
-export async function regenerateDraft(id: string): Promise<void> {
-  const owner = await currentOwner();
-  const lead = await getLead(id);
-  if (!lead) return;
-  const settings = await loadOwnerSettings(owner);
-  const property = await loadProperty(owner, lead.property_id);
-  const enrichment: EnrichResult =
-    (lead.enrichment as EnrichResult | null) ?? {
-      profession: lead.profession,
-      employer: lead.employer,
-      profile_summary: lead.profile_summary ?? "",
-      signals: [],
-    };
-  const draft = await buildDraft(owner, lead, enrichment, settings, property);
-  await supabase
-    .from("leads")
-    .update({
-      draft_subject: draft.subject,
-      draft_body: draft.body,
-      draft_status: "drafted",
-      drafted_at: new Date().toISOString(),
-    })
-    .eq("owner_id", owner)
-    .eq("id", id);
-  revalidatePath(`/leads/${id}`);
-}
-
-// "Approve" in the UI == approve & send.
-export async function approveDraft(
-  id: string,
-): Promise<{ ok: boolean; error?: string }> {
-  return sendLeadResponse(id);
-}
-
-/* ---------- send the first response ---------- */
-
-// Email the drafted first response (when we have an email), thread it for replies,
-// mark it sent, and advance the lead to 'contacted'. The FF copy is exposed to the
-// browser agent via the outbox so it can post the same reply on Furnished Finder.
-// Resolves owner from the lead row so it works session-less (auto autonomy).
-export async function sendLeadResponse(
-  id: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const { data: leadRow } = await supabase
-    .from("leads")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  const lead = leadRow as Lead | null;
-  if (!lead) return { ok: false, error: "Lead not found." };
-  if (!lead.draft_body) return { ok: false, error: "Generate a draft first." };
-
-  const owner = lead.owner_id;
-  const settings = await loadOwnerSettings(owner);
-  const subject = lead.draft_subject || "Your inquiry";
-  const body = lead.draft_body;
-  const now = new Date().toISOString();
-
-  // Send by email when we have one, threading replies into the inbox.
-  if (lead.guest_email) {
-    const replyToken = newToken();
-    const { data: thread } = await supabase
-      .from("message_threads")
-      .insert({
-        owner_id: owner,
-        guest_name: lead.guest_name,
-        guest_email: lead.guest_email,
-        channel: lead.source,
-        subject,
-        reply_token: replyToken,
-        last_message_at: now,
-        unread: false,
-      })
-      .select("id")
-      .single();
-
-    const res = await deliverEmail(owner, {
-      to: lead.guest_email,
-      subject,
-      html: bodyToHtml(body, settings.company_name),
-      settings: senderSettingsFor(settings),
-      replyToToken: replyToken,
-    });
-    if (res.error) return { ok: false, error: res.error };
-
-    if (thread?.id) {
-      await supabase.from("messages").insert({
-        owner_id: owner,
-        thread_id: thread.id,
-        direction: "sent",
-        body,
-      });
-      if (res.gmailThreadId) {
-        await supabase
-          .from("message_threads")
-          .update({ gmail_thread_id: res.gmailThreadId })
-          .eq("id", thread.id);
-      }
-    }
-  }
-
-  await supabase
-    .from("leads")
-    .update({
-      draft_status: "sent",
-      sent_at: now,
-      stage: "contacted",
-      last_activity_at: now,
-    })
-    .eq("id", id);
-
-  await logEvent({
-    recordType: "lead",
-    recordId: id,
-    verb: "sent",
-    detail: lead.guest_email
-      ? `First response emailed to ${lead.guest_email}`
-      : "First response approved (queued for Furnished Finder)",
-    ownerId: owner,
-  });
-
-  revalidatePath("/");
-  revalidatePath(`/leads/${id}`);
-  return { ok: true };
-}
-
 /* ---------- portal (session-less, token-scoped) ---------- */
 
-// Public, token-scoped reader for the portal page (no session).
 export async function getPortalLead(
   token: string,
 ): Promise<{ guest_name: string | null } | null> {
@@ -503,7 +182,6 @@ export async function markPortalOpened(token: string): Promise<void> {
     last_activity_at: now,
     portal_opened_at: lead.portal_opened_at ?? now,
   };
-  // Only advance forward from the early stages — never rewind a converted lead.
   if (lead.stage === "new" || lead.stage === "contacted")
     patch.stage = "portal_opened";
   await supabase.from("leads").update(patch).eq("id", lead.id);
@@ -520,7 +198,7 @@ export async function markPortalOpened(token: string): Promise<void> {
   revalidatePath("/");
 }
 
-/* ---------- convert ---------- */
+/* ---------- convert (operator) ---------- */
 
 export async function convertLeadToReservation(
   id: string,
@@ -546,7 +224,6 @@ export async function convertLeadToReservation(
     };
   }
 
-  // Carry the guest email onto the reservation, link, and advance the lead.
   if (lead.guest_email) {
     await supabase
       .from("reservations")
@@ -577,79 +254,7 @@ export async function convertLeadToReservation(
   return { ok: true, reservationId: res.reservation.id };
 }
 
-/* ---------- outbox (for the FF browser agent) ---------- */
-
-export interface OutboxItem {
-  leadId: string;
-  externalId: string | null; // FF thread URL — where the agent posts the reply
-  guestName: string | null;
-  body: string;
-}
-
-// FF replies that have been sent/approved in-app but not yet posted back on FF.
-export async function listOutbox(ownerId: string): Promise<OutboxItem[]> {
-  const { data, error } = await supabase
-    .from("leads")
-    .select("id, external_id, guest_name, draft_body")
-    .eq("owner_id", ownerId)
-    .eq("source", "Furnished Finder")
-    .eq("draft_status", "sent")
-    .is("ff_reply_posted_at", null);
-  if (error) return [];
-  return (data ?? [])
-    .filter((r) => r.draft_body)
-    .map((r) => ({
-      leadId: r.id as string,
-      externalId: (r.external_id as string) ?? null,
-      guestName: (r.guest_name as string) ?? null,
-      body: r.draft_body as string,
-    }));
-}
-
-export async function markFfPosted(
-  ownerId: string,
-  leadId: string,
-): Promise<void> {
-  await supabase
-    .from("leads")
-    .update({ ff_reply_posted_at: new Date().toISOString() })
-    .eq("owner_id", ownerId)
-    .eq("id", leadId);
-}
-
-/* ---------- FF email-forward capture (resend-inbound webhook) ---------- */
-
-// The per-owner address operators forward Furnished Finder notifications to.
-// Lazily mints the token on first read. Returns null if no platform inbound
-// domain is configured.
-export async function getLeadIngestAddress(): Promise<string | null> {
-  const domain = process.env.PLATFORM_INBOUND_DOMAIN;
-  if (!domain) return null;
-  try {
-    const owner = await currentOwner();
-    const { data, error } = await supabase
-      .from("settings")
-      .select("lead_ingest_token")
-      .eq("owner_id", owner)
-      .maybeSingle();
-    if (error) return null; // column missing (pre-migration) — degrade gracefully
-    let token = (data?.lead_ingest_token as string | null) ?? null;
-    if (!token) {
-      token = newToken();
-      const { error: upErr } = await supabase
-        .from("settings")
-        .upsert(
-          { owner_id: owner, lead_ingest_token: token },
-          { onConflict: "owner_id" },
-        );
-      if (upErr) return null;
-    }
-    return `leads+${token}@${domain}`;
-  } catch (err) {
-    console.warn("getLeadIngestAddress failed:", err);
-    return null;
-  }
-}
+/* ---------- knowledge-base preview (settings) ---------- */
 
 // Preview the AI's first response against sample data, using the (possibly
 // unsaved) voice + sign-off the operator is editing in Settings.
@@ -672,8 +277,41 @@ export async function previewFirstResponse(
   );
 }
 
-// Map a forwarded FF email (addressed to leads+<token>@…) back to its owner,
-// parse it, and create the lead. Session-less; returns whether it matched.
+/* ---------- FF email-forward capture (resend-inbound webhook) ---------- */
+
+// The per-owner address operators forward Furnished Finder notifications to.
+export async function getLeadIngestAddress(): Promise<string | null> {
+  const domain = process.env.PLATFORM_INBOUND_DOMAIN;
+  if (!domain) return null;
+  try {
+    const owner = await currentOwner();
+    const { data, error } = await supabase
+      .from("settings")
+      .select("lead_ingest_token")
+      .eq("owner_id", owner)
+      .maybeSingle();
+    if (error) return null;
+    let token = (data?.lead_ingest_token as string | null) ?? null;
+    if (!token) {
+      token = newToken();
+      const { error: upErr } = await supabase
+        .from("settings")
+        .upsert(
+          { owner_id: owner, lead_ingest_token: token },
+          { onConflict: "owner_id" },
+        );
+      if (upErr) return null;
+    }
+    return `leads+${token}@${domain}`;
+  } catch (err) {
+    console.warn("getLeadIngestAddress failed:", err);
+    return null;
+  }
+}
+
+// A forwarded FF email (to leads+<token>@…). If it's a NEW thread, create the
+// lead; if it's a follow-up on a thread we already have, append it as an inbound
+// turn so the AI takes the next turn — the email backup for the live agent reader.
 export async function ingestForwardedFfEmail(
   ingestToken: string,
   raw: string,
@@ -686,35 +324,40 @@ export async function ingestForwardedFfEmail(
   if (!data) return false;
   const owner = data.owner_id as string;
 
-  // Prefer the AI extractor (handles the new templated FF email + prose dates);
-  // fall back to the regex parser when no API key is configured.
   const today = new Date().toISOString().slice(0, 10);
   const ai = await extractFfEmailAI(raw, today);
+  const payload: LeadIngestPayload = ai
+    ? {
+        source: "Furnished Finder",
+        guestName: ai.guestName,
+        message: ai.message,
+        desiredCheckIn: ai.desiredCheckIn,
+        desiredCheckOut: ai.desiredCheckOut,
+        propertyId: await matchPropertyByName(owner, ai.propertyTitle),
+        externalId: ai.threadUrl,
+        rawEmail: raw,
+        needsReview: !ai.guestName || !ai.message,
+      }
+    : parseFurnishedFinderEmail(raw);
 
-  let payload: LeadIngestPayload;
-  if (ai) {
-    payload = {
-      source: "Furnished Finder",
-      guestName: ai.guestName,
-      message: ai.message,
-      desiredCheckIn: ai.desiredCheckIn,
-      desiredCheckOut: ai.desiredCheckOut,
-      propertyId: await matchPropertyByName(owner, ai.propertyTitle),
-      // The FF thread URL is the agent's handle for posting the reply back.
-      externalId: ai.threadUrl,
-      rawEmail: raw,
-      needsReview: !ai.guestName || !ai.message,
-    };
-  } else {
-    payload = parseFurnishedFinderEmail(raw);
+  // Follow-up on an existing thread → append as an inbound turn + advance.
+  if (payload.externalId && payload.message) {
+    const { data: existing } = await supabase
+      .from("leads")
+      .select("id")
+      .eq("owner_id", owner)
+      .eq("external_id", payload.externalId)
+      .maybeSingle();
+    if (existing) {
+      return ingestLeadReply(owner, payload.externalId, payload.message);
+    }
   }
 
   await createLeadFromAgent(owner, payload);
   return true;
 }
 
-// Match an FF property title against this owner's properties by name. Tries exact
-// (case-insensitive) then a contains match. Returns null when ambiguous/none.
+// Match an FF property title against this owner's properties by name.
 async function matchPropertyByName(
   owner: string,
   title: string | null,

@@ -1,8 +1,9 @@
 import { CONFIG } from "./config.mjs";
 
-// Thin client for the app's bearer-authed agent API.
-//   GET  /api/agent/outbox?ownerId=…           → replies awaiting posting on FF
-//   POST /api/agent/outbox/:leadId/posted      → confirm a reply was posted
+// Client for the app's bearer-authed agent API.
+//   GET  /api/agent/outbox?ownerId=…            → outbound turns to post on FF
+//   POST /api/agent/outbox/:messageId/posted    → confirm a turn was posted
+//   POST /api/agent/messages                    → a tenant's new in-thread message
 
 const authHeaders = {
   Authorization: `Bearer ${CONFIG.agentSecret}`,
@@ -14,23 +15,31 @@ export async function fetchOutbox() {
     CONFIG.ownerId,
   )}`;
   const res = await fetch(url, { headers: authHeaders });
-  if (!res.ok) {
-    throw new Error(`outbox ${res.status}: ${await res.text()}`);
-  }
+  if (!res.ok) throw new Error(`outbox ${res.status}: ${await res.text()}`);
   const data = await res.json();
   return Array.isArray(data.items) ? data.items : [];
 }
 
-export async function markPosted(leadId) {
+export async function markPosted(messageId) {
   const url = `${CONFIG.appUrl}/api/agent/outbox/${encodeURIComponent(
-    leadId,
+    messageId,
   )}/posted`;
   const res = await fetch(url, {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify({ ownerId: CONFIG.ownerId }),
   });
-  if (!res.ok) {
-    throw new Error(`markPosted ${res.status}: ${await res.text()}`);
-  }
+  if (!res.ok) throw new Error(`markPosted ${res.status}: ${await res.text()}`);
+}
+
+// Report a tenant's new FF message. externalId is the thread URL (the app keys
+// the lead by it). Returns whether it matched a known lead.
+export async function postInbound(externalId, body) {
+  const res = await fetch(`${CONFIG.appUrl}/api/agent/messages`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({ ownerId: CONFIG.ownerId, externalId, body }),
+  });
+  if (!res.ok) throw new Error(`messages ${res.status}: ${await res.text()}`);
+  return (await res.json())?.matched ?? false;
 }

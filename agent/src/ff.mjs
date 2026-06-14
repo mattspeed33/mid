@@ -46,7 +46,69 @@ export async function ensureLoggedIn(context) {
   await page.close();
 }
 
-// Post one reply. `item` = { leadId, externalId (thread URL), guestName, body }.
+// Read the inbox for new tenant messages. Opens unread conversations, grabs the
+// latest inbound bubble + the thread URL, and returns them. Best-effort: returns
+// [] if the FF inbox DOM doesn't match SELECTORS (the email backup still covers
+// inbound). `seen` is an in-memory Set of "<url>::<body>" to avoid re-reporting
+// within a run.
+export async function readNewInbound(context, seen) {
+  const page = await context.newPage();
+  const found = [];
+  try {
+    await page.goto(CONFIG.ffMessagesUrl, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1500);
+
+    // Collect candidate conversation links (thread URLs).
+    let urls = [];
+    for (const sel of SELECTORS.threadListItem) {
+      const hrefs = await page
+        .locator(sel)
+        .evaluateAll((els) =>
+          els
+            .map((e) => e.getAttribute("href") || e.querySelector("a")?.getAttribute("href") || "")
+            .filter((h) => h.includes("tenant-message?channel=")),
+        )
+        .catch(() => []);
+      if (hrefs.length) {
+        urls = hrefs;
+        break;
+      }
+    }
+    const origin = new URL(CONFIG.ffMessagesUrl).origin;
+    urls = [...new Set(urls)].map((h) => (h.startsWith("http") ? h : origin + h));
+
+    for (const url of urls) {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(800);
+      const body = await latestInboundText(page);
+      if (!body) continue;
+      const key = `${url}::${body}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ externalId: url, body });
+    }
+  } catch (e) {
+    console.warn("readNewInbound:", e instanceof Error ? e.message : e);
+  } finally {
+    await page.close();
+  }
+  return found;
+}
+
+// The text of the most recent traveler (inbound) bubble in the open thread.
+async function latestInboundText(page) {
+  for (const inb of SELECTORS.inboundBubble) {
+    const texts = await page
+      .locator(inb)
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim() || ""))
+      .catch(() => []);
+    const nonEmpty = texts.filter(Boolean);
+    if (nonEmpty.length) return nonEmpty[nonEmpty.length - 1];
+  }
+  return null;
+}
+
+// Post one reply. `item` = { messageId, leadId, externalId (thread URL), guestName, body }.
 // Returns { ok } or { ok:false, error, screenshot }.
 export async function postReply(context, item) {
   if (!item.externalId) {

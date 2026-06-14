@@ -4,49 +4,41 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
 import { desiredRange, tierTone } from "@/lib/lead-format";
+import { convertLeadToReservation, moveLeadStage } from "@/actions/leads";
 import {
-  approveDraft,
-  convertLeadToReservation,
-  moveLeadStage,
-  regenerateDraft,
-  updateDraft,
-} from "@/actions/leads";
+  approveQueuedReply,
+  resolveAttention,
+  sendOperatorMessage,
+} from "@/actions/conversation";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
   type Lead,
+  type LeadMessage,
 } from "@/lib/types";
 
 export function LeadDetail({
   lead,
   propertyName,
+  messages,
 }: {
   lead: Lead;
   propertyName: string | null;
+  messages: LeadMessage[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [subject, setSubject] = useState(lead.draft_subject ?? "");
-  const [body, setBody] = useState(lead.draft_body ?? "");
+  const [reply, setReply] = useState("");
 
   const reasons = Array.isArray(lead.score_reasons) ? lead.score_reasons : [];
-  const signals = Array.isArray(
-    (lead.enrichment as { signals?: unknown })?.signals,
-  )
-    ? ((lead.enrichment as { signals: string[] }).signals)
-    : [];
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
-  const sent = lead.draft_status === "sent";
 
-  function run(fn: () => Promise<void>, okMsg?: string) {
+  function run(fn: () => Promise<unknown>) {
     start(async () => {
       setErr(null);
-      setMsg(null);
       try {
         await fn();
-        if (okMsg) setMsg(okMsg);
         router.refresh();
       } catch (e) {
         setErr(e instanceof Error ? e.message : String(e));
@@ -54,18 +46,20 @@ export function LeadDetail({
     });
   }
 
-  function copyPortal() {
-    if (!lead.portal_token) return;
-    const url = `${window.location.origin}/portal/${lead.portal_token}`;
-    navigator.clipboard?.writeText(url);
-    setMsg("Portal link copied.");
+  function send() {
+    const text = reply.trim();
+    if (!text) return;
+    run(async () => {
+      const r = await sendOperatorMessage(lead.id, text);
+      if (!r.ok) throw new Error(r.error ?? "Couldn't send.");
+      setReply("");
+    });
   }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-      {/* main column */}
-      <div className="flex flex-col gap-5">
-        {/* header */}
+      {/* conversation column */}
+      <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {lead.guest_name || "Unknown guest"}
@@ -76,27 +70,102 @@ export function LeadDetail({
               {lead.score != null ? ` · ${lead.score}/100` : ""}
             </Badge>
           )}
-          {lead.needs_review && <Badge tone="warm">Needs review</Badge>}
         </div>
 
-        {/* inquiry */}
-        <section className="card p-4">
-          <h2 className="mb-2 text-[13px] font-semibold text-ink">Inquiry</h2>
-          {lead.inquiry_message ? (
-            <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
-              {lead.inquiry_message}
+        {/* needs-attention banner */}
+        {lead.needs_attention && (
+          <section className="card border-warm/40 bg-warm/5 p-4">
+            <div className="text-[13px] font-semibold text-ink">
+              ⚠ Needs you
+            </div>
+            <p className="mt-1 text-[13px] text-muted">
+              {lead.attention_reason || "The AI paused this conversation for you."}
             </p>
+            {lead.draft_body ? (
+              <div className="mt-3">
+                <div className="mb-1 text-[12px] text-faint">
+                  AI&apos;s proposed reply:
+                </div>
+                <p className="whitespace-pre-wrap rounded-md bg-app p-3 text-[13px] leading-relaxed text-ink">
+                  {lead.draft_body}
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const r = await approveQueuedReply(lead.id);
+                        if (!r.ok) throw new Error(r.error ?? "Couldn't send.");
+                      })
+                    }
+                    disabled={pending}
+                    className="btn btn-primary disabled:opacity-50"
+                  >
+                    Approve &amp; send
+                  </button>
+                  <button
+                    onClick={() => run(() => resolveAttention(lead.id))}
+                    disabled={pending}
+                    className="btn btn-secondary disabled:opacity-50"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => run(() => resolveAttention(lead.id))}
+                disabled={pending}
+                className="btn btn-secondary mt-3 disabled:opacity-50"
+              >
+                Mark handled
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* transcript */}
+        <section className="card p-4">
+          <h2 className="mb-3 text-[13px] font-semibold text-ink">
+            Furnished Finder conversation
+          </h2>
+          {messages.length === 0 ? (
+            <p className="text-[13px] text-faint">No messages yet.</p>
           ) : (
-            <p className="text-[13px] text-faint">No message captured.</p>
+            <div className="flex flex-col gap-3">
+              {messages.map((m) => (
+                <Bubble key={m.id} m={m} />
+              ))}
+            </div>
           )}
+
+          {/* operator composer */}
+          <div className="mt-4 border-t border-line pt-3">
+            <textarea
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              rows={3}
+              placeholder="Jump in and reply as yourself…"
+              className="w-full resize-y rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
+            />
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                onClick={send}
+                disabled={pending || !reply.trim()}
+                className="btn btn-primary disabled:opacity-50"
+              >
+                Send on FF
+              </button>
+              <span className="text-[12px] text-faint">
+                Queues for the agent to post in-thread.
+              </span>
+            </div>
+          </div>
         </section>
 
-        {/* AI profile + score */}
-        {(lead.profile_summary || lead.profession || reasons.length > 0) && (
+        {/* AI read */}
+        {(lead.profile_summary || reasons.length > 0) && (
           <section className="card p-4">
-            <h2 className="mb-2 text-[13px] font-semibold text-ink">
-              AI read
-            </h2>
+            <h2 className="mb-2 text-[13px] font-semibold text-ink">AI read</h2>
             {lead.profile_summary && (
               <p className="text-[13px] leading-relaxed text-ink">
                 {lead.profile_summary}
@@ -105,11 +174,6 @@ export function LeadDetail({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {lead.profession && <Badge tone="info">{lead.profession}</Badge>}
               {lead.employer && <Badge tone="neutral">{lead.employer}</Badge>}
-              {signals.map((s, i) => (
-                <Badge key={i} tone="neutral">
-                  {s}
-                </Badge>
-              ))}
             </div>
             {reasons.length > 0 && (
               <ul className="mt-3 list-disc space-y-1 pl-5 text-[12px] text-muted">
@@ -121,76 +185,6 @@ export function LeadDetail({
           </section>
         )}
 
-        {/* first response draft */}
-        <section className="card p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold text-ink">
-              First response
-            </h2>
-            <Badge tone={sent ? "success" : "info"}>
-              {sent ? "Replied" : lead.draft_status === "drafted" ? "Draft" : "Not drafted"}
-            </Badge>
-          </div>
-
-          {sent ? (
-            <div className="text-[13px] text-muted">
-              <div className="font-medium text-ink">{lead.draft_subject}</div>
-              <p className="mt-1 whitespace-pre-wrap leading-relaxed">
-                {lead.draft_body}
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <input
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Subject"
-                className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-accent"
-              />
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                rows={8}
-                placeholder="The AI draft will appear here. Generate one with Regenerate."
-                className="w-full rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => run(() => regenerateDraft(lead.id), "Draft regenerated.")}
-                  disabled={pending}
-                  className="btn btn-secondary disabled:opacity-50"
-                >
-                  Regenerate
-                </button>
-                <button
-                  onClick={() =>
-                    run(() => updateDraft(lead.id, subject, body), "Draft saved.")
-                  }
-                  disabled={pending || !body.trim()}
-                  className="btn btn-secondary disabled:opacity-50"
-                >
-                  Save
-                </button>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      // Save edits first so we send exactly what's shown.
-                      if (body.trim()) await updateDraft(lead.id, subject, body);
-                      const r = await approveDraft(lead.id);
-                      if (!r.ok) throw new Error(r.error ?? "Couldn't send.");
-                    }, "Sent.")
-                  }
-                  disabled={pending || !body.trim()}
-                  className="btn btn-primary disabled:opacity-50"
-                >
-                  {lead.guest_email ? "Approve & send" : "Approve (post to FF)"}
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {msg && <p className="text-[13px] text-income">{msg}</p>}
         {err && <p className="text-[13px] text-expense">{err}</p>}
       </div>
 
@@ -222,6 +216,9 @@ export function LeadDetail({
             <Row label="Phone">{lead.guest_phone || "—"}</Row>
             <Row label="Property">{propertyName || "—"}</Row>
             <Row label="Dates">{range || "—"}</Row>
+            {lead.asked_discount != null && (
+              <Row label="Asked price">${lead.asked_discount}</Row>
+            )}
           </dl>
         </section>
 
@@ -230,19 +227,14 @@ export function LeadDetail({
             Portal
           </h2>
           {lead.portal_token ? (
-            <div className="flex flex-col gap-2">
-              <a
-                href={`/portal/${lead.portal_token}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="truncate text-[13px] text-accent hover:opacity-80"
-              >
-                /portal/{lead.portal_token.slice(0, 10)}…
-              </a>
-              <button onClick={copyPortal} className="btn btn-secondary self-start">
-                Copy link
-              </button>
-            </div>
+            <a
+              href={`/portal/${lead.portal_token}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="truncate text-[13px] text-accent hover:opacity-80"
+            >
+              /portal/{lead.portal_token.slice(0, 10)}…
+            </a>
           ) : (
             <p className="text-[13px] text-faint">No portal link.</p>
           )}
@@ -267,7 +259,7 @@ export function LeadDetail({
                   if (!r.ok) throw new Error(r.error ?? "Couldn't convert.");
                   if (r.reservationId)
                     router.push(`/reservations/${r.reservationId}`);
-                }, "Converted.")
+                })
               }
               disabled={pending}
               className="btn btn-primary w-full disabled:opacity-50"
@@ -277,6 +269,25 @@ export function LeadDetail({
           )}
         </section>
       </aside>
+    </div>
+  );
+}
+
+function Bubble({ m }: { m: LeadMessage }) {
+  const inbound = m.direction === "in";
+  return (
+    <div className={`flex ${inbound ? "justify-start" : "justify-end"}`}>
+      <div
+        className={`max-w-[80%] rounded-lg px-3 py-2 text-[13px] leading-relaxed ${
+          inbound ? "bg-app text-ink" : "bg-accent-soft text-ink"
+        }`}
+      >
+        <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-faint">
+          <span>{inbound ? "Traveler" : m.ai_generated ? "AI (you)" : "You"}</span>
+          {!inbound && !m.posted_at && <span className="text-warm">· queued</span>}
+        </div>
+        <p className="whitespace-pre-wrap">{m.body}</p>
+      </div>
     </div>
   );
 }

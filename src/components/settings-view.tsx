@@ -8,6 +8,7 @@ import {
   type Category,
   type Entity,
   type EntityPref,
+  type KbFaq,
   type LeadAutonomy,
   type Settings,
 } from "@/lib/types";
@@ -93,6 +94,10 @@ export function SettingsView({
     null,
   );
   const [previewing, setPreviewing] = useState(false);
+  const [persona, setPersona] = useState(settings.kb_persona ?? "");
+  const [policies, setPolicies] = useState(settings.kb_policies ?? "");
+  const [faqs, setFaqs] = useState<KbFaq[]>(settings.kb_faqs ?? []);
+  const [faqsSaved, setFaqsSaved] = useState(true);
   const [prefs, setPrefs] = useState<Record<Entity, EntityPref | undefined>>(
     () => {
       const m = {} as Record<Entity, EntityPref | undefined>;
@@ -324,6 +329,164 @@ export function SettingsView({
                       (PLATFORM_INBOUND_DOMAIN) configured.
                     </p>
                   )}
+                </Card>
+              </>
+            ),
+          },
+          {
+            id: "kb",
+            label: "Knowledge base",
+            content: (
+              <>
+                <p className="mb-3 text-[12px] text-muted">
+                  What the AI answers and negotiates from when it talks to leads on
+                  Furnished Finder. The more you give it, the less it has to escalate
+                  to you.
+                </p>
+                <Card>
+                  <FieldRow icon="money" label="Max discount">
+                    <NumberField
+                      value={s.max_discount_pct}
+                      suffix="% off list"
+                      onSave={(v) => save("max_discount_pct", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="hash" label="Min stay">
+                    <NumberField
+                      value={s.min_stay_nights}
+                      suffix="nights"
+                      onSave={(v) => save("min_stay_nights", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="phone" label="Direct phone">
+                    <TextField
+                      value={s.direct_phone}
+                      onSave={(v) => save("direct_phone", v)}
+                    />
+                  </FieldRow>
+                  <FieldRow icon="mail" label="Direct email">
+                    <TextField
+                      value={s.direct_email}
+                      onSave={(v) => save("direct_email", v)}
+                    />
+                  </FieldRow>
+                </Card>
+                <p className="mt-2 text-[12px] text-muted">
+                  The AI may discount down to {s.max_discount_pct ? `${s.max_discount_pct}% off` : "your floor"};
+                  below that it pauses and pulls you in. Set a hard floor per
+                  property on each property&apos;s page.
+                </p>
+
+                <Card className="mt-3">
+                  <div className="mb-1 text-[13px] font-medium text-ink">
+                    Persona / voice
+                  </div>
+                  <p className="mb-2 text-[12px] text-muted">
+                    How the bot should sound (it speaks as you).
+                  </p>
+                  <textarea
+                    value={persona}
+                    onChange={(e) => setPersona(e.target.value)}
+                    onBlur={() => save("kb_persona", persona || null)}
+                    rows={3}
+                    placeholder="Warm, fast, helpful. Mentions you're a hands-on owner who lives nearby."
+                    className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none focus:border-accent"
+                  />
+                  <div className="mt-3 text-[13px] font-medium text-ink">
+                    Policies
+                  </div>
+                  <p className="mb-2 text-[12px] text-muted">
+                    Pets, smoking, parking, guests, application requirements — free text.
+                  </p>
+                  <textarea
+                    value={policies}
+                    onChange={(e) => setPolicies(e.target.value)}
+                    onBlur={() => save("kb_policies", policies || null)}
+                    rows={4}
+                    placeholder="No smoking. Cats OK with $250 pet fee, no dogs. 1 reserved parking spot. 30-night minimum."
+                    className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none focus:border-accent"
+                  />
+                </Card>
+
+                <Card className="mt-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="text-[13px] font-medium text-ink">FAQs</div>
+                    <button
+                      onClick={() => {
+                        setFaqs([...faqs, { q: "", a: "" }]);
+                        setFaqsSaved(false);
+                      }}
+                      className="btn btn-secondary"
+                    >
+                      Add FAQ
+                    </button>
+                  </div>
+                  {faqs.length === 0 ? (
+                    <p className="text-[12px] text-faint">
+                      No FAQs yet. Add the questions travelers always ask.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {faqs.map((f, i) => (
+                        <div key={i} className="rounded-md border border-line p-2">
+                          <input
+                            value={f.q}
+                            onChange={(e) => {
+                              const next = [...faqs];
+                              next[i] = { ...next[i], q: e.target.value };
+                              setFaqs(next);
+                              setFaqsSaved(false);
+                            }}
+                            placeholder="Question"
+                            className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] font-medium text-ink outline-none focus:border-accent"
+                          />
+                          <textarea
+                            value={f.a}
+                            onChange={(e) => {
+                              const next = [...faqs];
+                              next[i] = { ...next[i], a: e.target.value };
+                              setFaqs(next);
+                              setFaqsSaved(false);
+                            }}
+                            rows={2}
+                            placeholder="Answer"
+                            className="mt-1 w-full resize-y rounded-md border border-line bg-app px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent"
+                          />
+                          <button
+                            onClick={() => {
+                              setFaqs(faqs.filter((_, j) => j !== i));
+                              setFaqsSaved(false);
+                            }}
+                            className="mt-1 text-[12px] text-muted hover:text-expense"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        try {
+                          await updateSettings({
+                            kb_faqs: faqs.filter((f) => f.q.trim() || f.a.trim()),
+                          });
+                          setFaqsSaved(true);
+                          setToast("FAQs saved.");
+                        } catch {
+                          setToast("Couldn't save FAQs.");
+                        }
+                      }}
+                      disabled={faqsSaved}
+                      className="btn btn-primary disabled:opacity-50"
+                    >
+                      Save FAQs
+                    </button>
+                    {!faqsSaved && (
+                      <span className="text-[12px] text-faint">Unsaved changes</span>
+                    )}
+                  </div>
                 </Card>
               </>
             ),
