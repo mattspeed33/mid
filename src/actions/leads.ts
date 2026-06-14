@@ -14,7 +14,7 @@ import {
 import { draftResponseAI, extractFfEmailAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
 import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
-import { appOrigin, newToken, portalUrl } from "@/lib/lead-context";
+import { appOrigin, matchPropertyByName, newToken, portalUrl } from "@/lib/lead-context";
 import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
@@ -355,24 +355,4 @@ export async function ingestForwardedFfEmail(
 
   await createLeadFromAgent(owner, payload);
   return true;
-}
-
-// Match an FF property title against this owner's properties by name.
-async function matchPropertyByName(
-  owner: string,
-  title: string | null,
-): Promise<string | null> {
-  if (!title) return null;
-  const { data } = await supabase
-    .from("properties")
-    .select("id, name")
-    .eq("owner_id", owner);
-  const rows = (data ?? []) as { id: string; name: string }[];
-  const t = title.trim().toLowerCase();
-  const exact = rows.find((r) => r.name?.trim().toLowerCase() === t);
-  if (exact) return exact.id;
-  const contains = rows.filter(
-    (r) => r.name && (t.includes(r.name.toLowerCase()) || r.name.toLowerCase().includes(t)),
-  );
-  return contains.length === 1 ? contains[0].id : null;
 }

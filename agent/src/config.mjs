@@ -44,4 +44,5 @@ export const CONFIG = {
     "https://www.furnishedfinder.com/members/tenant-message",
   pollMs: Number(process.env.POLL_MS || 60000),
   headless: String(process.env.HEADLESS ?? "true").toLowerCase() !== "false",
+  maxImport: Number(process.env.MAX_IMPORT || 60),
 };

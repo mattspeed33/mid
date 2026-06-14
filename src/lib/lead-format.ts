@@ -5,9 +5,10 @@ import type { Lead, LeadDraftStatus, LeadTier } from "@/lib/types";
 // At-a-glance conversation status: what the AI last did, or that it needs the
 // operator. Shared by the pipeline card and the list view.
 export function leadAiStatus(
-  lead: Pick<Lead, "needs_attention" | "last_ai_action">,
+  lead: Pick<Lead, "needs_attention" | "last_ai_action" | "auto_engage">,
 ): { label: string; tone: BadgeTone } {
   if (lead.needs_attention) return { label: "⚠ Needs you", tone: "warm" };
+  if (!lead.auto_engage) return { label: "AI idle", tone: "neutral" };
   switch (lead.last_ai_action) {
     case "shared_portal":
       return { label: "Shared portal", tone: "info" };

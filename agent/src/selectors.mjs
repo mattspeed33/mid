@@ -69,4 +69,18 @@ export const SELECTORS = {
     "[class*='incoming']",
     "[class*='left']",
   ],
+  // The traveler's name in the open conversation header.
+  threadName: [
+    "[data-testid='conversation-header'] h1",
+    "header h1",
+    "[class*='conversation'] [class*='name']",
+    "h1",
+  ],
+  // The property title shown in the open conversation header
+  // (e.g. "Hilltop Hideaway - Upstairs Condo").
+  threadProperty: [
+    "[class*='listing'] [class*='title']",
+    "[class*='property'] [class*='title']",
+    "[class*='listing-name']",
+  ],
 };

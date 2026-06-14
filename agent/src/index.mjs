@@ -1,39 +1,29 @@
 import { CONFIG } from "./config.mjs";
-import { fetchOutbox, markPosted, postInbound } from "./api.mjs";
-import {
-  openBrowser,
-  ensureLoggedIn,
-  postReply,
-  readNewInbound,
-} from "./ff.mjs";
+import { fetchOutbox, markPosted, postImport } from "./api.mjs";
+import { openBrowser, ensureLoggedIn, postReply, readAllThreads } from "./ff.mjs";
 
 // The FF conversation agent. Each pass:
-//   1) read the inbox → report new tenant messages to the app (the AI replies),
-//   2) drain the outbox → post the AI's queued replies into their FF threads.
-// Capture of brand-new inquiries is handled by the app (email-forward + AI
-// extract); this service is the live two-way transport for ongoing threads.
+//   1) import — scrape the whole inbox → upsert every conversation as a pipeline
+//      lead (load-only; the AI only replies to leads you've engaged), and feed new
+//      tenant messages to already-engaged leads,
+//   2) post — drain the outbox → post the AI's queued replies into their threads.
 
 const ONCE = process.argv.includes("--once");
-const seen = new Set(); // in-memory dedup of inbound this run
 
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
 
-async function readPass(context) {
-  const inbound = await readNewInbound(context, seen);
-  if (inbound.length === 0) {
-    log("inbox: nothing new");
+async function importPass(context) {
+  const threads = await readAllThreads(context);
+  if (threads.length === 0) {
+    log("inbox: no conversations read (check selectors with HEADLESS=false)");
     return;
   }
-  for (const msg of inbound) {
-    try {
-      const matched = await postInbound(msg.externalId, msg.body);
-      log(matched ? "✓ inbound → AI" : "· inbound (no matching lead yet)");
-    } catch (e) {
-      log("✗ inbound:", e instanceof Error ? e.message : e);
-    }
-  }
+  const sum = await postImport(threads);
+  log(
+    `import: read ${threads.length} threads → created ${sum.created}, updated ${sum.updated}, skipped ${sum.skipped}`,
+  );
 }
 
 async function postPass(context) {
@@ -61,7 +51,7 @@ try {
   log(`logged in; app=${CONFIG.appUrl} owner=${CONFIG.ownerId}`);
 
   async function pass() {
-    await readPass(context);
+    await importPass(context);
     await postPass(context);
   }
 

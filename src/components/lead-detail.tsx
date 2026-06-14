@@ -7,6 +7,7 @@ import { desiredRange, tierTone } from "@/lib/lead-format";
 import { convertLeadToReservation, moveLeadStage } from "@/actions/leads";
 import {
   approveQueuedReply,
+  engageLead,
   resolveAttention,
   sendOperatorMessage,
 } from "@/actions/conversation";
@@ -70,7 +71,32 @@ export function LeadDetail({
               {lead.score != null ? ` · ${lead.score}/100` : ""}
             </Badge>
           )}
+          {lead.imported_at && <Badge tone="neutral">Imported from FF</Badge>}
         </div>
+
+        {/* imported / AI-idle banner */}
+        {!lead.auto_engage && (
+          <section className="card border-accent/30 bg-accent-soft/40 p-4">
+            <div className="text-[13px] font-semibold text-ink">AI is idle</div>
+            <p className="mt-1 text-[13px] text-muted">
+              This conversation was imported from Furnished Finder. The AI won&apos;t
+              reply until you hand it over — or you can message the traveler
+              yourself below.
+            </p>
+            <button
+              onClick={() =>
+                run(async () => {
+                  const r = await engageLead(lead.id);
+                  if (!r.ok) throw new Error(r.error ?? "Couldn't engage.");
+                })
+              }
+              disabled={pending}
+              className="btn btn-primary mt-3 disabled:opacity-50"
+            >
+              Let AI take over
+            </button>
+          </section>
+        )}
 
         {/* needs-attention banner */}
         {lead.needs_attention && (
