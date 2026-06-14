@@ -185,21 +185,35 @@ export async function createLeadFromAgent(
     last_activity_at: now,
   };
 
+  const origin = await appOrigin();
+
   // Dedup by (owner, external_id): re-deliveries of the same FF notification
-  // shouldn't create duplicate leads.
+  // shouldn't create duplicate leads. Done in code because the unique index is
+  // partial (external_id is not null), which ON CONFLICT can't target.
+  if (payload.externalId) {
+    const { data: existing } = await supabase
+      .from("leads")
+      .select("id, portal_token")
+      .eq("owner_id", ownerId)
+      .eq("external_id", payload.externalId)
+      .maybeSingle();
+    if (existing) {
+      return {
+        leadId: existing.id as string,
+        portalUrl: portalUrl(origin, (existing.portal_token as string) ?? token),
+      };
+    }
+  }
+
   const { data, error } = await supabase
     .from("leads")
-    .upsert(row, {
-      onConflict: "owner_id,external_id",
-      ignoreDuplicates: false,
-    })
+    .insert(row)
     .select("id, portal_token")
     .single();
   if (error) throw new Error(error.message);
 
   const leadId = data.id as string;
   const tok = (data.portal_token as string) ?? token;
-  const origin = await appOrigin();
 
   await logEvent({
     recordType: "lead",

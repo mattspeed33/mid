@@ -209,7 +209,9 @@ const SCORE_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    score: { type: "integer", minimum: 0, maximum: 100 },
+    // The Anthropic json_schema format rejects minimum/maximum on integers — we
+    // clamp the score to 0–100 in code instead.
+    score: { type: "integer" },
     tier: { type: "string", enum: ["A", "B", "C"] },
     reasons: { type: "array", items: { type: "string" } },
   },
@@ -258,8 +260,9 @@ export async function scoreLeadAI(input: ScoreInput): Promise<ScoreResult> {
   try {
     const out = await runJson<ScoreResult>(c, system, user, SCORE_SCHEMA);
     if (!out) return fallback;
-    // Trust the numeric score; keep the tier consistent with it.
-    return { ...out, tier: tierFromScore(out.score) };
+    // Clamp to 0–100 and keep the tier consistent with the score.
+    const score = Math.max(0, Math.min(100, Math.round(out.score)));
+    return { ...out, score, tier: tierFromScore(score) };
   } catch (e) {
     console.warn("scoreLeadAI failed:", e instanceof Error ? e.message : e);
     return fallback;
