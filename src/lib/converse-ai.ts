@@ -113,8 +113,21 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
     .map((f) => `Q: ${f.q}\nA: ${f.a}`)
     .join("\n");
 
+  // When the requested dates would strand too large a gap, that's a HARD block —
+  // stated up top so it isn't out-competed by the "available" signal below.
+  const gapBlocked = vacancy.createsGap && vacancy.maxDays != null;
+  const gapDesc = [
+    vacancy.beforeGapDays != null ? `${vacancy.beforeGapDays} days before` : null,
+    vacancy.afterGapDays != null ? `${vacancy.afterGapDays} days after` : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+
   const system = [
     `You ARE the host of a furnished mid-term rental, replying to a traveler on Furnished Finder. Speak in the first person as ${kb.companyName}. The traveler must feel they're talking to the owner, not a bot.`,
+    gapBlocked
+      ? `CRITICAL HARD RULE — READ FIRST: The traveler's requested dates are NOT bookable. Accepting them would leave an idle gap (${gapDesc}) next to an existing booking, over your ${vacancy.maxDays}-day max-vacancy limit. You MUST NOT say these exact dates are available, MUST NOT offer to book them, and MUST NOT share the booking portal for them. Instead: politely note you have a booking nearby on the calendar, and ask whether they can shift their start (or end) to within ${vacancy.maxDays} days of it. If they can't move and still want the original dates, set decision='escalate'. Do not reveal other guests' personal details.`
+      : "",
     kb.persona ? `Persona / voice: ${kb.persona}` : "",
     kb.voiceSample ? `Match this writing voice:\n"""${kb.voiceSample}"""` : "",
     "",
@@ -161,7 +174,7 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
     "PROPERTY FACTS:",
     input.propertyFacts || "(none provided)",
     "",
-    `STAY TERMS: check-in ${terms.checkIn ?? "?"}, check-out ${terms.checkOut ?? "?"}, cleaning ${money(terms.cleaningFee)}, pet ${money(terms.petFee)}, availability ${terms.available === false ? "TAKEN for these dates" : terms.available === true ? "open" : "unknown"}.`,
+    `STAY TERMS: check-in ${terms.checkIn ?? "?"}, check-out ${terms.checkOut ?? "?"}, cleaning ${money(terms.cleaningFee)}, pet ${money(terms.petFee)}, availability ${gapBlocked ? "NOT BOOKABLE (violates max-vacancy — see the hard rule above)" : terms.available === false ? "TAKEN for these dates" : terms.available === true ? "open" : "unknown"}.`,
     faqLines ? `\nFAQS:\n${faqLines}` : "",
     kb.policies ? `\nPOLICIES:\n${kb.policies}` : "",
   ]
