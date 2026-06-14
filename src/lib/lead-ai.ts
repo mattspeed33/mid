@@ -44,6 +44,7 @@ export interface FfExtract {
   message: string | null;
   desiredCheckIn: string | null; // ISO date
   desiredCheckOut: string | null; // ISO date
+  threadUrl: string | null; // the "Reply to This Message" link — the agent opens this
 }
 
 const FF_EXTRACT_SCHEMA = {
@@ -58,6 +59,7 @@ const FF_EXTRACT_SCHEMA = {
     message: { type: ["string", "null"] },
     desiredCheckIn: { type: ["string", "null"] },
     desiredCheckOut: { type: ["string", "null"] },
+    threadUrl: { type: ["string", "null"] },
   },
   required: [
     "guestName",
@@ -68,6 +70,7 @@ const FF_EXTRACT_SCHEMA = {
     "message",
     "desiredCheckIn",
     "desiredCheckOut",
+    "threadUrl",
   ],
 };
 
@@ -94,6 +97,7 @@ export async function extractFfEmailAI(
     "- desiredCheckIn / desiredCheckOut: ISO YYYY-MM-DD parsed from the message.",
     `  Today is ${todayISO}; if a year is omitted, pick the soonest date on/after today,`,
     "  and make check-out after check-in. Null if no dates are mentioned.",
+    "- threadUrl: the href of the 'Reply to This Message' button/link, else null.",
     "Never invent values. Use null for anything not present.",
   ].join("\n");
 

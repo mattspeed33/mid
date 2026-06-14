@@ -567,7 +567,8 @@ export async function convertLeadToReservation(
 
 export interface OutboxItem {
   leadId: string;
-  externalId: string | null;
+  externalId: string | null; // FF thread URL — where the agent posts the reply
+  guestName: string | null;
   body: string;
 }
 
@@ -575,7 +576,7 @@ export interface OutboxItem {
 export async function listOutbox(ownerId: string): Promise<OutboxItem[]> {
   const { data, error } = await supabase
     .from("leads")
-    .select("id, external_id, draft_body")
+    .select("id, external_id, guest_name, draft_body")
     .eq("owner_id", ownerId)
     .eq("source", "Furnished Finder")
     .eq("draft_status", "sent")
@@ -586,6 +587,7 @@ export async function listOutbox(ownerId: string): Promise<OutboxItem[]> {
     .map((r) => ({
       leadId: r.id as string,
       externalId: (r.external_id as string) ?? null,
+      guestName: (r.guest_name as string) ?? null,
       body: r.draft_body as string,
     }));
 }
@@ -684,6 +686,8 @@ export async function ingestForwardedFfEmail(
       desiredCheckIn: ai.desiredCheckIn,
       desiredCheckOut: ai.desiredCheckOut,
       propertyId: await matchPropertyByName(owner, ai.propertyTitle),
+      // The FF thread URL is the agent's handle for posting the reply back.
+      externalId: ai.threadUrl,
       rawEmail: raw,
       needsReview: !ai.guestName || !ai.message,
     };
