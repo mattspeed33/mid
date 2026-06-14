@@ -558,6 +558,8 @@ export interface Lead {
   attention_reason: string | null;
   last_ai_action: string | null; // sent | shared_portal | proposed_booking | escalated
   asked_discount: number | null;
+  auto_engage: boolean; // false = imported, AI idle until the operator engages
+  imported_at: string | null; // set when pulled in via the FF inbox import
 
   created_at: string;
   updated_at: string;

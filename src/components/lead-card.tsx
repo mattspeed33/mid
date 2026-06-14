@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
 import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
+import { engageLead } from "@/actions/conversation";
 import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
 
 export function LeadCard({
@@ -55,11 +56,27 @@ export function LeadCard({
 
       <div className="mt-2.5 flex items-center gap-1.5">
         <Badge tone={status.tone}>{status.label}</Badge>
+        {lead.imported_at && <Badge tone="neutral">Imported</Badge>}
       </div>
       {lead.needs_attention && lead.attention_reason && (
         <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-muted">
           {lead.attention_reason}
         </p>
+      )}
+
+      {!lead.auto_engage && (
+        <button
+          onClick={() =>
+            start(async () => {
+              await engageLead(lead.id);
+              router.refresh();
+            })
+          }
+          disabled={pending}
+          className="btn btn-primary mt-2 w-full px-2 py-1 text-[12px] disabled:opacity-50"
+        >
+          Let AI take over
+        </button>
       )}
 
       <div className="mt-3">

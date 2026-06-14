@@ -142,6 +142,29 @@ export async function vacancyAnalysis(
   return { maxDays, beforeGapDays, afterGapDays, createsGap };
 }
 
+// Match an FF property title against this owner's properties by name (exact, then
+// a single contains-match). Returns null when ambiguous or none.
+export async function matchPropertyByName(
+  owner: string,
+  title: string | null,
+): Promise<string | null> {
+  if (!title) return null;
+  const { data } = await supabase
+    .from("properties")
+    .select("id, name")
+    .eq("owner_id", owner);
+  const rows = (data ?? []) as { id: string; name: string }[];
+  const t = title.trim().toLowerCase();
+  const exact = rows.find((r) => r.name?.trim().toLowerCase() === t);
+  if (exact) return exact.id;
+  const contains = rows.filter(
+    (r) =>
+      r.name &&
+      (t.includes(r.name.toLowerCase()) || r.name.toLowerCase().includes(t)),
+  );
+  return contains.length === 1 ? contains[0].id : null;
+}
+
 export function buildKB(settings: Settings): ConverseKB {
   return {
     companyName: settings.company_name,

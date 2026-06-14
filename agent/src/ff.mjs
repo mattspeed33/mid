@@ -77,66 +77,97 @@ export async function ensureLoggedIn(context) {
   await page.close();
 }
 
-// Read the inbox for new tenant messages. Opens unread conversations, grabs the
-// latest inbound bubble + the thread URL, and returns them. Best-effort: returns
-// [] if the FF inbox DOM doesn't match SELECTORS (the email backup still covers
-// inbound). `seen` is an in-memory Set of "<url>::<body>" to avoid re-reporting
-// within a run.
-export async function readNewInbound(context, seen) {
+// Enumerate the whole FF Messages inbox (recent first) and, for each conversation,
+// extract the thread URL, traveler name, property, latest inbound message, and
+// whether the traveler sent the last message. Best-effort: returns [] if the FF
+// inbox DOM doesn't match SELECTORS. Capped at CONFIG.maxImport.
+export async function readAllThreads(context) {
   const page = await context.newPage();
-  const found = [];
+  const out = [];
   try {
     await page.goto(CONFIG.ffMessagesUrl, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1500);
 
-    // Collect candidate conversation links (thread URLs).
-    let urls = [];
-    for (const sel of SELECTORS.threadListItem) {
-      const hrefs = await page
-        .locator(sel)
-        .evaluateAll((els) =>
-          els
-            .map((e) => e.getAttribute("href") || e.querySelector("a")?.getAttribute("href") || "")
-            .filter((h) => h.includes("tenant-message?channel=")),
-        )
-        .catch(() => []);
-      if (hrefs.length) {
-        urls = hrefs;
-        break;
-      }
-    }
-    const origin = new URL(CONFIG.ffMessagesUrl).origin;
-    urls = [...new Set(urls)].map((h) => (h.startsWith("http") ? h : origin + h));
-
+    const urls = (await collectThreadUrls(page)).slice(0, CONFIG.maxImport);
     for (const url of urls) {
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(800);
-      const body = await latestInboundText(page);
-      if (!body) continue;
-      const key = `${url}::${body}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      found.push({ externalId: url, body });
+      out.push({
+        externalId: url,
+        guestName: await firstText(page, SELECTORS.threadName),
+        propertyTitle: await firstText(page, SELECTORS.threadProperty),
+        message: await latestInboundText(page),
+        lastFromTenant: await isLastFromTenant(page),
+      });
     }
   } catch (e) {
-    console.warn("readNewInbound:", e instanceof Error ? e.message : e);
+    console.warn("readAllThreads:", e instanceof Error ? e.message : e);
   } finally {
     await page.close();
   }
-  return found;
+  return out;
+}
+
+// Conversation thread URLs from the Messages list (deduped, absolute).
+async function collectThreadUrls(page) {
+  let urls = [];
+  for (const sel of SELECTORS.threadListItem) {
+    const hrefs = await page
+      .locator(sel)
+      .evaluateAll((els) =>
+        els
+          .map((e) => e.getAttribute("href") || e.querySelector("a")?.getAttribute("href") || "")
+          .filter((h) => h.includes("tenant-message?channel=")),
+      )
+      .catch(() => []);
+    if (hrefs.length) {
+      urls = hrefs;
+      break;
+    }
+  }
+  const origin = new URL(CONFIG.ffMessagesUrl).origin;
+  return [...new Set(urls)].map((h) => (h.startsWith("http") ? h : origin + h));
+}
+
+// textContent of the first matching selector candidate.
+async function firstText(page, candidates) {
+  for (const sel of candidates) {
+    const txt = await page
+      .locator(sel)
+      .first()
+      .textContent()
+      .catch(() => null);
+    if (txt && txt.trim()) return txt.trim();
+  }
+  return null;
+}
+
+// All non-empty texts for the first matching selector candidate.
+async function allTexts(page, candidates) {
+  for (const sel of candidates) {
+    const texts = await page
+      .locator(sel)
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim() || ""))
+      .catch(() => []);
+    const nonEmpty = texts.filter(Boolean);
+    if (nonEmpty.length) return nonEmpty;
+  }
+  return [];
 }
 
 // The text of the most recent traveler (inbound) bubble in the open thread.
 async function latestInboundText(page) {
-  for (const inb of SELECTORS.inboundBubble) {
-    const texts = await page
-      .locator(inb)
-      .evaluateAll((els) => els.map((e) => e.textContent?.trim() || ""))
-      .catch(() => []);
-    const nonEmpty = texts.filter(Boolean);
-    if (nonEmpty.length) return nonEmpty[nonEmpty.length - 1];
-  }
-  return null;
+  const inb = await allTexts(page, SELECTORS.inboundBubble);
+  return inb.length ? inb[inb.length - 1] : null;
+}
+
+// Did the traveler send the last message? True if the last bubble overall is the
+// last inbound bubble. Defaults to true when we can't tell.
+async function isLastFromTenant(page) {
+  const all = await allTexts(page, SELECTORS.messageBubble);
+  const inb = await allTexts(page, SELECTORS.inboundBubble);
+  if (!all.length || !inb.length) return true;
+  return all[all.length - 1] === inb[inb.length - 1];
 }
 
 // Post one reply. `item` = { messageId, leadId, externalId (thread URL), guestName, body }.

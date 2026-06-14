@@ -43,3 +43,15 @@ export async function postInbound(externalId, body) {
   if (!res.ok) throw new Error(`messages ${res.status}: ${await res.text()}`);
   return (await res.json())?.matched ?? false;
 }
+
+// Import scraped FF conversations into the pipeline (load-only). Returns the
+// { created, updated, skipped } summary.
+export async function postImport(threads) {
+  const res = await fetch(`${CONFIG.appUrl}/api/agent/import`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({ ownerId: CONFIG.ownerId, threads }),
+  });
+  if (!res.ok) throw new Error(`import ${res.status}: ${await res.text()}`);
+  return await res.json();
+}
