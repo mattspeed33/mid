@@ -5,7 +5,7 @@ import { currentOwner } from "@/lib/owner";
 import { formatDate, formatMoney } from "@/lib/format";
 import { FIELD_LABELS } from "@/lib/field-labels";
 
-export type RecordType = "property" | "reservation";
+export type RecordType = "property" | "reservation" | "lead";
 
 export interface RecordEvent {
   id: string;
