@@ -7,7 +7,8 @@
   "scripts": {
     "login": "node src/login.mjs",
     "start": "node src/index.mjs",
-    "once": "node src/index.mjs --once"
+    "once": "node src/index.mjs --once",
+    "inspect": "node src/inspect.mjs"
   },
   "dependencies": {
     "playwright": "^1.50.0"

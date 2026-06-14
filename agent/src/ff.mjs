@@ -77,97 +77,87 @@ export async function ensureLoggedIn(context) {
   await page.close();
 }
 
-// Enumerate the whole FF Messages inbox (recent first) and, for each conversation,
-// extract the thread URL, traveler name, property, latest inbound message, and
-// whether the traveler sent the last message. Best-effort: returns [] if the FF
-// inbox DOM doesn't match SELECTORS. Capped at CONFIG.maxImport.
+// Read the whole FF inbox by capturing the Stream Chat `queryChannels` response
+// the page fetches on load (FF messaging runs on chat.stream-io-api.com). Far more
+// reliable than scraping React. Returns [{ externalId, guestName, propertyTitle,
+// message, lastFromTenant }], recent-first, capped at CONFIG.maxImport, filtered to
+// ~90 days.
 export async function readAllThreads(context) {
   const page = await context.newPage();
-  const out = [];
-  try {
-    await page.goto(CONFIG.ffMessagesUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+  let captured = null;
+  let hostId = null;
 
-    const urls = (await collectThreadUrls(page)).slice(0, CONFIG.maxImport);
-    for (const url of urls) {
-      await page.goto(url, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(800);
-      out.push({
-        externalId: url,
-        guestName: await firstText(page, SELECTORS.threadName),
-        propertyTitle: await firstText(page, SELECTORS.threadProperty),
-        message: await latestInboundText(page),
-        lastFromTenant: await isLastFromTenant(page),
-      });
+  page.on("response", async (res) => {
+    const url = res.url();
+    // The conversation list: POST .../channels?user_id=...  (not /users/block)
+    if (!/chat\.stream-io-api\.com\/channels\?/.test(url)) return;
+    try {
+      const json = await res.json();
+      if (json && Array.isArray(json.channels)) {
+        captured = json;
+        const m = /user_id=([^&]+)/.exec(url);
+        hostId = m ? decodeURIComponent(m[1]) : null;
+      }
+    } catch {
+      /* ignore non-JSON */
     }
+  });
+
+  try {
+    await page
+      .goto(CONFIG.ffMessagesUrl, { waitUntil: "networkidle", timeout: 30000 })
+      .catch(() => {});
+    for (let i = 0; i < 20 && !captured; i++) await page.waitForTimeout(500);
   } catch (e) {
     console.warn("readAllThreads:", e instanceof Error ? e.message : e);
   } finally {
     await page.close();
   }
-  return out;
+
+  if (!captured) {
+    console.warn("readAllThreads: no Stream channels response captured");
+    return [];
+  }
+  return parseStreamChannels(captured, hostId).slice(0, CONFIG.maxImport);
 }
 
-// Conversation thread URLs from the Messages list (deduped, absolute).
-async function collectThreadUrls(page) {
-  let urls = [];
-  for (const sel of SELECTORS.threadListItem) {
-    const hrefs = await page
-      .locator(sel)
-      .evaluateAll((els) =>
-        els
-          .map((e) => e.getAttribute("href") || e.querySelector("a")?.getAttribute("href") || "")
-          .filter((h) => h.includes("tenant-message?channel=")),
-      )
-      .catch(() => []);
-    if (hrefs.length) {
-      urls = hrefs;
-      break;
-    }
-  }
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+
+function parseStreamChannels(json, hostId) {
   const origin = new URL(CONFIG.ffMessagesUrl).origin;
-  return [...new Set(urls)].map((h) => (h.startsWith("http") ? h : origin + h));
-}
-
-// textContent of the first matching selector candidate.
-async function firstText(page, candidates) {
-  for (const sel of candidates) {
-    const txt = await page
-      .locator(sel)
-      .first()
-      .textContent()
-      .catch(() => null);
-    if (txt && txt.trim()) return txt.trim();
-  }
-  return null;
-}
-
-// All non-empty texts for the first matching selector candidate.
-async function allTexts(page, candidates) {
-  for (const sel of candidates) {
-    const texts = await page
-      .locator(sel)
-      .evaluateAll((els) => els.map((e) => e.textContent?.trim() || ""))
-      .catch(() => []);
-    const nonEmpty = texts.filter(Boolean);
-    if (nonEmpty.length) return nonEmpty;
-  }
-  return [];
-}
-
-// The text of the most recent traveler (inbound) bubble in the open thread.
-async function latestInboundText(page) {
-  const inb = await allTexts(page, SELECTORS.inboundBubble);
-  return inb.length ? inb[inb.length - 1] : null;
-}
-
-// Did the traveler send the last message? True if the last bubble overall is the
-// last inbound bubble. Defaults to true when we can't tell.
-async function isLastFromTenant(page) {
-  const all = await allTexts(page, SELECTORS.messageBubble);
-  const inb = await allTexts(page, SELECTORS.inboundBubble);
-  if (!all.length || !inb.length) return true;
-  return all[all.length - 1] === inb[inb.length - 1];
+  const now = Date.now();
+  const rows = (json.channels || []).map((entry) => {
+    const c = entry.channel || {};
+    const msgs = Array.isArray(entry.messages) ? entry.messages : [];
+    const last = msgs[msgs.length - 1] || null;
+    // Latest message from the traveler (anyone who isn't the logged-in host).
+    let inbound = null;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const uid = msgs[i]?.user?.id;
+      if (uid && uid !== hostId) {
+        inbound = msgs[i];
+        break;
+      }
+    }
+    return {
+      externalId: `${origin}/members/tenant-message?channel=${c.id}`,
+      guestName: c.created_by?.name || inbound?.user?.name || null,
+      propertyTitle:
+        c.name || c.listing_name || c.listing_title || c.property_name || null,
+      message: inbound?.text || null,
+      lastFromTenant: last ? last.user?.id !== hostId : true,
+      lastMessageAt: c.last_message_at || null,
+    };
+  });
+  // Recent-first, drop anything quiet for >90 days, and only real channels.
+  return rows
+    .filter((r) => r.externalId.includes("channel=") && r.externalId.split("channel=")[1])
+    .filter((r) => !r.lastMessageAt || now - Date.parse(r.lastMessageAt) <= NINETY_DAYS_MS)
+    .sort(
+      (a, b) =>
+        (b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0) -
+        (a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0),
+    );
 }
 
 // Post one reply. `item` = { messageId, leadId, externalId (thread URL), guestName, body }.
