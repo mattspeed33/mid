@@ -34,3 +34,16 @@ export async function markPosted(ownerId, messageId) {
   );
   if (!res.ok) throw new Error(`markPosted ${res.status}: ${await res.text()}`);
 }
+
+// Ask the app to email the owner that their FF session expired (best-effort).
+export async function notifyExpired(ownerId) {
+  try {
+    await fetch(`${CONFIG.appUrl}/api/agent/notify-expired`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ownerId }),
+    });
+  } catch {
+    /* best-effort */
+  }
+}

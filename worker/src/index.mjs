@@ -3,7 +3,7 @@ import { CONFIG } from "./config.mjs";
 import { listConnectedOwners, markSynced, markExpired, markError } from "./db.mjs";
 import { createSession, endSession } from "./browserbase.mjs";
 import { checkLoggedIn, readAllThreads, postReply } from "./ff-core.mjs";
-import { postImport, fetchOutbox, markPosted } from "./api.mjs";
+import { postImport, fetchOutbox, markPosted, notifyExpired } from "./api.mjs";
 
 // The always-on, multi-tenant FF agent. Every SYNC_INTERVAL it loops all connected
 // owners; for each it attaches to their persistent Browserbase context (already
@@ -27,7 +27,8 @@ async function processOwner(conn) {
 
     if (!(await checkLoggedIn(context))) {
       await markExpired(owner, "Furnished Finder session expired");
-      log(`· ${owner}: expired (needs reconnect)`);
+      await notifyExpired(owner); // one-shot: owner was 'connected' until now
+      log(`· ${owner}: expired (needs reconnect — owner emailed)`);
       return;
     }
 
