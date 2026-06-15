@@ -30,9 +30,42 @@ npm run once                # single pass over all connected owners
 npm start                   # continuous loop
 ```
 
-## Deploy (Railway / Fly / Render — a worker, not a web service)
-Build the `Dockerfile` and set the env vars from `.env.example`. Keep one instance
-running; it processes owners with `CONCURRENCY` parallelism each pass.
+## Deploy to Railway (recommended — least setup)
+
+This folder has a `Dockerfile` + `railway.json` (single replica, restart on
+failure, no exposed port — it's a worker, not a web service).
+
+**Dashboard (no CLI):**
+1. [railway.app](https://railway.app) → **New Project → Deploy from GitHub repo** →
+   pick `mattspeed33/mid`.
+2. Open the service → **Settings → Root Directory = `worker`**. Railway picks up
+   `worker/Dockerfile` + `railway.json` automatically.
+3. **Variables** → add the values from your local `worker/.env`:
+   `APP_URL`, `AGENT_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+   `BROWSERBASE_API_KEY`, `BROWSERBASE_PROJECT_ID`, `SYNC_INTERVAL`,
+   `CONCURRENCY`, `MAX_IMPORT`.
+4. **Deploy.** It runs `node src/index.mjs` (the continuous loop) 24/7 and
+   redeploys on every push to `Main`.
+
+**CLI alternative:**
+```
+npm i -g @railway/cli
+railway login
+cd worker
+railway init           # or `railway link` to an existing project
+railway up             # builds the Dockerfile and deploys
+# set each variable:
+railway variables set APP_URL=... AGENT_SECRET=... SUPABASE_URL=... \
+  SUPABASE_SERVICE_ROLE_KEY=... BROWSERBASE_API_KEY=... \
+  BROWSERBASE_PROJECT_ID=... SYNC_INTERVAL=300000 CONCURRENCY=3 MAX_IMPORT=60
+```
+
+**Important:** keep it to **one replica** — two workers would double-process the
+same owners. `railway.json` already sets `numReplicas: 1`. Watch the deploy logs;
+you should see `pass: N connected owner(s)` every `SYNC_INTERVAL`.
+
+(Fly.io / Render work the same way — build the `Dockerfile`, set the env, run one
+instance.)
 
 ## Env
 - `APP_URL`, `AGENT_SECRET` — the app + its agent-API bearer (must match the app)
