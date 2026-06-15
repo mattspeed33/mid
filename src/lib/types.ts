@@ -566,6 +566,27 @@ export interface Lead {
   last_activity_at: string;
 }
 
+// Per-owner Furnished Finder connection (Browserbase context).
+// Mirrors supabase/migrations/20260703000000_ff_connections.sql.
+export type FfConnectionStatus =
+  | "connected"
+  | "expired"
+  | "error"
+  | "disconnected";
+
+export interface FfConnection {
+  owner_id: string;
+  provider: string;
+  context_id: string | null;
+  live_session_id: string | null;
+  status: FfConnectionStatus;
+  ff_user_label: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // One turn in a lead's Furnished Finder conversation.
 export type LeadMessageDirection = "in" | "out";
 

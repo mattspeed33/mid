@@ -23,6 +23,12 @@ import { disconnectGmailAction, startGmailConnect } from "@/actions/gmail";
 import { updateLeaseTemplate } from "@/actions/leases";
 import { previewFirstResponse } from "@/actions/leads";
 import {
+  disconnectFf,
+  finishFfConnect,
+  startFfConnect,
+  type FfStatus,
+} from "@/actions/ff-connect";
+import {
   EMAIL_VARIABLES,
   SAMPLE_CONTEXT,
   renderTemplate,
@@ -74,6 +80,7 @@ export function SettingsView({
   leaseBody,
   entityStripeStatus,
   leadIngestAddress,
+  ffStatus,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
@@ -83,6 +90,7 @@ export function SettingsView({
   leaseBody: string;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
   leadIngestAddress: string | null;
+  ffStatus: FfStatus;
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
@@ -94,6 +102,8 @@ export function SettingsView({
     null,
   );
   const [previewing, setPreviewing] = useState(false);
+  const [ffLiveUrl, setFfLiveUrl] = useState<string | null>(null);
+  const [ffBusy, setFfBusy] = useState(false);
   const [persona, setPersona] = useState(settings.kb_persona ?? "");
   const [policies, setPolicies] = useState(settings.kb_policies ?? "");
   const [faqs, setFaqs] = useState<KbFaq[]>(settings.kb_faqs ?? []);
@@ -121,6 +131,40 @@ export function SettingsView({
       console.error(e);
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function connectFf() {
+    setFfBusy(true);
+    try {
+      const r = await startFfConnect();
+      if (r.ok && r.liveViewUrl) setFfLiveUrl(r.liveViewUrl);
+      else setToast(r.error || "Couldn't start the connection.");
+    } finally {
+      setFfBusy(false);
+    }
+  }
+
+  async function finishFf() {
+    setFfBusy(true);
+    try {
+      const r = await finishFfConnect();
+      setFfLiveUrl(null);
+      if (r.ok) window.location.reload();
+      else setToast(r.error || "Couldn't finish connecting.");
+    } finally {
+      setFfBusy(false);
+    }
+  }
+
+  async function disconnectFfAction() {
+    setFfBusy(true);
+    try {
+      await disconnectFf();
+      window.location.reload();
+    } catch {
+      setToast("Couldn't disconnect.");
+      setFfBusy(false);
     }
   }
 
@@ -232,6 +276,54 @@ export function SettingsView({
             label: "AI & Pipeline",
             content: (
               <>
+                {/* Furnished Finder connection — the always-on agent runs off this. */}
+                <div className="card mb-3 p-4 text-[13px]">
+                  <div className="font-medium text-ink">Furnished Finder</div>
+                  {!ffStatus.configured ? (
+                    <p className="mt-1 text-[12px] text-muted">
+                      Connecting Furnished Finder isn&apos;t available yet (the
+                      browser service isn&apos;t configured).
+                    </p>
+                  ) : ffStatus.status === "connected" ? (
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <span className="text-muted">
+                        <span className="text-income">● Connected</span>
+                        {ffStatus.label ? ` as ${ffStatus.label}` : ""} — the
+                        agent imports your inbox and replies automatically.
+                        {ffStatus.lastSyncedAt
+                          ? ` Last sync ${new Date(ffStatus.lastSyncedAt).toLocaleString()}.`
+                          : ""}
+                      </span>
+                      <button
+                        onClick={disconnectFfAction}
+                        disabled={ffBusy}
+                        className="shrink-0 rounded-md border border-line px-2.5 py-1 text-[12px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+                      >
+                        Disconnect
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <span className="text-muted">
+                        {ffStatus.status === "expired"
+                          ? "⚠ Your Furnished Finder session expired — reconnect to resume."
+                          : "Log in once and the agent runs for you 24/7 — no laptop needed."}
+                      </span>
+                      <button
+                        onClick={connectFf}
+                        disabled={ffBusy}
+                        className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        {ffBusy
+                          ? "Opening…"
+                          : ffStatus.status === "expired"
+                            ? "Reconnect"
+                            : "Connect Furnished Finder"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <p className="mb-3 text-[12px] text-muted">
                   How the AI handles new leads: enrich, score, and draft your
                   first response. Pick how much it does on its own.
@@ -863,6 +955,40 @@ export function SettingsView({
           },
         ]}
       />
+      {ffLiveUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-surface shadow-pop">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <div className="text-[13px] text-ink">
+                Log into Furnished Finder below, then click{" "}
+                <span className="font-medium">I&apos;m logged in</span>.
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={finishFf}
+                  disabled={ffBusy}
+                  className="btn btn-primary disabled:opacity-50"
+                >
+                  {ffBusy ? "Saving…" : "I'm logged in"}
+                </button>
+                <button
+                  onClick={() => setFfLiveUrl(null)}
+                  className="rounded-md border border-line px-2.5 py-1 text-[12px] text-muted hover:text-ink"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={ffLiveUrl}
+              title="Furnished Finder login"
+              className="flex-1 border-0"
+              sandbox="allow-forms allow-scripts allow-same-origin allow-popups"
+              allow="clipboard-read; clipboard-write"
+            />
+          </div>
+        </div>
+      )}
       <RecordToast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );

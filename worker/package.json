@@ -1,0 +1,16 @@
+{
+  "name": "modernova-ff-worker",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Always-on, multi-tenant Furnished Finder worker. Loops every connected owner, attaches to their Browserbase context, imports their inbox, and posts the AI's queued replies.",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "once": "node src/index.mjs --once"
+  },
+  "dependencies": {
+    "@browserbasehq/sdk": "^2.14.0",
+    "@supabase/supabase-js": "^2.108.1",
+    "playwright-core": "^1.50.0"
+  }
+}
