@@ -560,6 +560,8 @@ export interface Lead {
   asked_discount: number | null;
   auto_engage: boolean; // false = imported, AI idle until the operator engages
   imported_at: string | null; // set when pulled in via the FF inbox import
+  archived: boolean; // set aside, hidden from the pipeline
+  archived_at: string | null;
 
   created_at: string;
   updated_at: string;

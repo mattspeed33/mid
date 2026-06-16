@@ -7,13 +7,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 const VIEWS = [
   { value: "", label: "Board" },
   { value: "list", label: "List" },
+  { value: "archived", label: "Archived" },
 ] as const;
 
 export function PipelineViewToggle() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const current = params.get("view") === "list" ? "list" : "";
+  const v = params.get("view");
+  const current = v === "list" ? "list" : v === "archived" ? "archived" : "";
 
   function select(value: string) {
     const next = new URLSearchParams(params.toString());

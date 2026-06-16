@@ -4,7 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
 import { desiredRange, tierTone } from "@/lib/lead-format";
-import { convertLeadToReservation, moveLeadStage } from "@/actions/leads";
+import {
+  convertLeadToReservation,
+  moveLeadStage,
+  setLeadArchived,
+} from "@/actions/leads";
 import {
   approveQueuedReply,
   engageLead,
@@ -304,6 +308,14 @@ export function LeadDetail({
             </button>
           )}
         </section>
+
+        <button
+          onClick={() => run(() => setLeadArchived(lead.id, !lead.archived))}
+          disabled={pending}
+          className="self-start text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:opacity-50"
+        >
+          {lead.archived ? "↩ Unarchive lead" : "✦ Archive lead"}
+        </button>
       </aside>
     </div>
   );

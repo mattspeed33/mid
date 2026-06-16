@@ -30,11 +30,19 @@ export function LeadCard({
 
   return (
     <div
-      className={`card p-3 ${lead.needs_attention ? "ring-1 ring-warm/40" : ""}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", lead.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      className={`card cursor-grab p-3 active:cursor-grabbing ${
+        lead.needs_attention ? "ring-1 ring-warm/40" : ""
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <Link
           href={`/leads/${lead.id}`}
+          draggable={false}
           className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink hover:text-accent"
         >
           {lead.guest_name || "Unknown guest"}

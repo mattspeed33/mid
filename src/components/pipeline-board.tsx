@@ -1,7 +1,12 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LeadCard } from "@/components/lead-card";
 import { Badge } from "@/components/status";
 import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
+import { moveLeadStage } from "@/actions/leads";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -9,8 +14,8 @@ import {
   type LeadStage,
 } from "@/lib/types";
 
-// The pipeline. Board = a Kanban column per stage (the product's home screen);
-// list = a flat scannable table. Both link into the lead detail.
+// The pipeline. Board = a Kanban column per stage with drag-and-drop; list = a
+// flat scannable table. Both link into the lead detail.
 export function PipelineBoard({
   leads,
   view,
@@ -18,9 +23,22 @@ export function PipelineBoard({
 }: {
   leads: Lead[];
   view: "board" | "list";
-  propName: Map<string, string>;
+  propName: Record<string, string>;
 }) {
   if (view === "list") return <PipelineList leads={leads} propName={propName} />;
+  return <KanbanBoard leads={leads} propName={propName} />;
+}
+
+function KanbanBoard({
+  leads,
+  propName,
+}: {
+  leads: Lead[];
+  propName: Record<string, string>;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [overStage, setOverStage] = useState<LeadStage | null>(null);
 
   const byStage = new Map<LeadStage, Lead[]>();
   for (const s of LEAD_STAGES) byStage.set(s, []);
@@ -31,11 +49,26 @@ export function PipelineBoard({
     (s) => s !== "lost" || (byStage.get(s)?.length ?? 0) > 0,
   );
 
+  function dropOn(stage: LeadStage, leadId: string) {
+    setOverStage(null);
+    if (!leadId) return;
+    // No-op if dropped on the column it already lives in.
+    const lead = leads.find((l) => l.id === leadId);
+    if (!lead || lead.stage === stage) return;
+    start(async () => {
+      await moveLeadStage(leadId, stage);
+      router.refresh();
+    });
+  }
+
   return (
-    <div className="-mx-8 overflow-x-auto px-8 pb-4">
+    <div
+      className={`-mx-8 overflow-x-auto px-8 pb-4 ${pending ? "opacity-70" : ""}`}
+    >
       <div className="flex gap-3" style={{ minWidth: "min-content" }}>
         {stages.map((stage) => {
           const items = byStage.get(stage) ?? [];
+          const isOver = overStage === stage;
           return (
             <section key={stage} className="flex w-72 shrink-0 flex-col">
               <div className="mb-2 flex items-center justify-between px-1">
@@ -46,10 +79,25 @@ export function PipelineBoard({
                   {items.length}
                 </span>
               </div>
-              <div className="flex flex-col gap-2 rounded-lg bg-surface-2/40 p-2">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (overStage !== stage) setOverStage(stage);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  dropOn(stage, e.dataTransfer.getData("text/plain"));
+                }}
+                className="flex min-h-[120px] flex-1 flex-col gap-2 rounded-lg p-2 transition-colors"
+                style={{
+                  background: isOver ? "#F1EADC" : "rgba(241,234,220,0.4)",
+                  outline: isOver ? "1.5px dashed #C9A98E" : "1.5px dashed transparent",
+                }}
+              >
                 {items.length === 0 ? (
                   <p className="px-1 py-6 text-center text-[12px] text-faint">
-                    —
+                    {isOver ? "Drop here" : "—"}
                   </p>
                 ) : (
                   items.map((l) => (
@@ -57,7 +105,7 @@ export function PipelineBoard({
                       key={l.id}
                       lead={l}
                       propertyName={
-                        l.property_id ? propName.get(l.property_id) ?? null : null
+                        l.property_id ? propName[l.property_id] ?? null : null
                       }
                     />
                   ))
@@ -76,7 +124,7 @@ function PipelineList({
   propName,
 }: {
   leads: Lead[];
-  propName: Map<string, string>;
+  propName: Record<string, string>;
 }) {
   return (
     <section className="card overflow-hidden">
@@ -119,7 +167,7 @@ function PipelineList({
                 {LEAD_STAGE_LABELS[l.stage]}
               </td>
               <td className="px-4 py-2 text-muted">
-                {l.property_id ? propName.get(l.property_id) ?? "—" : "—"}
+                {l.property_id ? propName[l.property_id] ?? "—" : "—"}
               </td>
               <td className="px-4 py-2 tabular-nums text-muted">
                 {desiredRange(l.desired_check_in, l.desired_check_out) || "—"}

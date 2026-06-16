@@ -1,4 +1,8 @@
-import { listLeads, getLeadIngestAddress } from "@/actions/leads";
+import {
+  listLeads,
+  listArchivedLeads,
+  getLeadIngestAddress,
+} from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
 import { PageHeader } from "@/components/page-header";
@@ -15,14 +19,15 @@ export default async function PipelinePage({
   searchParams: Promise<{ view?: string }>;
 }) {
   const { view: viewParam } = await searchParams;
+  const archivedView = viewParam === "archived";
   const view = viewParam === "list" ? "list" : "board";
 
   const [leads, properties, settings] = await Promise.all([
-    listLeads(),
+    archivedView ? listArchivedLeads() : listLeads(),
     listProperties(),
     getSettings(),
   ]);
-  const propName = new Map(properties.map((p) => [p.id, p.name]));
+  const propName = Object.fromEntries(properties.map((p) => [p.id, p.name]));
 
   const active = leads.filter((l) => l.stage !== "lost");
   const aTier = active.filter((l) => l.score_tier === "A").length;
@@ -44,7 +49,15 @@ export default async function PipelinePage({
       />
 
       <div className="mt-6">
-        {leads.length === 0 ? (
+        {archivedView ? (
+          leads.length === 0 ? (
+            <div className="card border-dashed py-16 text-center text-[14px] text-muted">
+              No archived leads.
+            </div>
+          ) : (
+            <PipelineBoard leads={leads} view="list" propName={propName} />
+          )
+        ) : leads.length === 0 ? (
           <EmptyPipeline ingestAddress={await getLeadIngestAddress()} />
         ) : (
           <PipelineBoard leads={leads} view={view} propName={propName} />
