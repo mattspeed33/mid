@@ -346,7 +346,17 @@ export function SettingsView({
                       <option value="auto">Auto — AI sends on its own</option>
                     </select>
                   </FieldRow>
+                  <FieldRow icon="mail" label="Email me about new leads">
+                    <Toggle
+                      checked={s.notify_new_leads}
+                      onChange={(v) => save("notify_new_leads", v)}
+                    />
+                  </FieldRow>
                 </Card>
+                <p className="mt-2 text-[12px] text-muted">
+                  Get an email the moment a new inquiry lands. Turn this off to run
+                  fully hands-off in Auto mode.
+                </p>
 
                 <Card className="mt-3">
                   <div className="mb-2 text-[13px] font-medium text-ink">

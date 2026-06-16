@@ -311,6 +311,7 @@ export interface Settings {
   ai_voice_sample: string | null;
   ai_signoff: string | null;
   lead_ingest_token: string | null; // FF email-forward capture token
+  notify_new_leads: boolean; // email the owner when a new lead is captured
   // Knowledge base — what the conversation AI answers + negotiates from.
   max_discount_pct: number | null; // e.g. 10 = up to 10% off list
   min_stay_nights: number | null;
@@ -349,6 +350,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ai_voice_sample: null,
   ai_signoff: null,
   lead_ingest_token: null,
+  notify_new_leads: true,
   max_discount_pct: null,
   min_stay_nights: null,
   max_vacancy_days: null,

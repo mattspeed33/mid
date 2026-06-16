@@ -14,7 +14,15 @@ import {
 import { draftResponseAI, extractFfEmailAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
 import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
-import { appOrigin, matchPropertyByName, newToken, portalUrl } from "@/lib/lead-context";
+import {
+  appOrigin,
+  loadOwnerSettings,
+  loadProperty,
+  matchPropertyByName,
+  newToken,
+  portalUrl,
+} from "@/lib/lead-context";
+import { notifyOwner } from "@/lib/notify";
 import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
@@ -189,6 +197,34 @@ export async function createLeadFromAgent(
   }
   await enrichAndScoreLead(leadId);
   await advanceConversation(leadId);
+
+  // Notify the owner a new lead landed (unless muted, e.g. in full-auto mode).
+  const settings = await loadOwnerSettings(ownerId);
+  if (settings.notify_new_leads !== false) {
+    const propName = row.property_id
+      ? (await loadProperty(ownerId, row.property_id))?.name ?? null
+      : null;
+    const dates = row.desired_check_in
+      ? `${row.desired_check_in} → ${row.desired_check_out ?? "?"}`
+      : null;
+    const text = [
+      `New lead from ${row.guest_name || "a guest"} via ${row.source}.`,
+      "",
+      propName ? `Property: ${propName}` : null,
+      dates ? `Dates: ${dates}` : null,
+      row.inquiry_message ? `\n"${row.inquiry_message.slice(0, 300)}"` : null,
+      "",
+      `Review the lead:\n${origin}/leads/${leadId}`,
+    ]
+      .filter((l) => l !== null)
+      .join("\n");
+    await notifyOwner(
+      ownerId,
+      settings,
+      `New lead — ${row.guest_name || "guest"}`,
+      text,
+    );
+  }
 
   return { leadId, portalUrl: portalUrl(origin, tok) };
 }
