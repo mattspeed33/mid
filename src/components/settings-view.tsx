@@ -240,9 +240,13 @@ export function SettingsView({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-8 py-8">
-      <h1 className="mb-1 text-[15px] font-semibold text-ink">Settings</h1>
-      <p className="mb-5 text-[13px] text-muted">
+    <div className="terra-fade mx-auto max-w-3xl px-10 pb-20 pt-9">
+      <div className="eyebrow flex items-center justify-between">
+        <span>Nº 09 · Settings</span>
+        <span>Business defaults</span>
+      </div>
+      <h1 className="mb-1 mt-3.5 font-serif text-[32px] font-semibold">Settings</h1>
+      <p className="mb-5 text-[15px] text-muted">
         Business defaults that the rest of the app reads from.
       </p>
 

@@ -13,11 +13,11 @@ export type StatusTone =
   | "neutral";
 
 const GLYPH_COLOR: Record<StatusTone, { bg: string; fg: string }> = {
-  success: { bg: "oklch(0.94 0.06 158)", fg: "oklch(0.5 0.13 158)" },
-  negative: { bg: "oklch(0.95 0.004 262)", fg: "oklch(0.55 0.012 262)" },
-  info: { bg: "oklch(0.95 0.05 262)", fg: "oklch(0.55 0.16 262)" },
-  pending: { bg: "oklch(0.95 0.06 70)", fg: "oklch(0.56 0.13 70)" },
-  neutral: { bg: "oklch(0.95 0.004 262)", fg: "oklch(0.5 0.012 262)" },
+  success: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
+  negative: { bg: "#F7E7DD", fg: "#B5503B" }, // loss
+  info: { bg: "#EFEAF6", fg: "#6F5896" }, // purple
+  pending: { bg: "#FBEFC9", fg: "#8A6D1F" }, // amber
+  neutral: { bg: "#F1EADC", fg: "#8A8072" }, // cream
 };
 
 export function StatusIcon({
@@ -89,12 +89,12 @@ export type BadgeTone =
   | "neutral";
 
 const BADGE: Record<BadgeTone, { bg: string; fg: string }> = {
-  success: { bg: "oklch(0.94 0.06 158)", fg: "oklch(0.45 0.12 158)" },
-  info: { bg: "var(--color-accent-soft)", fg: "oklch(0.45 0.15 262)" },
-  warm: { bg: "oklch(0.95 0.06 30)", fg: "oklch(0.5 0.16 30)" },
-  income: { bg: "oklch(0.94 0.06 158)", fg: "oklch(0.45 0.12 158)" },
-  expense: { bg: "oklch(0.95 0.06 25)", fg: "oklch(0.5 0.16 25)" },
-  neutral: { bg: "var(--color-surface-2)", fg: "var(--color-muted)" },
+  success: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
+  info: { bg: "#EFEAF6", fg: "#6F5896" }, // purple
+  warm: { bg: "#FBEFC9", fg: "#8A6D1F" }, // amber
+  income: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
+  expense: { bg: "#F7E7DD", fg: "#B5503B" }, // loss
+  neutral: { bg: "#F1EADC", fg: "#8A8072" }, // cream
 };
 
 export function Badge({

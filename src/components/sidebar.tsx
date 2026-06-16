@@ -82,16 +82,35 @@ export function Sidebar({
   }, []);
 
   return (
-    <aside className="sticky top-0 flex h-screen shrink-0 self-start flex-col overflow-y-auto border-r border-line bg-sidebar px-2.5 py-4 w-56">
+    <aside
+      className="sticky top-0 flex h-screen w-[248px] shrink-0 self-start flex-col overflow-y-auto border-r border-line-strong bg-sidebar px-4 py-5"
+      style={{
+        backgroundImage:
+          "radial-gradient(circle, rgba(120,107,82,0.18) 1.1px, transparent 1.4px)",
+        backgroundSize: "22px 22px",
+        backgroundPosition: "-1px -1px",
+      }}
+    >
       <div className="px-2 pb-5 pt-1">
-        <div className="text-[14px] font-semibold tracking-tight text-sidebar-ink-active">
+        <div className="font-serif text-[23px] font-semibold leading-none tracking-tight text-sidebar-ink-active">
           {brand.name}
         </div>
-        <div className="mt-0.5 text-[11px] text-sidebar-ink">
+        <div className="mt-1.5 text-[12.5px] text-faint">
           {brand.subtitle}
         </div>
       </div>
-      <nav className="flex flex-col gap-px">
+      {/* Search → command palette */}
+      <button
+        onClick={() => window.dispatchEvent(new Event("palette:open"))}
+        className="mx-1 mb-3.5 flex items-center gap-2.5 rounded-[10px] border border-line-strong bg-[#FBF7EF] px-3 py-2 text-[13.5px] text-faint transition-colors hover:border-faint"
+      >
+        <span className="text-[14px]">⌕</span>
+        <span>Search</span>
+        <span className="ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-faint">
+          ⌘K
+        </span>
+      </button>
+      <nav className="flex flex-col gap-0.5">
         {NAV.map(({ href, label, icon: Icon, exact }) => {
           const active = exact
             ? pathname === href
@@ -102,14 +121,14 @@ export function Sidebar({
               href={href}
               aria-current={active ? "page" : undefined}
               className={[
-                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
+                "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
                 active
-                  ? "bg-surface font-medium text-accent shadow-card"
-                  : "text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
+                  ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
+                  : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
               ].join(" ")}
               style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
             >
-              <Icon className="h-[15px] w-[15px] shrink-0 opacity-90" />
+              <Icon className="h-[18px] w-[18px] shrink-0" />
               {label}
               {href === "/inbox" && <NavBadge count={unread} />}
             </Link>
@@ -122,14 +141,14 @@ export function Sidebar({
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}
           className={[
-            "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
+            "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
             settingsActive
-              ? "bg-surface font-medium text-accent shadow-card"
-              : "text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
+              ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
+              : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
           ].join(" ")}
           style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
         >
-          <SettingsIcon className="h-[15px] w-[15px] shrink-0 opacity-90" />
+          <SettingsIcon className="h-[18px] w-[18px] shrink-0" />
           Settings
         </Link>
         <div className="mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-sidebar-ink">
@@ -149,7 +168,7 @@ function NavBadge({ count }: { count: number }) {
   return (
     <span
       aria-label={`${count} unread`}
-      className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white"
+      className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-line-strong px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-faint"
     >
       {count > 99 ? "99+" : count}
     </span>

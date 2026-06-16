@@ -300,6 +300,7 @@ export function PropertyDetail({
   return (
     <div className="flex min-h-full flex-col">
       <RecordTopBar
+        eyebrow="Property record"
         parent={{ label: "Properties", href: "/properties" }}
         title={p.name}
         nav={nav}

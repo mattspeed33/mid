@@ -21,6 +21,7 @@ export default async function PropertiesPage() {
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
       <PageHeader
+        eyebrow="Nº 05 · Properties"
         title="Properties"
         meta={`${properties.length} ${properties.length === 1 ? "unit" : "units"}`}
         action={

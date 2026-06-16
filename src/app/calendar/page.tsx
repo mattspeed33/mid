@@ -15,7 +15,11 @@ export default async function CalendarPage() {
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
       <div className="mb-6">
-        <PageHeader title="Calendar" action={<SyncButton />} />
+        <PageHeader
+          eyebrow="Nº 03 · Calendar"
+          title="Calendar"
+          action={<SyncButton />}
+        />
       </div>
       <CalendarView reservations={reservations} properties={properties} />
     </div>

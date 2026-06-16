@@ -202,11 +202,21 @@ export function LeadDetail({
               {lead.employer && <Badge tone="neutral">{lead.employer}</Badge>}
             </div>
             {reasons.length > 0 && (
-              <ul className="mt-3 list-disc space-y-1 pl-5 text-[12px] text-muted">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {reasons.map((r, i) => (
-                  <li key={i}>{r}</li>
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[11.5px] font-semibold"
+                    style={{ background: "#E7ECE2", color: "#5C7355" }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ background: "#5C7355" }}
+                    />
+                    {r}
+                  </span>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         )}
@@ -300,19 +310,40 @@ export function LeadDetail({
 }
 
 function Bubble({ m }: { m: LeadMessage }) {
-  const inbound = m.direction === "in";
+  const ai = m.direction === "out";
   return (
-    <div className={`flex ${inbound ? "justify-start" : "justify-end"}`}>
+    <div className={`flex ${ai ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[80%] rounded-lg px-3 py-2 text-[13px] leading-relaxed ${
-          inbound ? "bg-app text-ink" : "bg-accent-soft text-ink"
-        }`}
+        className="flex max-w-[600px] flex-col"
+        style={{ alignItems: ai ? "flex-end" : "flex-start" }}
       >
-        <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-faint">
-          <span>{inbound ? "Traveler" : m.ai_generated ? "AI (you)" : "You"}</span>
-          {!inbound && !m.posted_at && <span className="text-warm">· queued</span>}
+        <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
+          <span>{ai ? (m.ai_generated ? "Modernova AI" : "You") : "Traveler"}</span>
+          {ai && !m.posted_at && (
+            <span style={{ color: "#8A6D1F" }}>· queued</span>
+          )}
         </div>
-        <p className="whitespace-pre-wrap">{m.body}</p>
+        <div
+          className="whitespace-pre-wrap px-[18px] py-[15px] text-[14.5px] leading-[1.6]"
+          style={
+            ai
+              ? {
+                  background: "linear-gradient(135deg,#C77E54,#B65A36)",
+                  color: "#fff",
+                  borderRadius: "18px 18px 6px 18px",
+                  boxShadow: "0 8px 22px -12px rgba(182,90,54,0.5)",
+                }
+              : {
+                  background: "#fff",
+                  color: "#2B2620",
+                  border: "1px solid #ECE3D2",
+                  borderRadius: "18px 18px 18px 6px",
+                  boxShadow: "0 1px 3px rgba(43,38,32,0.05)",
+                }
+          }
+        >
+          {m.body}
+        </div>
       </div>
     </div>
   );

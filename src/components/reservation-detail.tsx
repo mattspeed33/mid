@@ -341,6 +341,7 @@ export function ReservationDetail({
   return (
     <div className="flex min-h-full flex-col">
       <RecordTopBar
+        eyebrow="Reservation"
         parent={{ label: "Reservations", href: "/reservations" }}
         title={title}
         nav={nav}

@@ -1,15 +1,25 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Newsreader, Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { Sidebar } from "@/components/sidebar";
+import { CommandPalette } from "@/components/command-palette";
 import { getSettings } from "@/actions/settings";
 import { unreadThreadCount } from "@/actions/inbox";
 
-const inter = Inter({
-  variable: "--font-inter",
+// Terra journal theme: Newsreader (serif) for display/headings + Hanken Grotesk
+// (sans) for UI/body.
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+});
+const hanken = Hanken_Grotesk({
+  variable: "--font-hanken",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -30,7 +40,10 @@ export default async function RootLayout({
   const inboxUnread = userId ? await unreadThreadCount() : 0;
   return (
     <ClerkProvider>
-      <html lang="en" className={`${inter.variable} h-full`}>
+      <html
+        lang="en"
+        className={`${newsreader.variable} ${hanken.variable} h-full`}
+      >
         <body className="flex min-h-full">
           {settings ? (
             <>
@@ -42,6 +55,7 @@ export default async function RootLayout({
                 inboxUnread={inboxUnread}
               />
               <main className="flex-1 overflow-x-hidden">{children}</main>
+              <CommandPalette />
             </>
           ) : (
             <main className="flex min-h-full flex-1 items-center justify-center">

@@ -1,56 +1,56 @@
 @import "tailwindcss";
 
 /*
-  Modernova design tokens — light, airy product UI. White cards lift off a faintly
-  tinted background with a soft ambient wash; rounded surfaces, gentle shadows,
-  pastel status accents. Color appears with purpose: status (success/info/warm),
-  income/expense, entity/platform, interactive + selection. OKLCH throughout; no
-  pure #000. Declared in @theme so Tailwind emits the variables and utilities.
+  Modernova — "Terra" journal theme. A Leuchtturm1917-style dotted journal: warm
+  paper carrying a dot grid, white cards floating above it, serif display type
+  (Newsreader) over a grotesk UI (Hanken), terracotta accent, sage/amber/purple
+  status colors. Semantic tokens declared in @theme so every component reskins at
+  once. Exact hex values from the design handoff.
 */
 @theme {
-  --color-app: oklch(0.984 0.004 255); /* page bg, faint cool */
-  --color-surface: oklch(1 0 0); /* white cards */
-  --color-surface-2: oklch(0.976 0.004 255); /* inset / subtle fill */
-  --color-hover: oklch(0.965 0.005 255); /* row / control hover */
-  --color-selected: oklch(0.95 0.03 262); /* selected tint */
+  --color-app: #eae3d2; /* paper — carries the dot grid */
+  --color-surface: #ffffff; /* white cards / bubbles / inputs */
+  --color-surface-2: #f1eadc; /* soft cream — chips, segmented rails, badges */
+  --color-hover: #fbf6ee; /* row / control hover, active nav pill */
+  --color-selected: #fbf6ee; /* selected tint */
 
-  /* Sidebar — light soft panel, slightly deeper than the page. */
-  --color-sidebar: oklch(0.969 0.004 255);
-  --color-sidebar-hover: oklch(0.95 0.006 255);
-  --color-sidebar-ink: oklch(0.46 0.012 262);
-  --color-sidebar-ink-active: oklch(0.3 0.02 262);
+  /* Sidebar — fainter paper panel. */
+  --color-sidebar: #f0e9da;
+  --color-sidebar-hover: rgba(43, 38, 32, 0.05);
+  --color-sidebar-ink: #6b6358;
+  --color-sidebar-ink-active: #2b2620;
 
-  --color-ink: oklch(0.26 0.012 262); /* primary text */
-  --color-muted: oklch(0.5 0.012 262); /* secondary labels */
-  --color-faint: oklch(0.55 0.011 262); /* metadata — AA on app/surface (4.6:1) */
+  --color-ink: #2b2620; /* primary text, dark buttons */
+  --color-muted: #6b6358; /* body / secondary text */
+  --color-faint: #9c9285; /* labels, timestamps, tertiary */
 
-  --color-line: oklch(0.93 0.004 255); /* hairline divider */
-  --color-line-strong: oklch(0.88 0.005 255); /* control borders */
+  --color-line: #ece3d2; /* hairline divider / card border */
+  --color-line-strong: #e6dcc9; /* control borders */
 
-  --color-accent: oklch(0.55 0.17 262); /* friendly blue: interactive + selection — AA (4.7:1) */
-  --color-accent-soft: oklch(0.95 0.045 262); /* soft accent pill bg */
-  --color-accent-strong: oklch(0.47 0.17 262); /* accent text on accent-soft bg — AA (6:1) */
-  --color-ink-btn: oklch(0.28 0.014 262); /* dark primary button fill */
-  --color-ink-btn-hover: oklch(0.34 0.014 262);
+  --color-accent: #b65a36; /* terracotta — active nav/tabs, links, AI */
+  --color-accent-soft: #f7e7dd; /* soft terracotta pill bg */
+  --color-accent-strong: #b65a36; /* terracotta text */
+  --color-ink-btn: #2b2620; /* dark ink button fill */
+  --color-ink-btn-hover: #3a342c;
 
-  --color-income: oklch(0.535 0.13 158); /* green — meaning only — AA (4.6:1) */
-  --color-income-strong: oklch(0.51 0.13 158); /* income text on income/10 tint — AA */
-  --color-expense: oklch(0.57 0.18 25); /* red — meaning only — AA (4.7:1) */
-  --color-expense-strong: oklch(0.55 0.18 25); /* expense text on expense/10 tint — AA */
-  --color-warm: oklch(0.57 0.19 30); /* coral — highlighted/headline stat — AA (4.7:1) */
-  --color-entity-a: oklch(0.55 0.13 285); /* Auto Nova */
-  --color-entity-b: oklch(0.56 0.11 215); /* Novus Holdings */
+  --color-income: #5c7355; /* sage — "AI handled", positive money, booked */
+  --color-income-strong: #5c7355;
+  --color-expense: #b5503b; /* loss — negative money */
+  --color-expense-strong: #b5503b;
+  --color-warm: #a6791f; /* amber — "paused / needs you", internal notes */
+  --color-entity-a: #8c6fb0; /* purple — direct channel / entity */
+  --color-entity-b: #5c7355; /* sage */
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, "Times New Roman", serif;
+  --ease-out-quint: cubic-bezier(0.2, 0.7, 0.2, 1); /* Terra easing */
 
-  --radius: 12px; /* cards / surfaces */
-  --radius-sm: 8px; /* controls / inputs / pills */
+  --radius: 16px; /* cards / surfaces */
+  --radius-sm: 10px; /* controls / inputs / pills */
 
   --shadow-card:
-    0 1px 2px oklch(0.3 0.03 262 / 0.05), 0 2px 8px oklch(0.3 0.03 262 / 0.04);
-  --shadow-pop:
-    0 4px 16px oklch(0.3 0.03 262 / 0.12), 0 1px 3px oklch(0.3 0.03 262 / 0.06);
+    0 1px 2px rgba(43, 38, 32, 0.04), 0 1px 3px rgba(43, 38, 32, 0.05);
+  --shadow-pop: 0 16px 34px -18px rgba(43, 38, 32, 0.3);
 
   /* Semantic z-index scale (low → high): dropdown < sticky < toast < tooltip. */
   --z-dropdown: 10;
@@ -61,46 +61,80 @@
 
 html,
 body {
-  background: var(--color-app);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Soft ambient wash: a cool glow top-right, a warm one bottom-left. Fixed,
-   behind everything, never intercepts pointer events. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      55% 45% at 100% 0%,
-      oklch(0.7 0.13 262 / 0.06),
-      transparent 70%
-    ),
-    radial-gradient(
-      45% 40% at 0% 100%,
-      oklch(0.75 0.12 30 / 0.05),
-      transparent 70%
-    );
+/* The signature dotted-journal surface — warm paper carrying a dot grid. Fixed so
+   it stays put as panels scroll; transparent panels let the dots read through,
+   white cards/bubbles sit above. */
+body {
+  background-color: var(--color-app);
+  background-image: radial-gradient(
+    circle,
+    rgba(120, 107, 82, 0.22) 1.1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+  background-attachment: fixed;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  body::before {
-    transition: opacity 200ms var(--ease-out-quint);
-  }
-}
-
-/* Headings: tight tracking, never display sizes (product register). */
+/* Display / headings use the serif (Newsreader); tight tracking at large sizes. */
 h1,
 h2,
-h3 {
-  letter-spacing: -0.011em;
+h3,
+h4 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* "Plate stamp" eyebrow label — Nº 02 · INBOX. */
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #b0a693;
+}
+
+/* Terra screen-enter animations. */
+@keyframes terraFade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes terraSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes terraPalette {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.terra-fade {
+  animation: terraFade 0.45s var(--ease-out-quint);
 }
 
 /* Tabular figures for money/date columns. */
@@ -194,7 +228,23 @@ h3 {
 }
 
 ::selection {
-  background: oklch(0.58 0.17 262 / 0.16);
+  background: rgba(182, 90, 54, 0.16);
+}
+
+/* Warm paper scrollbars. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d8cdb8;
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c9bca2;
+  background-clip: content-box;
 }
 
 @media (prefers-reduced-motion: reduce) {

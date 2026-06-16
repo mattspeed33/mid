@@ -26,11 +26,13 @@ export function RecordTopBar({
   title,
   nav,
   favoriteKey,
+  eyebrow,
 }: {
   parent: { label: string; href: string };
   title: string;
   nav?: { index: number; total: number; prevHref?: string; nextHref?: string };
   favoriteKey?: string;
+  eyebrow?: string;
 }) {
   const router = useRouter();
 
@@ -64,6 +66,9 @@ export function RecordTopBar({
 
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-5">
+      {eyebrow && (
+        <span className="eyebrow mr-1.5 hidden sm:inline">{eyebrow}</span>
+      )}
       <Link
         href={parent.href}
         className="text-[13px] text-muted transition-colors hover:text-ink"

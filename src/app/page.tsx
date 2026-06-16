@@ -30,6 +30,7 @@ export default async function PipelinePage({
   return (
     <div className="mx-auto max-w-[1400px] px-8 py-8">
       <PageHeader
+        eyebrow="Nº 01 · Pipeline"
         title="Pipeline"
         action={
           <div className="flex items-center gap-3">

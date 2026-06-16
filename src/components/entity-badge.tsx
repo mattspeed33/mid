@@ -32,7 +32,7 @@ export function EntityBadge({
 const STATUS_COLOR: Record<PropertyStatus, string> = {
   Active: "var(--color-income)",
   Inactive: "var(--color-faint)",
-  Renovation: "oklch(0.6 0.13 70)", // amber
+  Renovation: "var(--color-warm)", // amber
 };
 
 export function StatusBadge({ status }: { status: PropertyStatus }) {
