@@ -1,41 +1,21 @@
 import { notFound } from "next/navigation";
-import { getPortalLead, markPortalOpened } from "@/actions/leads";
+import { getPortalData } from "@/actions/portal";
+import { PortalBooking } from "@/components/portal-booking";
 
 export const dynamic = "force-dynamic";
 
-// Public tenant portal (token-scoped, no login). Phase 1: this is the landing the
-// AI's first response links to — opening it advances the lead to "Portal Opened".
-// Phase 2 fills this with the guided conversion sequence (review → screen → sign →
-// deposit → autopay).
+// Public tenant booking portal (token-scoped, no login). The AI's replies link
+// here. The tenant picks a property, enters dates, reads the details, and submits
+// a booking request. (Marking the lead "Portal Opened" happens client-side on
+// mount — it's a write/revalidate, which can't run during render.)
 export default async function PortalPage({
   params,
 }: {
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const lead = await getPortalLead(token);
-  if (!lead) notFound();
+  const data = await getPortalData(token);
+  if (!data) notFound();
 
-  // Record the open (advances stage; idempotent on repeat visits).
-  await markPortalOpened(token);
-
-  const name = lead.guest_name?.split(" ")[0] || "there";
-
-  return (
-    <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-6 text-center">
-      <div className="card w-full p-8">
-        <div className="mb-3 text-[28px]">👋</div>
-        <h1 className="text-[16px] font-semibold text-ink">
-          Hi {name}, welcome!
-        </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted">
-          Thanks for your interest. Your host has your inquiry and will be in
-          touch with next steps — screening, your lease, and securing the dates.
-        </p>
-        <p className="mt-4 text-[12px] text-faint">
-          You can keep this link; everything for your stay will live here.
-        </p>
-      </div>
-    </div>
-  );
+  return <PortalBooking data={data} token={token} />;
 }
