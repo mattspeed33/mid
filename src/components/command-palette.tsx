@@ -9,14 +9,15 @@ import { useRouter } from "next/navigation";
 type Item = { label: string; kind: string; glyph: string; href: string };
 
 const SCREENS: Item[] = [
-  { label: "Pipeline", kind: "Screen", glyph: "▦", href: "/" },
-  { label: "Inbox", kind: "Screen", glyph: "✉", href: "/inbox" },
-  { label: "Calendar", kind: "Screen", glyph: "▤", href: "/calendar" },
-  { label: "Reservations", kind: "Screen", glyph: "▣", href: "/reservations" },
-  { label: "Properties", kind: "Screen", glyph: "⌂", href: "/properties" },
-  { label: "Automations", kind: "Screen", glyph: "⚡", href: "/automations" },
-  { label: "Insights", kind: "Screen", glyph: "◫", href: "/insights" },
-  { label: "Transactions", kind: "Screen", glyph: "⇄", href: "/transactions" },
+  { label: "Home", kind: "Grow", glyph: "⌂", href: "/" },
+  { label: "Pipeline", kind: "Grow", glyph: "▦", href: "/pipeline" },
+  { label: "Inbox", kind: "Grow", glyph: "✉", href: "/inbox" },
+  { label: "Automations", kind: "Grow", glyph: "⚡", href: "/automations" },
+  { label: "Reservations", kind: "Operate", glyph: "▣", href: "/reservations" },
+  { label: "Calendar", kind: "Operate", glyph: "▤", href: "/calendar" },
+  { label: "Properties", kind: "Operate", glyph: "⌂", href: "/properties" },
+  { label: "Insights", kind: "Books", glyph: "◫", href: "/insights" },
+  { label: "Transactions", kind: "Books", glyph: "⇄", href: "/transactions" },
   { label: "Settings", kind: "Screen", glyph: "⚙", href: "/settings" },
 ];
 

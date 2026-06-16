@@ -54,7 +54,9 @@ export default async function RootLayout({
                 }}
                 inboxUnread={inboxUnread}
               />
-              <main className="flex-1 overflow-x-hidden">{children}</main>
+              <main className="app-main flex-1 overflow-x-hidden">
+                {children}
+              </main>
               <CommandPalette />
             </>
           ) : (

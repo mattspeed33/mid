@@ -35,9 +35,11 @@ export function LeadCard({
         e.dataTransfer.setData("text/plain", lead.id);
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`card cursor-grab p-3 active:cursor-grabbing ${
+      aria-label={`${lead.guest_name || "Lead"} — drag to move stage, or use the stage menu below`}
+      className={`card cursor-grab p-3 transition-shadow duration-150 hover:shadow-pop focus-within:ring-1 focus-within:ring-accent/50 active:cursor-grabbing ${
         lead.needs_attention ? "ring-1 ring-warm/40" : ""
       }`}
+      style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
     >
       <div className="flex items-start justify-between gap-2">
         <Link
