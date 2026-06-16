@@ -9,6 +9,28 @@ import type {
   MessageThread,
 } from "@/lib/types";
 
+// Find an existing inbox thread for a guest's email — used to link a lead's
+// Furnished Finder conversation to its manual inbox thread when the same guest
+// reaches out on another channel. Newest match wins; null if none / pre-migration.
+export async function findThreadIdForEmail(
+  email: string | null,
+): Promise<string | null> {
+  if (!email?.trim()) return null;
+  try {
+    const owner = await currentOwner();
+    const { data } = await supabase
+      .from("message_threads")
+      .select("id")
+      .eq("owner_id", owner)
+      .ilike("guest_email", email.trim())
+      .order("last_message_at", { ascending: false })
+      .limit(1);
+    return (data?.[0]?.id as string) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Threads, most-recent activity first. Fail-soft: returns [] before the
 // migration is applied so the inbox still renders.
 export async function listThreads(): Promise<MessageThread[]> {

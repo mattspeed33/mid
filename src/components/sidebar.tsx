@@ -10,16 +10,42 @@ import { refreshInbox, unreadThreadCount } from "@/actions/inbox";
 // background so a fresh reply lights the badge without opening the Inbox.
 const POLL_MS = 60_000;
 
-const NAV = [
-  { href: "/", label: "Pipeline", icon: PipelineIcon, exact: true },
-  { href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { href: "/calendar", label: "Calendar", icon: CalendarIcon },
-  { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
-  { href: "/properties", label: "Properties", icon: PropertiesIcon },
-  { href: "/automations", label: "Automations", icon: AutomationsIcon },
-  // Books / accounting — secondary to the pipeline (the personal-portfolio tools).
-  { href: "/insights", label: "Insights", icon: DashboardIcon },
-  { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
+// Nav is tiered so the product reads as one GTM tool: Grow is the core loop,
+// Operate is the booking back-office, and Books (accounting) is the walled-off
+// secondary, demoted to the bottom.
+const NAV_GROUPS: {
+  label: string;
+  items: {
+    href: string;
+    label: string;
+    icon: (p: { className?: string }) => React.ReactElement;
+    exact?: boolean;
+  }[];
+}[] = [
+  {
+    label: "Grow",
+    items: [
+      { href: "/", label: "Home", icon: HomeIcon, exact: true },
+      { href: "/pipeline", label: "Pipeline", icon: PipelineIcon },
+      { href: "/inbox", label: "Inbox", icon: InboxIcon },
+      { href: "/automations", label: "Automations", icon: AutomationsIcon },
+    ],
+  },
+  {
+    label: "Operate",
+    items: [
+      { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
+      { href: "/calendar", label: "Calendar", icon: CalendarIcon },
+      { href: "/properties", label: "Properties", icon: PropertiesIcon },
+    ],
+  },
+  {
+    label: "Books",
+    items: [
+      { href: "/insights", label: "Insights", icon: DashboardIcon },
+      { href: "/transactions", label: "Transactions", icon: TransactionsIcon },
+    ],
+  },
 ];
 
 export function Sidebar({
@@ -110,30 +136,37 @@ export function Sidebar({
           ⌘K
         </span>
       </button>
-      <nav className="flex flex-col gap-0.5">
-        {NAV.map(({ href, label, icon: Icon, exact }) => {
-          const active = exact
-            ? pathname === href
-            : pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={[
-                "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
-                active
-                  ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
-                  : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
-              ].join(" ")}
-              style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
-            >
-              <Icon className="h-[18px] w-[18px] shrink-0" />
-              {label}
-              {href === "/inbox" && <NavBadge count={unread} />}
-            </Link>
-          );
-        })}
+      <nav className="flex flex-col gap-4">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label} className="flex flex-col gap-0.5">
+            <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">
+              {group.label}
+            </div>
+            {group.items.map(({ href, label, icon: Icon, exact }) => {
+              const active = exact
+                ? pathname === href
+                : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={[
+                    "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
+                    active
+                      ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
+                      : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
+                  ].join(" ")}
+                  style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  {label}
+                  {href === "/inbox" && <NavBadge count={unread} />}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="mt-auto pt-2">
@@ -185,6 +218,20 @@ function SettingsIcon({ className }: { className?: string }) {
         strokeWidth="1.3"
         strokeLinecap="round"
       />
+    </svg>
+  );
+}
+
+function HomeIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M2 7l6-4.5L14 7v6.5a.5.5 0 0 1-.5.5H2.5a.5.5 0 0 1-.5-.5V7Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="9.5" r="1.4" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   );
 }

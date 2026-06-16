@@ -4,6 +4,7 @@ import { getLead } from "@/actions/leads";
 import { listLeadMessages } from "@/actions/conversation";
 import { getProperty } from "@/actions/properties";
 import { listEvents } from "@/actions/events";
+import { findThreadIdForEmail } from "@/actions/inbox";
 import { ActivityFeed } from "@/components/activity-feed";
 import { LeadDetail } from "@/components/lead-detail";
 
@@ -18,20 +19,31 @@ export default async function LeadPage({
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [property, events, messages] = await Promise.all([
+  const [property, events, messages, threadId] = await Promise.all([
     lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
     listEvents("lead", id),
     listLeadMessages(id),
+    findThreadIdForEmail(lead.guest_email),
   ]);
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-8">
-      <Link
-        href="/"
-        className="text-[13px] text-muted transition-colors hover:text-accent"
-      >
-        ← Pipeline
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/pipeline"
+          className="text-[13px] text-muted transition-colors hover:text-accent"
+        >
+          ← Pipeline
+        </Link>
+        {threadId && (
+          <Link
+            href={`/inbox?t=${threadId}`}
+            className="text-[13px] font-semibold text-accent transition-opacity hover:opacity-80"
+          >
+            View inbox thread →
+          </Link>
+        )}
+      </div>
 
       <div className="mt-4">
         <LeadDetail

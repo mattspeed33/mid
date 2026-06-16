@@ -8,7 +8,8 @@
   once. Exact hex values from the design handoff.
 */
 @theme {
-  --color-app: #eae3d2; /* paper — carries the dot grid */
+  --color-app: #eae3d2; /* paper — carries the dot grid (warm surfaces only) */
+  --color-work: #f6f3ec; /* calm near-white work surface — where data lives */
   --color-surface: #ffffff; /* white cards / bubbles / inputs */
   --color-surface-2: #f1eadc; /* soft cream — chips, segmented rails, badges */
   --color-hover: #fbf6ee; /* row / control hover, active nav pill */
@@ -17,12 +18,12 @@
   /* Sidebar — fainter paper panel. */
   --color-sidebar: #f0e9da;
   --color-sidebar-hover: rgba(43, 38, 32, 0.05);
-  --color-sidebar-ink: #6b6358;
+  --color-sidebar-ink: #5d5448; /* darkened to clear AA on the warm panel */
   --color-sidebar-ink-active: #2b2620;
 
   --color-ink: #2b2620; /* primary text, dark buttons */
-  --color-muted: #6b6358; /* body / secondary text */
-  --color-faint: #9c9285; /* labels, timestamps, tertiary */
+  --color-muted: #5d5448; /* body / secondary text — AA on paper & work */
+  --color-faint: #6b6356; /* labels, timestamps, tertiary — clears AA on all surfaces */
 
   --color-line: #ece3d2; /* hairline divider / card border */
   --color-line-strong: #e6dcc9; /* control borders */
@@ -68,9 +69,10 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* The signature dotted-journal surface — warm paper carrying a dot grid. Fixed so
-   it stays put as panels scroll; transparent panels let the dots read through,
-   white cards/bubbles sit above. */
+/* Base canvas is the warm paper + dot grid — it backs public/auth surfaces and
+   the portal. The authenticated app shell paints a calm near-white work surface
+   over it (.app-main) so dense data screens stay quiet; warm surfaces opt back
+   into the paper with .paper-surface (the home dashboard, empty states). */
 body {
   background-color: var(--color-app);
   background-image: radial-gradient(
@@ -81,6 +83,23 @@ body {
   background-size: 22px 22px;
   background-position: -1px -1px;
   background-attachment: fixed;
+}
+
+/* Calm work surface for the authenticated content area — near-white, no dots. */
+.app-main {
+  background: var(--color-work);
+}
+
+/* Opt a region back into the warm dotted journal (dashboard, empty states). */
+.paper-surface {
+  background-color: var(--color-app);
+  background-image: radial-gradient(
+    circle,
+    rgba(120, 107, 82, 0.22) 1.1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  background-position: -1px -1px;
 }
 
 /* Display / headings use the serif (Newsreader); tight tracking at large sizes. */
@@ -99,7 +118,7 @@ h4 {
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #b0a693;
+  color: var(--color-faint);
 }
 
 /* Terra screen-enter animations. */
@@ -140,6 +159,22 @@ h4 {
 /* Tabular figures for money/date columns. */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* Skeleton placeholder for async lists — a quiet pulse, neutralized under
+   prefers-reduced-motion by the global block below. */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+.skeleton {
+  background: var(--color-surface-2);
+  animation: skeleton-pulse 1.4s var(--ease-out-quint) infinite;
 }
 
 /* ---- shared button vocabulary (one set across the whole app) ---- */

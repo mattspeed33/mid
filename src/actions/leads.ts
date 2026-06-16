@@ -19,7 +19,10 @@ import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
 
-export async function listLeads(opts?: { stage?: LeadStage }): Promise<Lead[]> {
+export async function listLeads(opts?: {
+  stage?: LeadStage;
+  archived?: boolean;
+}): Promise<Lead[]> {
   try {
     const owner = await currentOwner();
     let q = supabase
@@ -33,11 +36,45 @@ export async function listLeads(opts?: { stage?: LeadStage }): Promise<Lead[]> {
       console.warn("listLeads skipped:", error.message);
       return [];
     }
-    return (data ?? []) as Lead[];
+    // Filter archived in JS so the board keeps working before the archive column
+    // migration is applied (archived is undefined → treated as not archived).
+    const want = opts?.archived ?? false;
+    return (data ?? []).filter((l) => !!l.archived === want) as Lead[];
   } catch (err) {
     console.warn("listLeads failed:", err);
     return [];
   }
+}
+
+export async function listArchivedLeads(): Promise<Lead[]> {
+  return listLeads({ archived: true });
+}
+
+// Set a lead aside (or restore it). Archived leads drop out of the pipeline board.
+export async function setLeadArchived(
+  id: string,
+  archived: boolean,
+): Promise<void> {
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("leads")
+    .update({
+      archived,
+      archived_at: archived ? new Date().toISOString() : null,
+      last_activity_at: new Date().toISOString(),
+    })
+    .eq("owner_id", owner)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  await logEvent({
+    recordType: "lead",
+    recordId: id,
+    verb: "updated",
+    detail: archived ? "Archived" : "Unarchived",
+    ownerId: owner,
+  });
+  revalidatePath("/");
+  revalidatePath(`/leads/${id}`);
 }
 
 export async function getLead(id: string): Promise<Lead | null> {

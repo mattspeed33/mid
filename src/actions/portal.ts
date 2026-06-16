@@ -1,0 +1,305 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { clerkClient } from "@clerk/nextjs/server";
+import { supabase } from "@/lib/supabase";
+import { bodyToHtml, deliverEmail } from "@/lib/email";
+import { appOrigin, loadOwnerSettings, propertyAvailable } from "@/lib/lead-context";
+import { logEvent } from "@/actions/events";
+
+// The public tenant booking portal (token-scoped, no login). Owner is resolved
+// from the lead row — same session-less pattern as signLease/markPortalOpened.
+// Never returns owner_id or access credentials (wifi pass, lockbox, account #s).
+
+export interface PortalProperty {
+  id: string;
+  name: string;
+  location: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  maxGuests: number | null;
+  monthlyRent: number | null;
+  cleaningFee: number | null;
+  petFee: number | null;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  parking: string | null;
+  houseRules: string | null;
+  amenities: string[];
+  bookedRanges: { start: string; end: string }[]; // occupied [start, end) — exclusive end
+}
+
+export interface PortalData {
+  companyName: string;
+  guest: { name: string | null; email: string | null; phone: string | null };
+  selectedPropertyId: string | null;
+  desired: { checkIn: string | null; checkOut: string | null };
+  request: {
+    status: string;
+    propertyName: string | null;
+    checkIn: string;
+    checkOut: string;
+  } | null;
+  properties: PortalProperty[];
+}
+
+export async function getPortalData(token: string): Promise<PortalData | null> {
+  const { data: lead } = await supabase
+    .from("leads")
+    .select(
+      "id, owner_id, guest_name, guest_email, guest_phone, property_id, desired_check_in, desired_check_out, reservation_id",
+    )
+    .eq("portal_token", token)
+    .maybeSingle();
+  if (!lead) return null;
+  const owner = lead.owner_id as string;
+  const settings = await loadOwnerSettings(owner);
+
+  const { data: props } = await supabase
+    .from("properties")
+    .select(
+      "id, name, address, bedrooms, bathrooms, max_guests, monthly_rent, cleaning_fee, pet_fee, check_in_time, check_out_time, parking_notes, house_rules",
+    )
+    .eq("owner_id", owner)
+    .eq("status", "Active")
+    .order("name");
+  const ids = (props ?? []).map((p) => p.id as string);
+
+  // Amenities from the binder (appliance names) — no serials, one grouped query.
+  const amenities: Record<string, string[]> = {};
+  if (ids.length) {
+    const { data: appl } = await supabase
+      .from("appliances")
+      .select("property_id, category, name, brand")
+      .eq("owner_id", owner)
+      .in("property_id", ids);
+    for (const a of appl ?? []) {
+      const label = [a.name, a.brand, a.category].filter(Boolean).join(" ");
+      if (label) (amenities[a.property_id as string] ??= []).push(label);
+    }
+  }
+
+  // Booked (occupying) ranges per property so the date picker can block them.
+  // Inquiry/Cancelled don't occupy; only future-relevant ranges (end >= today).
+  const today = new Date().toISOString().slice(0, 10);
+  const ranges: Record<string, { start: string; end: string }[]> = {};
+  if (ids.length) {
+    const { data: resv } = await supabase
+      .from("reservations")
+      .select("property_id, check_in, check_out")
+      .eq("owner_id", owner)
+      .in("property_id", ids)
+      .in("status", ["Confirmed", "Active", "Completed"])
+      .gte("check_out", today);
+    for (const r of resv ?? []) {
+      (ranges[r.property_id as string] ??= []).push({
+        start: r.check_in as string,
+        end: r.check_out as string,
+      });
+    }
+  }
+
+  const properties: PortalProperty[] = (props ?? []).map((p) => ({
+    id: p.id as string,
+    name: p.name as string,
+    location: (p.address as string) ?? null,
+    bedrooms: (p.bedrooms as number) ?? null,
+    bathrooms: (p.bathrooms as number) ?? null,
+    maxGuests: (p.max_guests as number) ?? null,
+    monthlyRent: (p.monthly_rent as number) ?? null,
+    cleaningFee: (p.cleaning_fee as number) ?? null,
+    petFee: (p.pet_fee as number) ?? null,
+    checkInTime: (p.check_in_time as string) ?? null,
+    checkOutTime: (p.check_out_time as string) ?? null,
+    parking: (p.parking_notes as string) ?? null,
+    houseRules: (p.house_rules as string) ?? null,
+    amenities: (amenities[p.id as string] ?? []).slice(0, 8),
+    bookedRanges: ranges[p.id as string] ?? [],
+  }));
+
+  let request: PortalData["request"] = null;
+  if (lead.reservation_id) {
+    const { data: rv } = await supabase
+      .from("reservations")
+      .select("status, property_id, check_in, check_out")
+      .eq("id", lead.reservation_id)
+      .maybeSingle();
+    if (rv) {
+      request = {
+        status: rv.status as string,
+        propertyName:
+          properties.find((p) => p.id === rv.property_id)?.name ?? null,
+        checkIn: rv.check_in as string,
+        checkOut: rv.check_out as string,
+      };
+    }
+  }
+
+  return {
+    companyName: settings.company_name,
+    guest: {
+      name: (lead.guest_name as string) ?? null,
+      email: (lead.guest_email as string) ?? null,
+      phone: (lead.guest_phone as string) ?? null,
+    },
+    selectedPropertyId: (lead.property_id as string) ?? null,
+    desired: {
+      checkIn: (lead.desired_check_in as string) ?? null,
+      checkOut: (lead.desired_check_out as string) ?? null,
+    },
+    request,
+    properties,
+  };
+}
+
+export interface BookingRequestInput {
+  propertyId: string;
+  checkIn: string;
+  checkOut: string;
+  name: string;
+  email: string;
+  phone: string;
+  message: string;
+  bringingPet?: boolean;
+}
+
+export async function submitBookingRequest(
+  token: string,
+  input: BookingRequestInput,
+): Promise<{ ok: boolean; error?: string }> {
+  const { propertyId, checkIn, checkOut, name, email, phone, message, bringingPet } =
+    input;
+  if (!propertyId) return { ok: false, error: "Pick a property." };
+  if (!checkIn || !checkOut || Date.parse(checkOut) <= Date.parse(checkIn))
+    return { ok: false, error: "Choose a check-out date after check-in." };
+
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id, owner_id, source")
+    .eq("portal_token", token)
+    .maybeSingle();
+  if (!lead) return { ok: false, error: "This link is no longer valid." };
+  const owner = lead.owner_id as string;
+
+  const { data: prop } = await supabase
+    .from("properties")
+    .select("id, name")
+    .eq("owner_id", owner)
+    .eq("id", propertyId)
+    .maybeSingle();
+  if (!prop) return { ok: false, error: "That property isn't available." };
+
+  // Reject dates that overlap an existing booking (the picker blocks these too).
+  const free = await propertyAvailable(owner, {
+    property_id: propertyId,
+    desired_check_in: checkIn,
+    desired_check_out: checkOut,
+  });
+  if (free === false)
+    return {
+      ok: false,
+      error: "Those dates are no longer available — please pick different dates.",
+    };
+
+  // Fold the pet declaration into the reservation note so the operator sees it.
+  const note = [bringingPet ? "🐾 Bringing a pet" : null, message.trim() || null]
+    .filter(Boolean)
+    .join("\n");
+
+  // Carry the tenant's contact onto the lead.
+  await supabase
+    .from("leads")
+    .update({
+      guest_name: name.trim() || null,
+      guest_email: email.trim() || null,
+      guest_phone: phone.trim() || null,
+    })
+    .eq("id", lead.id);
+
+  // Soft-hold reservation — Inquiry never blocks the calendar; operator confirms.
+  const { data: resv, error } = await supabase
+    .from("reservations")
+    .insert({
+      owner_id: owner,
+      property_id: propertyId,
+      check_in: checkIn,
+      check_out: checkOut,
+      status: "Inquiry",
+      platform: lead.source || "Direct",
+      guest_name: name.trim() || null,
+      guest_email: email.trim() || null,
+      notes: note || null,
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: error.message };
+
+  const now = new Date().toISOString();
+  await supabase
+    .from("leads")
+    .update({
+      reservation_id: resv.id,
+      needs_attention: true,
+      attention_reason: `Booking request — ${prop.name}, ${checkIn} → ${checkOut}`,
+      last_ai_action: "booking_request",
+      last_activity_at: now,
+    })
+    .eq("id", lead.id);
+
+  await emailOperator(owner, lead.id as string, prop.name as string, checkIn, checkOut, name, free);
+
+  await logEvent({
+    recordType: "lead",
+    recordId: lead.id as string,
+    verb: "updated",
+    detail: `Booking request — ${prop.name}, ${checkIn} → ${checkOut}`,
+    actor: "Tenant",
+    ownerId: owner,
+  });
+
+  revalidatePath("/");
+  revalidatePath(`/leads/${lead.id}`);
+  return { ok: true };
+}
+
+// Email the operator (their Clerk login address) that a request came in.
+async function emailOperator(
+  owner: string,
+  leadId: string,
+  propName: string,
+  checkIn: string,
+  checkOut: string,
+  name: string,
+  free: boolean | null,
+): Promise<void> {
+  try {
+    const client = await clerkClient();
+    const user = await client.users.getUser(owner);
+    const to =
+      user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)
+        ?.emailAddress ?? user.emailAddresses[0]?.emailAddress;
+    if (!to) return;
+    const settings = await loadOwnerSettings(owner);
+    const origin = await appOrigin();
+    const conflict =
+      free === false
+        ? "\n\n⚠ These dates overlap an existing booking — review before confirming."
+        : "";
+    const text = `New booking request from ${name || "a guest"}:\n\n${propName}\n${checkIn} → ${checkOut}${conflict}\n\nReview the lead:\n${origin}/leads/${leadId}\n\n— ${settings.company_name}`;
+    await deliverEmail(owner, {
+      to,
+      subject: `New booking request — ${name || "guest"}`,
+      html: bodyToHtml(text, settings.company_name),
+      settings: {
+        from_email: settings.from_email,
+        from_name: settings.from_name,
+        company_name: settings.company_name,
+        inbound_domain: settings.inbound_domain,
+        reply_to: settings.reply_to,
+      },
+      replyToToken: null,
+    });
+  } catch (e) {
+    console.warn("emailOperator failed:", e instanceof Error ? e.message : e);
+  }
+}

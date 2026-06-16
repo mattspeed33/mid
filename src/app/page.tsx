@@ -1,92 +1,68 @@
 import { listLeads, getLeadIngestAddress } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
-import { PageHeader } from "@/components/page-header";
-import { PipelineBoard } from "@/components/pipeline-board";
-import { PipelineViewToggle } from "@/components/pipeline-view-toggle";
-import { LEAD_STAGE_LABELS } from "@/lib/types";
+import { getFfStatus } from "@/actions/ff-connect";
+import { computeAgentMetrics, listAiActivity } from "@/actions/agent-activity";
+import { AgentHome } from "@/components/agent-home";
+import type { OnboardingStep } from "@/components/onboarding-checklist";
 
 export const dynamic = "force-dynamic";
 
-// The home screen IS the pipeline: every lead from FF inquiry → active tenant.
-export default async function PipelinePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ view?: string }>;
-}) {
-  const { view: viewParam } = await searchParams;
-  const view = viewParam === "list" ? "list" : "board";
-
-  const [leads, properties, settings] = await Promise.all([
-    listLeads(),
-    listProperties(),
-    getSettings(),
-  ]);
-  const propName = new Map(properties.map((p) => [p.id, p.name]));
+// The home screen is the AI activity dashboard — it proves the AI earned its keep
+// and hands off to the full pipeline board at /pipeline.
+export default async function HomePage() {
+  const [leads, properties, settings, ff, metrics, activity, ingestAddress] =
+    await Promise.all([
+      listLeads(),
+      listProperties(),
+      getSettings(),
+      getFfStatus(),
+      computeAgentMetrics(),
+      listAiActivity(12),
+      getLeadIngestAddress(),
+    ]);
 
   const active = leads.filter((l) => l.stage !== "lost");
-  const aTier = active.filter((l) => l.score_tier === "A").length;
+  const attention = active.filter((l) => l.needs_attention);
+  const stageCounts: Record<string, number> = {};
+  for (const l of active) stageCounts[l.stage] = (stageCounts[l.stage] ?? 0) + 1;
+
+  // First-run activation — real account state drives each step.
+  const onboarding: OnboardingStep[] = [
+    {
+      label: "Connect Furnished Finder",
+      description: "Let the agent read your inquiries and post your replies.",
+      href: "/settings",
+      cta: "Connect",
+      done: ff.status === "connected",
+    },
+    {
+      label: "Add a property",
+      description: "So the AI can answer with real rates, dates, and details.",
+      href: "/properties",
+      cta: "Add",
+      done: properties.length > 0,
+    },
+    {
+      label: "Set your AI voice & autonomy",
+      description: "Teach the AI how you write and how freely it can reply.",
+      href: "/settings",
+      cta: "Set up",
+      done: !!settings.ai_voice_sample?.trim(),
+    },
+  ];
 
   return (
-    <div className="mx-auto max-w-[1400px] px-8 py-8">
-      <PageHeader
-        eyebrow="Nº 01 · Pipeline"
-        title="Pipeline"
-        action={
-          <div className="flex items-center gap-3">
-            <span className="text-[13px] text-muted">
-              {active.length} active
-              {aTier > 0 ? ` · ${aTier} A-tier` : ""}
-            </span>
-            <PipelineViewToggle />
-          </div>
-        }
-      />
-
-      <div className="mt-6">
-        {leads.length === 0 ? (
-          <EmptyPipeline ingestAddress={await getLeadIngestAddress()} />
-        ) : (
-          <PipelineBoard leads={leads} view={view} propName={propName} />
-        )}
-      </div>
-
-      {/* Tiny legend so the stages read clearly on first run. */}
-      {leads.length > 0 && view === "board" && (
-        <p className="mt-4 text-[12px] text-faint">
-          Stages: {Object.values(LEAD_STAGE_LABELS).slice(0, 7).join(" · ")}
-        </p>
-      )}
-
-      {settings.lead_autonomy === "auto" && (
-        <p className="mt-2 text-[12px] text-faint">
-          Autopilot is on — new leads are auto-replied. Change this in Settings →
-          AI &amp; Pipeline.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function EmptyPipeline({ ingestAddress }: { ingestAddress: string | null }) {
-  return (
-    <div className="card border-dashed py-16 text-center">
-      <p className="text-[15px] font-semibold text-ink">
-        No leads yet
-      </p>
-      <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-        Leads land here automatically. The Furnished Finder agent posts new
-        inquiries, and the AI enriches, scores, and drafts your first reply.
-      </p>
-      {ingestAddress && (
-        <p className="mx-auto mt-4 max-w-md text-[12px] leading-relaxed text-faint">
-          To capture by email, forward your Furnished Finder notifications to:
-          <br />
-          <code className="mt-1 inline-block rounded bg-surface-2 px-2 py-1 text-[12px] text-ink">
-            {ingestAddress}
-          </code>
-        </p>
-      )}
-    </div>
+    <AgentHome
+      companyName={settings.company_name}
+      metrics={metrics}
+      activity={activity}
+      attention={attention}
+      stageCounts={stageCounts}
+      activeCount={active.length}
+      ingestAddress={ingestAddress}
+      hasLeads={leads.length > 0}
+      onboarding={onboarding}
+    />
   );
 }

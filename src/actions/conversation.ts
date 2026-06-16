@@ -136,6 +136,15 @@ export async function enrichAndScoreLead(leadId: string): Promise<void> {
       scored_at: now,
     })
     .eq("id", leadId);
+
+  await logEvent({
+    recordType: "lead",
+    recordId: leadId,
+    verb: "updated",
+    detail: `AI scored ${score.tier}-tier${enrichment.profession ? ` · ${enrichment.profession}` : ""}`,
+    actor: "AI",
+    ownerId: owner,
+  });
 }
 
 /* ---------- the conversation loop ---------- */
@@ -241,6 +250,14 @@ export async function advanceConversation(leadId: string): Promise<void> {
       patch.draft_body = result.reply;
       patch.draft_status = "drafted";
       await supabase.from("leads").update(patch).eq("id", leadId);
+      await logEvent({
+        recordType: "lead",
+        recordId: leadId,
+        verb: "updated",
+        detail: "AI drafted a reply for your approval",
+        actor: "AI",
+        ownerId: owner,
+      });
     }
   }
 
