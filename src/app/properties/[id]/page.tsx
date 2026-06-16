@@ -66,6 +66,20 @@ export default async function PropertyPage({
   const occ = occupancyStats([...reservations], [property], monthFrom, monthTo, id);
   const pnl = totals(transactions);
 
+  // Live status for the record pill: occupied now (until checkout) or vacant
+  // (with the next booking date, if any). Derived from real reservations.
+  const today = now.toISOString().slice(0, 10);
+  const occupying = reservations.filter((r) =>
+    ["Confirmed", "Active", "Completed"].includes(r.status),
+  );
+  const current = occupying.find((r) => r.check_in <= today && today < r.check_out);
+  const nextUp = occupying
+    .filter((r) => r.check_in > today)
+    .sort((a, b) => (a.check_in < b.check_in ? -1 : 1))[0];
+  const liveStatus = current
+    ? { occupied: true, until: current.check_out, nextFrom: null }
+    : { occupied: false, until: null, nextFrom: nextUp?.check_in ?? null };
+
   const highlights = [
     { label: "Occupancy", value: `${Math.round(occ.occupancy * 100)}%` },
     { label: "ADR", value: formatMoney(occ.adr) },
@@ -81,6 +95,7 @@ export default async function PropertyPage({
     <PropertyDetail
       property={property}
       siblingIds={allProperties.map((p) => p.id)}
+      liveStatus={liveStatus}
       highlights={highlights}
       reservationCount={reservations.length}
       feedCount={feeds.length}

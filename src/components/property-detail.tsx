@@ -10,7 +10,7 @@ import {
   type Property,
   type PropertyInput,
 } from "@/lib/types";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
 import {
   DangerRow,
@@ -34,6 +34,7 @@ import {
 export function PropertyDetail({
   property,
   siblingIds,
+  liveStatus,
   highlights,
   reservationCount,
   feedCount,
@@ -45,6 +46,7 @@ export function PropertyDetail({
 }: {
   property: Property;
   siblingIds: string[];
+  liveStatus: { occupied: boolean; until: string | null; nextFrom: string | null };
   highlights: { label: string; value: ReactNode; tone?: "income" | "expense" }[];
   reservationCount: number;
   feedCount: number;
@@ -101,6 +103,32 @@ export function PropertyDetail({
         onRename={(v) => save("name", v || "Untitled property")}
         meta={`${p.strategy} · ${p.status}`}
       />
+
+      {/* Live status / forecast pill */}
+      <div className="mb-1 mt-1">
+        <span className="inline-flex items-center gap-2.5 rounded-full border border-line-strong bg-surface py-[7px] pl-3.5 pr-2">
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ background: liveStatus.occupied ? "#5C7355" : "#C2872B" }}
+          />
+          <span className="text-[13px] font-semibold text-ink">
+            {liveStatus.occupied ? "Occupied now" : "Vacant now"}
+          </span>
+          {(liveStatus.until || liveStatus.nextFrom) && (
+            <>
+              <span className="h-3.5 w-px bg-line-strong" />
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-[12.5px] font-semibold"
+                style={{ background: "#E7ECE2", color: "#5C7355" }}
+              >
+                {liveStatus.occupied
+                  ? `until ${formatDate(liveStatus.until!)}`
+                  : `↗ Booked from ${formatDate(liveStatus.nextFrom!)}`}
+              </span>
+            </>
+          )}
+        </span>
+      </div>
 
       <RailSection label="Record details">
         <FieldRow icon="building" label="Entity">
