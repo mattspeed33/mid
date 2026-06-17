@@ -8,10 +8,12 @@ const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo";
 
-// Only gmail.send (a "sensitive" scope — no CASA). Replies are captured via the
-// platform reply-token path, so we never request the restricted gmail.readonly.
+// gmail.send (send as the owner) + gmail.readonly (read Furnished Finder
+// notification emails to capture leads and the thread headers needed to reply
+// in-thread). Both are "sensitive" scopes — no CASA for single-user use.
 export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",
+  "https://www.googleapis.com/auth/gmail.readonly",
   "openid",
   "email",
   "profile",

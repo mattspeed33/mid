@@ -146,10 +146,14 @@ function buildMime(args: {
   subject: string;
   html: string;
   replyTo?: string;
+  inReplyTo?: string; // the Message-ID we're replying to (threads the reply)
+  references?: string; // References chain for threading
   attachments?: MimeAttachment[];
 }): string {
   const head = [`From: ${args.from}`, `To: ${args.to}`, `Subject: ${args.subject}`];
   if (args.replyTo) head.push(`Reply-To: ${args.replyTo}`);
+  if (args.inReplyTo) head.push(`In-Reply-To: ${args.inReplyTo}`);
+  if (args.references) head.push(`References: ${args.references}`);
   head.push("MIME-Version: 1.0");
 
   if (!args.attachments?.length) {
@@ -196,6 +200,8 @@ export async function sendGmail(
     html: string;
     fromName: string;
     replyTo?: string;
+    inReplyTo?: string;
+    references?: string;
     gmailThreadId?: string | null;
     attachments?: MimeAttachment[];
   },
@@ -212,6 +218,8 @@ export async function sendGmail(
         subject: args.subject,
         html: args.html,
         replyTo: args.replyTo,
+        inReplyTo: args.inReplyTo,
+        references: args.references,
         attachments: args.attachments,
       }),
     );
@@ -237,4 +245,109 @@ export async function sendGmail(
       error: e instanceof Error ? e.message : String(e),
     };
   }
+}
+
+/* ---------- read (gmail.readonly) ---------- */
+
+export interface GmailMessage {
+  id: string;
+  threadId: string;
+  messageId: string | null; // RFC 5322 Message-ID header (for In-Reply-To)
+  from: string | null;
+  replyTo: string | null;
+  to: string | null;
+  subject: string | null;
+  date: string | null;
+  references: string | null;
+  body: string; // decoded text (prefers text/plain, falls back to html)
+}
+
+function b64urlDecode(data: string): string {
+  return Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString(
+    "utf8",
+  );
+}
+
+interface GmailPart {
+  mimeType?: string;
+  body?: { data?: string };
+  parts?: GmailPart[];
+}
+
+// Walk the MIME tree collecting the best text we can: prefer text/plain, else html.
+function extractBody(payload: GmailPart | undefined): string {
+  if (!payload) return "";
+  let plain = "";
+  let html = "";
+  const walk = (p: GmailPart) => {
+    if (p.body?.data) {
+      if (p.mimeType === "text/plain") plain += b64urlDecode(p.body.data);
+      else if (p.mimeType === "text/html") html += b64urlDecode(p.body.data);
+    }
+    for (const child of p.parts ?? []) walk(child);
+  };
+  walk(payload);
+  return plain || html;
+}
+
+// List message ids matching a Gmail search query (e.g. "from:furnishedfinder.com
+// newer_than:2d"), newest first.
+export async function listMessages(
+  owner: string,
+  query: string,
+  maxResults = 20,
+): Promise<{ id: string; threadId: string }[]> {
+  const conn = await getConnection(owner);
+  if (!conn) return [];
+  const accessToken = await getAccessToken(conn);
+  const url = `${GMAIL_API}/messages?q=${encodeURIComponent(query)}&maxResults=${maxResults}`;
+  const r = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!r.ok) {
+    console.warn("listMessages failed:", await r.text());
+    return [];
+  }
+  const j = (await r.json()) as {
+    messages?: { id: string; threadId: string }[];
+  };
+  return j.messages ?? [];
+}
+
+// Fetch a full message: decoded body + the headers we need to reply in-thread.
+export async function getMessage(
+  owner: string,
+  id: string,
+): Promise<GmailMessage | null> {
+  const conn = await getConnection(owner);
+  if (!conn) return null;
+  const accessToken = await getAccessToken(conn);
+  const r = await fetch(`${GMAIL_API}/messages/${id}?format=full`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!r.ok) {
+    console.warn("getMessage failed:", await r.text());
+    return null;
+  }
+  const j = (await r.json()) as {
+    id: string;
+    threadId: string;
+    payload?: GmailPart & { headers?: { name: string; value: string }[] };
+  };
+  const headers = j.payload?.headers ?? [];
+  const h = (name: string) =>
+    headers.find((x) => x.name.toLowerCase() === name.toLowerCase())?.value ??
+    null;
+  return {
+    id: j.id,
+    threadId: j.threadId,
+    messageId: h("Message-ID"),
+    from: h("From"),
+    replyTo: h("Reply-To"),
+    to: h("To"),
+    subject: h("Subject"),
+    date: h("Date"),
+    references: h("References"),
+    body: extractBody(j.payload),
+  };
 }
