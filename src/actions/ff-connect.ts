@@ -3,23 +3,23 @@
 import { revalidatePath } from "next/cache";
 import { currentOwner } from "@/lib/owner";
 import {
-  browserbaseConfigured,
-  createContext,
-  createLiveSession,
-  endSession,
-} from "@/lib/browserbase";
+  steelConfigured,
+  createLoginSession,
+  captureContext,
+  releaseSession,
+} from "@/lib/steel";
 import { getFfConnection, upsertFfConnection } from "@/lib/ff-connection";
 import type { FfConnectionStatus } from "@/lib/types";
 
 export interface FfStatus {
-  configured: boolean; // Browserbase env present
+  configured: boolean; // Steel env present
   status: FfConnectionStatus;
   label: string | null;
   lastSyncedAt: string | null;
 }
 
 export async function getFfStatus(): Promise<FfStatus> {
-  const configured = browserbaseConfigured();
+  const configured = steelConfigured();
   try {
     const owner = await currentOwner();
     const c = await getFfConnection(owner);
@@ -42,16 +42,17 @@ export async function startFfConnect(): Promise<{
   liveViewUrl?: string;
   error?: string;
 }> {
-  if (!browserbaseConfigured())
+  if (!steelConfigured())
     return { ok: false, error: "Browser service not configured." };
   try {
     const owner = await currentOwner();
     const existing = await getFfConnection(owner);
-    const contextId = existing?.context_id || (await createContext());
-    const { sessionId, liveViewUrl } = await createLiveSession(contextId);
+    // Replay any prior auth so a reconnect may skip the login entirely.
+    const { sessionId, liveViewUrl } = await createLoginSession(
+      existing?.auth_context ?? undefined,
+    );
     await upsertFfConnection(owner, {
-      provider: "browserbase",
-      context_id: contextId,
+      provider: "steel",
       live_session_id: sessionId,
     });
     return { ok: true, liveViewUrl };
@@ -60,19 +61,27 @@ export async function startFfConnect(): Promise<{
   }
 }
 
-// The landlord clicked "I've logged in": release the live session (the context
-// keeps the auth) and mark connected. The worker verifies on its first pass and
-// flips to 'expired' if the login didn't actually take.
+// The landlord clicked "I've logged in": capture the post-login auth state (so the
+// worker can reuse it) BEFORE releasing the session, then mark connected. The worker
+// verifies on its first post and flips to 'expired' if the login didn't take.
 export async function finishFfConnect(): Promise<{ ok: boolean; error?: string }> {
   try {
     const owner = await currentOwner();
     const c = await getFfConnection(owner);
-    if (!c?.context_id) return { ok: false, error: "Start the connection first." };
-    if (c.live_session_id) await endSession(c.live_session_id);
+    if (!c?.live_session_id)
+      return { ok: false, error: "Start the connection first." };
+    let auth_context: unknown = null;
+    try {
+      auth_context = await captureContext(c.live_session_id);
+    } catch (e) {
+      console.warn("captureContext failed:", e instanceof Error ? e.message : e);
+    }
+    await releaseSession(c.live_session_id);
     await upsertFfConnection(owner, {
       status: "connected",
       live_session_id: null,
       last_error: null,
+      ...(auth_context ? { auth_context } : {}),
     });
     revalidatePath("/settings");
     return { ok: true };
@@ -84,7 +93,7 @@ export async function finishFfConnect(): Promise<{ ok: boolean; error?: string }
 export async function disconnectFf(): Promise<void> {
   const owner = await currentOwner();
   const c = await getFfConnection(owner);
-  if (c?.live_session_id) await endSession(c.live_session_id);
+  if (c?.live_session_id) await releaseSession(c.live_session_id);
   await upsertFfConnection(owner, {
     status: "disconnected",
     live_session_id: null,

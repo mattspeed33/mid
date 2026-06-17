@@ -17,6 +17,25 @@ export async function listConnectedOwners() {
   return data ?? [];
 }
 
+// One owner's connection (for the event-driven /run path).
+export async function getConnection(owner) {
+  const { data, error } = await supabase
+    .from("ff_connections")
+    .select("owner_id, auth_context, status")
+    .eq("owner_id", owner)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ?? null;
+}
+
+// Persist refreshed auth (cookies + localStorage) captured after a successful run.
+export async function updateAuthContext(owner, authContext) {
+  await supabase
+    .from("ff_connections")
+    .update({ auth_context: authContext })
+    .eq("owner_id", owner);
+}
+
 export async function markSynced(owner) {
   await supabase
     .from("ff_connections")

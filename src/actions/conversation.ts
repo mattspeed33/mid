@@ -6,6 +6,7 @@ import { currentOwner } from "@/lib/owner";
 import { logEvent } from "@/actions/events";
 import { converseAI, type ConverseTurn } from "@/lib/converse-ai";
 import { enrichLeadAI, scoreLeadAI } from "@/lib/lead-ai";
+import { triggerFfPost } from "@/lib/ff-trigger";
 import {
   appOrigin,
   buildKB,
@@ -243,6 +244,8 @@ export async function advanceConversation(leadId: string): Promise<void> {
         actor: "AI",
         ownerId: owner,
       });
+      // Reply is queued (posted_at=null) — kick the FF worker to post it now.
+      await triggerFfPost(owner);
     } else {
       // review / manual: stage the proposed reply for one-tap approval.
       patch.needs_attention = true;
@@ -437,6 +440,8 @@ export async function sendOperatorMessage(
     })
     .eq("owner_id", owner)
     .eq("id", leadId);
+  // Reply is queued (posted_at=null) — kick the FF worker to post it now.
+  await triggerFfPost(owner);
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
   return { ok: true };

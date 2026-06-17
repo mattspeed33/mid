@@ -33,10 +33,7 @@ export const CONFIG = {
   agentSecret: req("AGENT_SECRET"),
   supabaseUrl: req("SUPABASE_URL"),
   supabaseKey: req("SUPABASE_SERVICE_ROLE_KEY"),
-  browserbaseApiKey: req("BROWSERBASE_API_KEY"),
-  browserbaseProjectId: req("BROWSERBASE_PROJECT_ID"),
-  syncIntervalMs: Number(process.env.SYNC_INTERVAL || 300000),
-  concurrency: Number(process.env.CONCURRENCY || 3),
+  steelApiKey: req("STEEL_API_KEY"),
   maxImport: Number(process.env.MAX_IMPORT || 60),
   ffMessagesUrl:
     process.env.FF_MESSAGES_URL ||

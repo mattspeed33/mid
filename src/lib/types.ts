@@ -581,7 +581,8 @@ export type FfConnectionStatus =
 export interface FfConnection {
   owner_id: string;
   provider: string;
-  context_id: string | null;
+  context_id: string | null; // legacy (Browserbase); unused with Steel
+  auth_context: unknown | null; // Steel captured auth (cookies + localStorage)
   live_session_id: string | null;
   status: FfConnectionStatus;
   ff_user_label: string | null;
