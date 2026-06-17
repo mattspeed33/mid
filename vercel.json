@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/send-emails", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/sync-ical", "schedule": "0 8 * * *" }
+    { "path": "/api/cron/sync-ical", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/ff-sync", "schedule": "*/15 * * * *" }
   ]
 }

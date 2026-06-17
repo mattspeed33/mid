@@ -6,7 +6,8 @@ import { currentOwner } from "@/lib/owner";
 import { logEvent } from "@/actions/events";
 import { converseAI, type ConverseTurn } from "@/lib/converse-ai";
 import { enrichLeadAI, scoreLeadAI } from "@/lib/lead-ai";
-import { triggerFfPost } from "@/lib/ff-trigger";
+import { sendGmail } from "@/lib/gmail";
+import { bodyToHtml } from "@/lib/email";
 import {
   appOrigin,
   buildKB,
@@ -53,6 +54,41 @@ export async function appendLeadMessage(
   }
   await supabase.from("leads").update({ last_activity_at: now }).eq("id", leadId);
   return data.id as string;
+}
+
+// Send an outbound reply into the lead's Furnished Finder thread by emailing it
+// from the owner's Gmail, threaded onto FF's notification (In-Reply-To + threadId)
+// and addressed to FF's reply-to — FF posts it back to the traveler. Returns false
+// (and logs) if the lead has no captured reply target yet.
+async function postFfReply(
+  ownerId: string,
+  leadId: string,
+  body: string,
+): Promise<boolean> {
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("ff_reply_to, ff_message_id, ff_subject, gmail_thread_id")
+    .eq("id", leadId)
+    .maybeSingle();
+  const replyTo = lead?.ff_reply_to as string | null | undefined;
+  if (!replyTo) {
+    console.warn(`postFfReply: lead ${leadId} has no ff_reply_to; not sent`);
+    return false;
+  }
+  const settings = await loadOwnerSettings(ownerId);
+  const subj = (lead?.ff_subject as string | null) ?? "your inquiry";
+  const subject = subj.toLowerCase().startsWith("re:") ? subj : `Re: ${subj}`;
+  const res = await sendGmail(ownerId, {
+    to: replyTo,
+    subject,
+    fromName: settings.from_name || settings.company_name || "Modernova",
+    html: bodyToHtml(body, settings.company_name),
+    inReplyTo: (lead?.ff_message_id as string | null) ?? undefined,
+    references: (lead?.ff_message_id as string | null) ?? undefined,
+    gmailThreadId: (lead?.gmail_thread_id as string | null) ?? undefined,
+  });
+  if (res.error) console.warn("postFfReply send failed:", res.error);
+  return !res.error;
 }
 
 // True when `body` equals the lead's most-recent inbound turn — used to dedup the
@@ -233,19 +269,20 @@ export async function advanceConversation(leadId: string): Promise<void> {
 
     if (settings.lead_autonomy === "auto") {
       await supabase.from("leads").update(patch).eq("id", leadId);
+      // Send the reply into the FF thread via the owner's Gmail (no browser).
+      const sent = await postFfReply(owner, leadId, result.reply);
       await appendLeadMessage(owner, leadId, "out", result.reply, {
         aiGenerated: true,
+        posted: sent,
       });
       await logEvent({
         recordType: "lead",
         recordId: leadId,
         verb: "sent",
-        detail: `AI replied (${action})`,
+        detail: `AI replied (${action})${sent ? "" : " — send failed, will retry"}`,
         actor: "AI",
         ownerId: owner,
       });
-      // Reply is queued (posted_at=null) — kick the FF worker to post it now.
-      await triggerFfPost(owner);
     } else {
       // review / manual: stage the proposed reply for one-tap approval.
       patch.needs_attention = true;
@@ -272,10 +309,18 @@ export async function advanceConversation(leadId: string): Promise<void> {
 
 // A tenant replied on FF (agent read it, or it arrived via forwarded email).
 // Append it and let the AI take the next turn.
+export interface FfThreadMeta {
+  ffReplyTo?: string | null;
+  ffMessageId?: string | null;
+  ffSubject?: string | null;
+  gmailThreadId?: string | null;
+}
+
 export async function ingestLeadReply(
   ownerId: string,
   externalId: string,
   body: string,
+  meta?: FfThreadMeta,
 ): Promise<boolean> {
   const { data: lead } = await supabase
     .from("leads")
@@ -285,6 +330,16 @@ export async function ingestLeadReply(
     .maybeSingle();
   if (!lead) return false;
   const leadId = lead.id as string;
+  // Keep the thread's reply target current (latest Message-ID / reply-to).
+  if (meta) {
+    const patch: Record<string, unknown> = {};
+    if (meta.ffReplyTo != null) patch.ff_reply_to = meta.ffReplyTo;
+    if (meta.ffMessageId != null) patch.ff_message_id = meta.ffMessageId;
+    if (meta.ffSubject != null) patch.ff_subject = meta.ffSubject;
+    if (meta.gmailThreadId != null) patch.gmail_thread_id = meta.gmailThreadId;
+    if (Object.keys(patch).length)
+      await supabase.from("leads").update(patch).eq("id", leadId);
+  }
   if (await lastInboundMatches(leadId, body)) return true; // dedup re-deliveries
   await appendLeadMessage(ownerId, leadId, "in", body, {
     aiGenerated: false,
@@ -428,7 +483,11 @@ export async function sendOperatorMessage(
     .eq("id", leadId)
     .maybeSingle();
   if (!lead) return { ok: false, error: "Lead not found." };
-  await appendLeadMessage(owner, leadId, "out", text, { aiGenerated: false });
+  const sent = await postFfReply(owner, leadId, text);
+  await appendLeadMessage(owner, leadId, "out", text, {
+    aiGenerated: false,
+    posted: sent,
+  });
   await supabase
     .from("leads")
     .update({
@@ -440,8 +499,6 @@ export async function sendOperatorMessage(
     })
     .eq("owner_id", owner)
     .eq("id", leadId);
-  // Reply is queued (posted_at=null) — kick the FF worker to post it now.
-  await triggerFfPost(owner);
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
   return { ok: true };
@@ -471,52 +528,4 @@ export async function resolveAttention(leadId: string): Promise<void> {
     .eq("id", leadId);
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
-}
-
-/* ---------- outbox (FF browser agent) ---------- */
-
-export interface OutboxItem {
-  messageId: string;
-  leadId: string;
-  externalId: string | null;
-  guestName: string | null;
-  body: string;
-}
-
-// Queued outbound turns the agent still needs to post on FF.
-export async function listOutbox(ownerId: string): Promise<OutboxItem[]> {
-  const { data, error } = await supabase
-    .from("lead_messages")
-    .select("id, lead_id, body, leads!inner(external_id, guest_name)")
-    .eq("owner_id", ownerId)
-    .eq("direction", "out")
-    .is("posted_at", null)
-    .order("created_at", { ascending: true });
-  if (error) {
-    console.warn("listOutbox failed:", error.message);
-    return [];
-  }
-  return (data ?? []).map((r) => {
-    const lead = (r as unknown as {
-      leads: { external_id: string | null; guest_name: string | null };
-    }).leads;
-    return {
-      messageId: r.id as string,
-      leadId: r.lead_id as string,
-      externalId: lead?.external_id ?? null,
-      guestName: lead?.guest_name ?? null,
-      body: r.body as string,
-    };
-  });
-}
-
-export async function markMessagePosted(
-  ownerId: string,
-  messageId: string,
-): Promise<void> {
-  await supabase
-    .from("lead_messages")
-    .update({ posted_at: new Date().toISOString() })
-    .eq("owner_id", ownerId)
-    .eq("id", messageId);
 }

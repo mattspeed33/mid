@@ -620,4 +620,9 @@ export interface LeadIngestPayload {
   externalId?: string | null;
   rawEmail?: string | null;
   needsReview?: boolean;
+  // Email-only FF threading metadata (so we can reply in-thread via Gmail).
+  ffReplyTo?: string | null;
+  ffMessageId?: string | null;
+  ffSubject?: string | null;
+  gmailThreadId?: string | null;
 }

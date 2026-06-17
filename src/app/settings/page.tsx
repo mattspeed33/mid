@@ -7,7 +7,6 @@ import { emailStatus } from "@/actions/email";
 import { gmailStatus } from "@/actions/gmail";
 import { getLeaseTemplate } from "@/actions/leases";
 import { getLeadIngestAddress } from "@/actions/leads";
-import { getFfStatus } from "@/actions/ff-connect";
 import { SettingsView } from "@/components/settings-view";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +29,6 @@ export default async function SettingsPage() {
     getLeaseTemplate(),
     getLeadIngestAddress(),
   ]);
-  const ffStatus = await getFfStatus();
   return (
     <SettingsView
       settings={settings}
@@ -41,7 +39,6 @@ export default async function SettingsPage() {
       leaseBody={leaseTemplate.body}
       entityStripeStatus={stripeStatus}
       leadIngestAddress={leadIngestAddress}
-      ffStatus={ffStatus}
     />
   );
 }

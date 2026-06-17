@@ -1,7 +1,7 @@
 import { listLeads, getLeadIngestAddress } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
-import { getFfStatus } from "@/actions/ff-connect";
+import { gmailStatus } from "@/actions/gmail";
 import { computeAgentMetrics, listAiActivity } from "@/actions/agent-activity";
 import { AgentHome } from "@/components/agent-home";
 import type { OnboardingStep } from "@/components/onboarding-checklist";
@@ -11,12 +11,12 @@ export const dynamic = "force-dynamic";
 // The home screen is the AI activity dashboard — it proves the AI earned its keep
 // and hands off to the full pipeline board at /pipeline.
 export default async function HomePage() {
-  const [leads, properties, settings, ff, metrics, activity, ingestAddress] =
+  const [leads, properties, settings, gmail, metrics, activity, ingestAddress] =
     await Promise.all([
       listLeads(),
       listProperties(),
       getSettings(),
-      getFfStatus(),
+      gmailStatus(),
       computeAgentMetrics(),
       listAiActivity(12),
       getLeadIngestAddress(),
@@ -30,11 +30,12 @@ export default async function HomePage() {
   // First-run activation — real account state drives each step.
   const onboarding: OnboardingStep[] = [
     {
-      label: "Connect Furnished Finder",
-      description: "Let the agent read your inquiries and post your replies.",
+      label: "Connect Gmail",
+      description:
+        "We read new Furnished Finder messages and reply in-thread as you.",
       href: "/settings",
       cta: "Connect",
-      done: ff.status === "connected",
+      done: gmail.connected,
     },
     {
       label: "Add a property",

@@ -23,6 +23,7 @@ import {
   portalUrl,
 } from "@/lib/lead-context";
 import { notifyOwner } from "@/lib/notify";
+import type { GmailMessage } from "@/lib/gmail";
 import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
@@ -142,6 +143,10 @@ export async function createLeadFromAgent(
     desired_check_out: payload.desiredCheckOut ?? null,
     property_id: payload.propertyId ?? null,
     external_id: payload.externalId ?? null,
+    ff_reply_to: payload.ffReplyTo ?? null,
+    ff_message_id: payload.ffMessageId ?? null,
+    ff_subject: payload.ffSubject ?? null,
+    gmail_thread_id: payload.gmailThreadId ?? null,
     raw_email: payload.rawEmail ?? null,
     needs_review: payload.needsReview ?? false,
     portal_token: token,
@@ -428,4 +433,80 @@ export async function ingestForwardedFfEmail(
 
   await createLeadFromAgent(owner, payload);
   return true;
+}
+
+// Email-only capture: ingest ONE Furnished Finder notification read from the
+// owner's Gmail. Dedups by Gmail message id (so the sync cron never re-replies),
+// stores the threading metadata (reply-to, Message-ID, Gmail threadId) so we can
+// reply in-thread, and routes new threads → createLeadFromAgent, follow-ups →
+// ingestLeadReply.
+export async function ingestFfFromGmail(
+  owner: string,
+  msg: GmailMessage,
+): Promise<"created" | "appended" | "skipped"> {
+  // Claim the message id; a PK conflict means it's already processed.
+  const claim = await supabase
+    .from("ff_processed")
+    .insert({ owner_id: owner, gmail_message_id: msg.id });
+  if (claim.error) return "skipped";
+
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const ai = await extractFfEmailAI(msg.body, today);
+    const meta = {
+      ffReplyTo: msg.replyTo || msg.from,
+      ffMessageId: msg.messageId,
+      ffSubject: msg.subject,
+      gmailThreadId: msg.threadId,
+    };
+    const externalId = ai?.threadUrl ?? msg.threadId;
+    const message = ai?.message ?? null;
+
+    if (externalId) {
+      const { data: existing } = await supabase
+        .from("leads")
+        .select("id")
+        .eq("owner_id", owner)
+        .eq("external_id", externalId)
+        .maybeSingle();
+      if (existing) {
+        if (message) {
+          await ingestLeadReply(owner, externalId, message, meta);
+        } else {
+          await supabase
+            .from("leads")
+            .update({
+              ff_reply_to: meta.ffReplyTo,
+              ff_message_id: meta.ffMessageId,
+              ff_subject: meta.ffSubject,
+              gmail_thread_id: meta.gmailThreadId,
+            })
+            .eq("id", existing.id as string);
+        }
+        return "appended";
+      }
+    }
+
+    await createLeadFromAgent(owner, {
+      source: "Furnished Finder",
+      guestName: ai?.guestName ?? null,
+      message,
+      desiredCheckIn: ai?.desiredCheckIn ?? null,
+      desiredCheckOut: ai?.desiredCheckOut ?? null,
+      propertyId: ai ? await matchPropertyByName(owner, ai.propertyTitle) : null,
+      externalId,
+      rawEmail: msg.body,
+      needsReview: !ai?.guestName || !ai?.message,
+      ...meta,
+    });
+    return "created";
+  } catch (e) {
+    // Release the claim so a later run can retry.
+    await supabase
+      .from("ff_processed")
+      .delete()
+      .eq("owner_id", owner)
+      .eq("gmail_message_id", msg.id);
+    throw e;
+  }
 }
