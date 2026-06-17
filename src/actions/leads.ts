@@ -11,7 +11,7 @@ import {
   enrichAndScoreLead,
   ingestLeadReply,
 } from "@/actions/conversation";
-import { draftResponseAI, extractFfEmailAI } from "@/lib/lead-ai";
+import { draftResponseAI, extractFfEmailAI, extractFfLeadAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
 import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
 import {
@@ -147,6 +147,7 @@ export async function createLeadFromAgent(
     ff_message_id: payload.ffMessageId ?? null,
     ff_subject: payload.ffSubject ?? null,
     gmail_thread_id: payload.gmailThreadId ?? null,
+    reply_token: payload.replyToken ?? null,
     raw_email: payload.rawEmail ?? null,
     needs_review: payload.needsReview ?? false,
     portal_token: token,
@@ -452,6 +453,17 @@ export async function ingestFfFromGmail(
 
   try {
     const today = new Date().toISOString().slice(0, 10);
+
+    // Two FF email types: a "Traveler Message" (repliable in-thread, below) vs a
+    // no-reply "New Tenant Lead" / housing request that carries the lead's DIRECT
+    // contact info — for those we email the lead directly.
+    const isHousingRequest =
+      /leads\.furnishedfinder\.com/i.test(msg.from ?? "") ||
+      /tenant lead|housing request/i.test(msg.subject ?? "");
+    if (isHousingRequest) {
+      return await ingestHousingRequest(owner, msg, today);
+    }
+
     const ai = await extractFfEmailAI(msg.body, today);
     const meta = {
       ffReplyTo: msg.replyTo || msg.from,
@@ -509,4 +521,47 @@ export async function ingestFfFromGmail(
       .eq("gmail_message_id", msg.id);
     throw e;
   }
+}
+
+// A no-reply "New Tenant Lead" / housing request: parse the lead's direct contact
+// and create a lead we'll email DIRECTLY (ff_reply_to = the lead's email, no FF
+// thread). createLeadFromAgent runs the AI's first reach-out; the lead's replies
+// route back via the lr+<reply_token> address.
+async function ingestHousingRequest(
+  owner: string,
+  msg: GmailMessage,
+  today: string,
+): Promise<"created" | "appended" | "skipped"> {
+  const lead = await extractFfLeadAI(msg.body, today);
+  const email = lead?.email?.trim().toLowerCase() || null;
+  const externalId = email ? `housing-request:${email}` : msg.threadId;
+
+  // Housing requests don't thread; one lead per request. Skip if we already have it.
+  const { data: existing } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("owner_id", owner)
+    .eq("external_id", externalId)
+    .maybeSingle();
+  if (existing) return "skipped";
+
+  await createLeadFromAgent(owner, {
+    source: "Furnished Finder",
+    guestName: lead?.guestName ?? null,
+    guestEmail: email,
+    phone: lead?.phone ?? null,
+    message: lead?.message ?? null,
+    desiredCheckIn: lead?.moveIn ?? null,
+    desiredCheckOut: lead?.moveOut ?? null,
+    propertyId: lead ? await matchPropertyByName(owner, lead.propertyTitle) : null,
+    externalId,
+    rawEmail: msg.body,
+    needsReview: !email, // no direct email → the operator handles it
+    ffReplyTo: email, // we reply straight to the lead
+    ffSubject: lead?.location
+      ? `Your housing request in ${lead.location}`
+      : "Your housing request",
+    replyToken: newToken(),
+  });
+  return "created";
 }

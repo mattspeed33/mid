@@ -111,6 +111,90 @@ export async function extractFfEmailAI(
   }
 }
 
+/* ---------- "New Tenant Lead" / housing-request extraction ---------- */
+
+export interface FfLeadExtract {
+  guestName: string | null;
+  profession: string | null;
+  email: string | null; // the lead's DIRECT email (we reply here)
+  phone: string | null;
+  message: string | null;
+  location: string | null; // where they're traveling to
+  moveIn: string | null; // ISO
+  moveOut: string | null; // ISO
+  occupants: number | null;
+  pets: boolean | null;
+  propertyTitle: string | null; // the matched listing name, if shown
+}
+
+const FF_LEAD_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    guestName: { type: ["string", "null"] },
+    profession: { type: ["string", "null"] },
+    email: { type: ["string", "null"] },
+    phone: { type: ["string", "null"] },
+    message: { type: ["string", "null"] },
+    location: { type: ["string", "null"] },
+    moveIn: { type: ["string", "null"] },
+    moveOut: { type: ["string", "null"] },
+    occupants: { type: ["integer", "null"] },
+    pets: { type: ["boolean", "null"] },
+    propertyTitle: { type: ["string", "null"] },
+  },
+  required: [
+    "guestName",
+    "profession",
+    "email",
+    "phone",
+    "message",
+    "location",
+    "moveIn",
+    "moveOut",
+    "occupants",
+    "pets",
+    "propertyTitle",
+  ],
+};
+
+// Parse a Furnished Finder "New Tenant Lead matched your properties" / housing-
+// request email. Unlike a Traveler Message, this is a no-reply email that exposes
+// the lead's DIRECT contact info (email + phone) under "Stay Details", plus the
+// traveler's free-text note. Returns null when the AI is unavailable.
+export async function extractFfLeadAI(
+  raw: string,
+  todayISO: string,
+): Promise<FfLeadExtract | null> {
+  const c = client();
+  if (!c) return null;
+
+  const system = [
+    "You extract structured data from a Furnished Finder 'New Tenant Lead' /",
+    "'Housing Request' email — a traveler who submitted interest in an area.",
+    "- guestName: the traveler's name.",
+    "- profession: their stated role (e.g. 'Artist, Freelancer'), else null.",
+    "- email / phone: the traveler's DIRECT contact, listed under Stay/Contact Details.",
+    "- message: the traveler's quoted note about what they're looking for (strip FF",
+    "  boilerplate, headings, and the matched-listing footer).",
+    "- location: the 'Traveling to' city/area.",
+    "- moveIn / moveOut: ISO YYYY-MM-DD from Move-in / Move-out.",
+    `  Today is ${todayISO}; if a year is omitted, choose the soonest sensible date.`,
+    "- occupants: integer if shown, else null. pets: true/false if shown, else null.",
+    "- propertyTitle: the 'Your Matched Listing' name if present, else null.",
+    "Never invent values; use null for anything not present.",
+  ].join("\n");
+
+  const user = `Extract from this email:\n\n${raw.slice(0, 8000)}`;
+
+  try {
+    return await runJson<FfLeadExtract>(c, system, user, FF_LEAD_SCHEMA);
+  } catch (e) {
+    console.warn("extractFfLeadAI failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /* ---------- enrichment ---------- */
 
 export interface EnrichInput {

@@ -67,7 +67,9 @@ async function postFfReply(
 ): Promise<boolean> {
   const { data: lead } = await supabase
     .from("leads")
-    .select("ff_reply_to, ff_message_id, ff_subject, gmail_thread_id")
+    .select(
+      "ff_reply_to, ff_message_id, ff_subject, gmail_thread_id, reply_token",
+    )
     .eq("id", leadId)
     .maybeSingle();
   const replyTo = lead?.ff_reply_to as string | null | undefined;
@@ -78,17 +80,40 @@ async function postFfReply(
   const settings = await loadOwnerSettings(ownerId);
   const subj = (lead?.ff_subject as string | null) ?? "your inquiry";
   const subject = subj.toLowerCase().startsWith("re:") ? subj : `Re: ${subj}`;
+
+  // A Traveler Message (ff_message_id present) is replied to IN the FF email thread.
+  // A housing-request lead has no FF thread — we email the lead directly and set a
+  // Reply-To token so their reply routes back into this conversation.
+  const ffMessageId = (lead?.ff_message_id as string | null) ?? null;
+  const isDirect = !ffMessageId;
+  let directReplyTo: string | undefined;
+  if (isDirect && lead?.reply_token) {
+    const domain = settings.inbound_domain || process.env.PLATFORM_INBOUND_DOMAIN;
+    if (domain) directReplyTo = `lr+${lead.reply_token}@${domain}`;
+  }
+
   const res = await sendGmail(ownerId, {
     to: replyTo,
     subject,
     fromName: settings.from_name || settings.company_name || "Modernova",
     html: bodyToHtml(body, settings.company_name),
-    inReplyTo: (lead?.ff_message_id as string | null) ?? undefined,
-    references: (lead?.ff_message_id as string | null) ?? undefined,
+    inReplyTo: ffMessageId ?? undefined,
+    references: ffMessageId ?? undefined,
     gmailThreadId: (lead?.gmail_thread_id as string | null) ?? undefined,
+    replyTo: directReplyTo,
   });
-  if (res.error) console.warn("postFfReply send failed:", res.error);
-  return !res.error;
+  if (res.error) {
+    console.warn("postFfReply send failed:", res.error);
+    return false;
+  }
+  // Keep the owner's Gmail thread for this lead so future sends stay grouped.
+  if (res.threadId && !lead?.gmail_thread_id) {
+    await supabase
+      .from("leads")
+      .update({ gmail_thread_id: res.threadId })
+      .eq("id", leadId);
+  }
+  return true;
 }
 
 // True when `body` equals the lead's most-recent inbound turn — used to dedup the
@@ -346,6 +371,30 @@ export async function ingestLeadReply(
     posted: true,
   });
   // Only the AI-handled leads continue autonomously; imported/idle leads stay quiet.
+  if (lead.auto_engage) await advanceConversation(leadId);
+  return true;
+}
+
+// A direct-email lead (housing request) replied — their mail came to
+// lr+<reply_token>@<inbound_domain> and was routed here by the inbound webhook.
+// Append it and let the AI take the next turn.
+export async function ingestLeadReplyByToken(
+  token: string,
+  body: string,
+): Promise<boolean> {
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id, owner_id, auto_engage")
+    .eq("reply_token", token)
+    .maybeSingle();
+  if (!lead) return false;
+  const leadId = lead.id as string;
+  const owner = lead.owner_id as string;
+  if (await lastInboundMatches(leadId, body)) return true; // dedup re-deliveries
+  await appendLeadMessage(owner, leadId, "in", body, {
+    aiGenerated: false,
+    posted: true,
+  });
   if (lead.auto_engage) await advanceConversation(leadId);
   return true;
 }

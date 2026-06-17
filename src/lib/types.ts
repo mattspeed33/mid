@@ -625,4 +625,7 @@ export interface LeadIngestPayload {
   ffMessageId?: string | null;
   ffSubject?: string | null;
   gmailThreadId?: string | null;
+  // Per-lead reply token for direct-email leads (housing requests): their reply
+  // to lr+<token>@<inbound_domain> routes back into the lead's conversation.
+  replyToken?: string | null;
 }

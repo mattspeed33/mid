@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Webhook } from "svix";
 import { appendInboundReply } from "@/actions/inbox";
 import { ingestForwardedFfEmail } from "@/actions/leads";
+import { ingestLeadReplyByToken } from "@/actions/conversation";
 import { fetchInboundText } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
@@ -100,6 +101,7 @@ export async function POST(req: Request) {
   const to = data.to ?? data.recipient ?? data.email?.to;
   const replyToken = extractTagToken(to, "replies");
   const ingestToken = extractTagToken(to, "leads");
+  const leadReplyToken = extractTagToken(to, "lr");
   console.log(
     "[resend-inbound] received; to=",
     JSON.stringify(to),
@@ -109,7 +111,7 @@ export async function POST(req: Request) {
     ingestToken ? `${ingestToken.slice(0, 8)}…` : "none",
   );
   // Always 200 on unknown recipients so Resend doesn't retry / leak thread info.
-  if (!replyToken && !ingestToken)
+  if (!replyToken && !ingestToken && !leadReplyToken)
     return NextResponse.json({ ok: true, matched: false });
 
   // The email.received payload is metadata-only — fetch the body by id.
@@ -141,6 +143,14 @@ export async function POST(req: Request) {
     const captured = await ingestForwardedFfEmail(ingestToken, withSubject);
     console.log("[resend-inbound] FF capture:", captured ? "lead created" : "no owner");
     return NextResponse.json({ ok: true, captured });
+  }
+
+  // lr+<token>@ → a direct-email lead (housing request) replied → into the pipeline.
+  if (leadReplyToken) {
+    const body = stripQuoted(String(raw)) || "(empty reply)";
+    const matched = await ingestLeadReplyByToken(leadReplyToken, body);
+    console.log("[resend-inbound] lead reply:", matched ? "matched lead" : "no lead");
+    return NextResponse.json({ ok: true, matched });
   }
 
   // replies+<token>@ → a guest reply to a thread.
