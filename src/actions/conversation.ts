@@ -15,13 +15,11 @@ import {
   floorPriceFor,
   loadOwnerSettings,
   loadProperty,
-  matchPropertyByName,
-  newToken,
   portalUrl,
   propertyAvailable,
   vacancyAnalysis,
 } from "@/lib/lead-context";
-import type { Lead, LeadMessage, LeadMessageDirection, LeadStage } from "@/lib/types";
+import type { Lead, LeadMessage, LeadMessageDirection } from "@/lib/types";
 
 /* ---------- message storage ---------- */
 
@@ -397,100 +395,6 @@ export async function ingestLeadReplyByToken(
   });
   if (lead.auto_engage) await advanceConversation(leadId);
   return true;
-}
-
-/* ---------- FF inbox import (load-only) ---------- */
-
-export interface ImportThread {
-  externalId: string;
-  guestName?: string | null;
-  propertyTitle?: string | null;
-  message?: string | null; // latest inbound message in the thread
-  lastFromTenant?: boolean;
-}
-
-// Pull FF conversations into the pipeline as leads WITHOUT messaging them. New
-// imports are load-only (auto_engage=false); the operator clicks Engage to hand a
-// lead to the AI. Existing AI-handled leads (auto_engage=true) keep conversing.
-export async function importFfThreads(
-  ownerId: string,
-  threads: ImportThread[],
-): Promise<{ created: number; updated: number; skipped: number }> {
-  let created = 0,
-    updated = 0,
-    skipped = 0;
-
-  for (const t of threads) {
-    if (!t.externalId) {
-      skipped++;
-      continue;
-    }
-    const { data: existing } = await supabase
-      .from("leads")
-      .select("id, auto_engage")
-      .eq("owner_id", ownerId)
-      .eq("external_id", t.externalId)
-      .maybeSingle();
-
-    if (existing) {
-      const leadId = existing.id as string;
-      if (t.message && !(await lastInboundMatches(leadId, t.message))) {
-        await appendLeadMessage(ownerId, leadId, "in", t.message, {
-          aiGenerated: false,
-          posted: true,
-        });
-        if (existing.auto_engage) await advanceConversation(leadId);
-        updated++;
-      } else {
-        skipped++;
-      }
-      continue;
-    }
-
-    // New import — load only, never auto-message.
-    const now = new Date().toISOString();
-    const { data, error } = await supabase
-      .from("leads")
-      .insert({
-        owner_id: ownerId,
-        stage: (t.lastFromTenant ? "new" : "contacted") as LeadStage,
-        source: "Furnished Finder",
-        guest_name: t.guestName ?? null,
-        inquiry_message: t.message ?? null,
-        property_id: await matchPropertyByName(ownerId, t.propertyTitle ?? null),
-        external_id: t.externalId,
-        portal_token: newToken(),
-        auto_engage: false,
-        imported_at: now,
-        last_activity_at: now,
-      })
-      .select("id")
-      .single();
-    if (error || !data) {
-      skipped++;
-      continue;
-    }
-    const leadId = data.id as string;
-    await logEvent({
-      recordType: "lead",
-      recordId: leadId,
-      verb: "created",
-      detail: `Imported from Furnished Finder${t.guestName ? ` — ${t.guestName}` : ""}`,
-      actor: "FF agent",
-      ownerId,
-    });
-    if (t.message) {
-      await appendLeadMessage(ownerId, leadId, "in", t.message, {
-        aiGenerated: false,
-        posted: true,
-      });
-    }
-    await enrichAndScoreLead(leadId);
-    created++;
-  }
-
-  revalidatePath("/");
-  return { created, updated, skipped };
 }
 
 // Operator hands an imported/idle lead to the AI: enable autonomy and take a turn.

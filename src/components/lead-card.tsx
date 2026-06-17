@@ -66,7 +66,6 @@ export function LeadCard({
 
       <div className="mt-2.5 flex items-center gap-1.5">
         <Badge tone={status.tone}>{status.label}</Badge>
-        {lead.imported_at && <Badge tone="neutral">Imported</Badge>}
       </div>
       {lead.needs_attention && lead.attention_reason && (
         <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-muted">

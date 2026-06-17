@@ -203,7 +203,7 @@ export function AgentHome({
             Settings
           </Link>{" "}
           and new Furnished Finder messages land here automatically — the AI reads
-          them and replies as you.
+          them and replies by email as you.
         </p>
       )}
       </div>

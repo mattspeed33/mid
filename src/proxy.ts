@@ -11,7 +11,6 @@ const isPublicRoute = createRouteMatcher([
   "/portal/(.*)", // public tenant portal (token-scoped)
   "/api/cron/(.*)",
   "/api/webhooks/(.*)",
-  "/api/agent/(.*)", // FF browser-agent API (bearer AGENT_SECRET, guarded in-route)
   "/api/oauth/google/callback",
 ]);
 

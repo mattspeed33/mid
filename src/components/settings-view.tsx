@@ -246,15 +246,14 @@ export function SettingsView({
                       <>
                         <span className="text-income">● Connected via Gmail</span>{" "}
                         ({gmail.email}). New Furnished Finder messages are read from
-                        your inbox and the AI replies in-thread as you — no browser,
-                        no login to maintain.
+                        your inbox and the AI replies by email as you.
                       </>
                     ) : (
                       <>
                         Furnished Finder works over email: connect your Gmail (the
                         address on your FF account) in the{" "}
                         <span className="font-medium text-ink">Email</span> tab. We
-                        read new FF messages and the AI replies in-thread as you.
+                        read new FF messages and the AI replies by email as you.
                       </>
                     )}
                   </p>

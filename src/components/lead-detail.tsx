@@ -75,17 +75,15 @@ export function LeadDetail({
               {lead.score != null ? ` · ${lead.score}/100` : ""}
             </Badge>
           )}
-          {lead.imported_at && <Badge tone="neutral">Imported from FF</Badge>}
         </div>
 
-        {/* imported / AI-idle banner */}
+        {/* AI-idle banner (auto-outreach off for this lead) */}
         {!lead.auto_engage && (
           <section className="card border-accent/30 bg-accent-soft/40 p-4">
             <div className="text-[13px] font-semibold text-ink">AI is idle</div>
             <p className="mt-1 text-[13px] text-muted">
-              This conversation was imported from Furnished Finder. The AI won&apos;t
-              reply until you hand it over — or you can message the traveler
-              yourself below.
+              Auto-outreach is off for this lead — the AI won&apos;t reply until you
+              let it, or you can message the lead yourself below.
             </p>
             <button
               onClick={() =>
@@ -156,7 +154,7 @@ export function LeadDetail({
         {/* transcript */}
         <section className="card p-4">
           <h2 className="mb-3 text-[13px] font-semibold text-ink">
-            Furnished Finder conversation
+            Conversation
           </h2>
           {messages.length === 0 ? (
             <p className="text-[13px] text-faint">No messages yet.</p>
@@ -183,10 +181,10 @@ export function LeadDetail({
                 disabled={pending || !reply.trim()}
                 className="btn btn-primary disabled:opacity-50"
               >
-                Send on FF
+                Send reply
               </button>
               <span className="text-[12px] text-faint">
-                Queues for the agent to post in-thread.
+                Sends your reply to the lead.
               </span>
             </div>
           </div>
@@ -354,7 +352,7 @@ function Bubble({ m }: { m: LeadMessage }) {
         <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
           <span>{ai ? (m.ai_generated ? "Modernova AI" : "You") : "Traveler"}</span>
           {ai && !m.posted_at && (
-            <span style={{ color: "#8A6D1F" }}>· queued</span>
+            <span style={{ color: "#8A6D1F" }}>· unsent</span>
           )}
         </div>
         <div

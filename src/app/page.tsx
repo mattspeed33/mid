@@ -31,7 +31,7 @@ export default async function HomePage() {
     {
       label: "Connect Gmail",
       description:
-        "We read new Furnished Finder messages and reply in-thread as you.",
+        "We read new Furnished Finder messages from Gmail and reply by email as you.",
       href: "/settings",
       cta: "Connect",
       done: gmail.connected,
