@@ -73,7 +73,6 @@ export function SettingsView({
   gmail,
   leaseBody,
   entityStripeStatus,
-  leadIngestAddress,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
@@ -82,7 +81,6 @@ export function SettingsView({
   gmail: { connected: boolean; email: string | null; configured: boolean };
   leaseBody: string;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
-  leadIngestAddress: string | null;
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
@@ -391,27 +389,6 @@ export function SettingsView({
                     </p>
                   )}
                 </div>
-
-                <Card className="mt-3">
-                  <div className="mb-1 text-[13px] font-medium text-ink">
-                    Capture Furnished Finder leads by email
-                  </div>
-                  {leadIngestAddress ? (
-                    <p className="text-[12px] leading-relaxed text-muted">
-                      Auto-forward your FF notification emails to this address and
-                      they&apos;ll land in your pipeline automatically:
-                      <br />
-                      <code className="mt-1 inline-block rounded bg-surface-2 px-2 py-1 text-[12px] text-ink">
-                        {leadIngestAddress}
-                      </code>
-                    </p>
-                  ) : (
-                    <p className="text-[12px] text-muted">
-                      Email capture needs a platform inbound domain
-                      (PLATFORM_INBOUND_DOMAIN) configured.
-                    </p>
-                  )}
-                </Card>
               </>
             ),
           },

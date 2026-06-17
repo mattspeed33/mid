@@ -1,4 +1,4 @@
-import { listLeads, getLeadIngestAddress } from "@/actions/leads";
+import { listLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
 import { gmailStatus } from "@/actions/gmail";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // The home screen is the AI activity dashboard — it proves the AI earned its keep
 // and hands off to the full pipeline board at /pipeline.
 export default async function HomePage() {
-  const [leads, properties, settings, gmail, metrics, activity, ingestAddress] =
+  const [leads, properties, settings, gmail, metrics, activity] =
     await Promise.all([
       listLeads(),
       listProperties(),
@@ -19,7 +19,6 @@ export default async function HomePage() {
       gmailStatus(),
       computeAgentMetrics(),
       listAiActivity(12),
-      getLeadIngestAddress(),
     ]);
 
   const active = leads.filter((l) => l.stage !== "lost");
@@ -61,7 +60,6 @@ export default async function HomePage() {
       attention={attention}
       stageCounts={stageCounts}
       activeCount={active.length}
-      ingestAddress={ingestAddress}
       hasLeads={leads.length > 0}
       onboarding={onboarding}
       autoOutreach={settings.auto_outreach}

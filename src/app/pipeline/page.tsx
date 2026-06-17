@@ -1,8 +1,5 @@
-import {
-  listLeads,
-  listArchivedLeads,
-  getLeadIngestAddress,
-} from "@/actions/leads";
+import Link from "next/link";
+import { listLeads, listArchivedLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
 import { PageHeader } from "@/components/page-header";
@@ -59,7 +56,7 @@ export default async function PipelinePage({
             <PipelineBoard leads={leads} view="list" propName={propName} />
           )
         ) : leads.length === 0 ? (
-          <EmptyPipeline ingestAddress={await getLeadIngestAddress()} />
+          <EmptyPipeline />
         ) : (
           <PipelineBoard leads={leads} view={view} propName={propName} />
         )}
@@ -82,23 +79,18 @@ export default async function PipelinePage({
   );
 }
 
-function EmptyPipeline({ ingestAddress }: { ingestAddress: string | null }) {
+function EmptyPipeline() {
   return (
     <div className="card border-dashed py-16 text-center">
       <p className="text-[15px] font-semibold text-ink">No leads yet</p>
       <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-        Leads land here automatically. The Furnished Finder agent posts new
-        inquiries, and the AI enriches, scores, and drafts your first reply.
+        Leads land here automatically. Connect Gmail in{" "}
+        <Link href="/settings" className="text-accent hover:underline">
+          Settings
+        </Link>{" "}
+        — new Furnished Finder messages are read from your inbox, and the AI
+        enriches, scores, and replies for you.
       </p>
-      {ingestAddress && (
-        <p className="mx-auto mt-4 max-w-md text-[12px] leading-relaxed text-faint">
-          To capture by email, forward your Furnished Finder notifications to:
-          <br />
-          <code className="mt-1 inline-block rounded bg-surface-2 px-2 py-1 text-[12px] text-ink">
-            {ingestAddress}
-          </code>
-        </p>
-      )}
     </div>
   );
 }

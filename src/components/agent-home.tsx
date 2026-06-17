@@ -29,7 +29,6 @@ export function AgentHome({
   attention,
   stageCounts,
   activeCount,
-  ingestAddress,
   hasLeads,
   onboarding,
   autoOutreach,
@@ -40,7 +39,6 @@ export function AgentHome({
   attention: Lead[];
   stageCounts: Record<string, number>;
   activeCount: number;
-  ingestAddress: string | null;
   hasLeads: boolean;
   onboarding: OnboardingStep[];
   autoOutreach: boolean;
@@ -197,14 +195,15 @@ export function AgentHome({
         </div>
       </div>
 
-      {/* First-run hint (full onboarding lands in a later phase). */}
-      {!hasLeads && ingestAddress && (
+      {/* First-run hint. */}
+      {!hasLeads && (
         <p className="mx-auto mt-6 max-w-md text-center text-[12px] leading-relaxed text-muted">
-          To capture leads by email, forward your Furnished Finder notifications
-          to{" "}
-          <code className="rounded bg-surface-2 px-1.5 py-0.5 text-[12px] text-ink">
-            {ingestAddress}
-          </code>
+          Connect Gmail in{" "}
+          <Link href="/settings" className="text-accent hover:underline">
+            Settings
+          </Link>{" "}
+          and new Furnished Finder messages land here automatically — the AI reads
+          them and replies as you.
         </p>
       )}
       </div>
