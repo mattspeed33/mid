@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Newsreader, Hanken_Grotesk } from "next/font/google";
+import { Space_Mono, Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
@@ -8,23 +8,27 @@ import { CommandPalette } from "@/components/command-palette";
 import { getSettings } from "@/actions/settings";
 import { unreadThreadCount } from "@/actions/inbox";
 
-// Terra journal theme: Newsreader (serif) for display/headings + Hanken Grotesk
-// (sans) for UI/body.
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
+// medianOS type: Space Mono (display + numbers), Space Grotesk (UI/body),
+// IBM Plex Mono (micro labels / eyebrows).
+const spaceMono = Space_Mono({
+  variable: "--font-space-mono",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
+  weight: ["400", "700"],
 });
-const hanken = Hanken_Grotesk({
-  variable: "--font-hanken",
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-grotesk",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+});
 
 export const metadata: Metadata = {
-  title: "Modernova",
-  description: "AI GTM CRM for mid-term rental operators",
+  title: "medianOS",
+  description: "The operating system for the middle.",
 };
 
 export default async function RootLayout({
@@ -42,7 +46,7 @@ export default async function RootLayout({
     <ClerkProvider>
       <html
         lang="en"
-        className={`${newsreader.variable} ${hanken.variable} h-full`}
+        className={`${spaceMono.variable} ${spaceGrotesk.variable} ${plexMono.variable} h-full`}
       >
         <body className="flex min-h-full">
           {settings ? (

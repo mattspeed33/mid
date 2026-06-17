@@ -1,57 +1,58 @@
 @import "tailwindcss";
 
 /*
-  Modernova — "Terra" journal theme. A Leuchtturm1917-style dotted journal: warm
-  paper carrying a dot grid, white cards floating above it, serif display type
-  (Newsreader) over a grotesk UI (Hanken), terracotta accent, sage/amber/purple
-  status colors. Semantic tokens declared in @theme so every component reskins at
-  once. Exact hex values from the design handoff.
+  medianOS — "the operating system for the middle." Ink + paper carry everything;
+  median-orange (#FF6A3D) is the one loud accent (primary action / "the middle");
+  green (#4F6B4A) means "live." Type: Space Mono (display + numbers), Space Grotesk
+  (UI), IBM Plex Mono (micro labels). Flat warm surfaces, dark nav. Semantic tokens
+  in @theme so the whole app reskins at once. Hex values from the brand handoff.
 */
 @theme {
-  --color-app: #eae3d2; /* paper — carries the dot grid (warm surfaces only) */
-  --color-work: #f6f3ec; /* calm near-white work surface — where data lives */
-  --color-surface: #ffffff; /* white cards / bubbles / inputs */
-  --color-surface-2: #f1eadc; /* soft cream — chips, segmented rails, badges */
-  --color-hover: #fbf6ee; /* row / control hover, active nav pill */
-  --color-selected: #fbf6ee; /* selected tint */
+  --color-app: #eceae4; /* warm neutral page background */
+  --color-work: #fafaf8; /* paper — light work surface */
+  --color-surface: #ffffff; /* cards / inputs / bubbles */
+  --color-surface-2: #eeece6; /* chips, segmented rails, draft */
+  --color-hover: #faf6f2; /* row / control hover, active tint */
+  --color-selected: #faf6f2; /* selected tint */
 
-  /* Sidebar — fainter paper panel. */
-  --color-sidebar: #f0e9da;
-  --color-sidebar-hover: rgba(43, 38, 32, 0.05);
-  --color-sidebar-ink: #5d5448; /* darkened to clear AA on the warm panel */
-  --color-sidebar-ink-active: #2b2620;
+  /* Sidebar — dark "ink" nav (the dark product surface). */
+  --color-sidebar: #141312;
+  --color-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --color-sidebar-ink: #9a958c; /* muted nav text on dark */
+  --color-sidebar-ink-active: #f4f2ee; /* active / brand text on dark */
 
-  --color-ink: #2b2620; /* primary text, dark buttons */
-  --color-muted: #5d5448; /* body / secondary text — AA on paper & work */
-  --color-faint: #6b6356; /* labels, timestamps, tertiary — clears AA on all surfaces */
+  --color-ink: #141312; /* primary text, dark surfaces, primary buttons */
+  --color-muted: #6b6a66; /* slate — secondary / muted text */
+  --color-faint: #9a968e; /* micro labels, meta, eyebrows */
 
-  --color-line: #ece3d2; /* hairline divider / card border */
-  --color-line-strong: #e6dcc9; /* control borders */
+  --color-line: #e4e2dc; /* card / hairline dividers */
+  --color-line-strong: #d8d4cb; /* control borders */
 
-  --color-accent: #b65a36; /* terracotta — active nav/tabs, links, AI */
-  --color-accent-soft: #f7e7dd; /* soft terracotta pill bg */
-  --color-accent-strong: #b65a36; /* terracotta text */
-  --color-ink-btn: #2b2620; /* dark ink button fill */
-  --color-ink-btn-hover: #3a342c;
+  --color-accent: #ff6a3d; /* median orange — THE accent (reserve it) */
+  --color-accent-soft: #fbe7de; /* soft orange pill bg ("needs you") */
+  --color-accent-strong: #e5471a; /* pressed / hover orange */
+  --color-ink-btn: #141312; /* dark ink button fill */
+  --color-ink-btn-hover: #2a2724;
 
-  --color-income: #5c7355; /* sage — "AI handled", positive money, booked */
-  --color-income-strong: #5c7355;
-  --color-expense: #b5503b; /* loss — negative money */
-  --color-expense-strong: #b5503b;
-  --color-warm: #a6791f; /* amber — "paused / needs you", internal notes */
-  --color-entity-a: #8c6fb0; /* purple — direct channel / entity */
-  --color-entity-b: #5c7355; /* sage */
+  --color-income: #4f6b4a; /* live / verified / on-track green */
+  --color-income-strong: #4f6b4a;
+  --color-expense: #c24a20; /* negative money / loss */
+  --color-expense-strong: #c24a20;
+  --color-warm: #c24a20; /* "needs you" */
+  --color-entity-a: #4f6b4a; /* entity dot */
+  --color-entity-b: #6b6a66; /* entity dot */
 
-  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-newsreader), ui-serif, Georgia, "Times New Roman", serif;
-  --ease-out-quint: cubic-bezier(0.2, 0.7, 0.2, 1); /* Terra easing */
+  --font-sans: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-serif:
+    var(--font-space-mono), ui-monospace, "SFMono-Regular", monospace; /* display + numbers */
+  --font-mono-label: var(--font-plex-mono), ui-monospace, monospace; /* micro labels */
+  --ease-out-quint: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --radius: 16px; /* cards / surfaces */
   --radius-sm: 10px; /* controls / inputs / pills */
 
-  --shadow-card:
-    0 1px 2px rgba(43, 38, 32, 0.04), 0 1px 3px rgba(43, 38, 32, 0.05);
-  --shadow-pop: 0 16px 34px -18px rgba(43, 38, 32, 0.3);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.07);
+  --shadow-pop: 0 10px 28px -18px rgba(43, 38, 32, 0.16);
 
   /* Semantic z-index scale (low → high): dropdown < sticky < toast < tooltip. */
   --z-dropdown: 10;
@@ -62,61 +63,45 @@
 
 html,
 body {
-  color: var(--color-ink);
+  color: #3a3833; /* body copy on light (ink is reserved for emphasis/headings) */
   font-family: var(--font-sans);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Base canvas is the warm paper + dot grid — it backs public/auth surfaces and
-   the portal. The authenticated app shell paints a calm near-white work surface
-   over it (.app-main) so dense data screens stay quiet; warm surfaces opt back
-   into the paper with .paper-surface (the home dashboard, empty states). */
+/* Flat warm canvas — no dot grid. Backs public/auth surfaces and the portal. */
 body {
   background-color: var(--color-app);
-  background-image: radial-gradient(
-    circle,
-    rgba(120, 107, 82, 0.22) 1.1px,
-    transparent 1.4px
-  );
-  background-size: 22px 22px;
-  background-position: -1px -1px;
-  background-attachment: fixed;
 }
 
-/* Calm work surface for the authenticated content area — near-white, no dots. */
+/* Authenticated content area — paper (light work surface). */
 .app-main {
   background: var(--color-work);
 }
 
-/* Opt a region back into the warm dotted journal (dashboard, empty states). */
+/* Opt a region onto the page bg (dashboard, empty states). */
 .paper-surface {
   background-color: var(--color-app);
-  background-image: radial-gradient(
-    circle,
-    rgba(120, 107, 82, 0.22) 1.1px,
-    transparent 1.4px
-  );
-  background-size: 22px 22px;
-  background-position: -1px -1px;
 }
 
-/* Display / headings use the serif (Newsreader); tight tracking at large sizes. */
+/* Display / headings + numbers use Space Mono; tight tracking. */
 h1,
 h2,
 h3,
 h4 {
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--color-ink);
 }
 
-/* "Plate stamp" eyebrow label — Nº 03 · INBOX. */
+/* Micro label / eyebrow — IBM Plex Mono, wide tracking, uppercase. */
 .eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-family: var(--font-mono-label);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-faint);
 }
@@ -161,6 +146,21 @@ h4 {
   font-variant-numeric: tabular-nums;
 }
 
+/* The median bar's "live cursor" blink — a terminal caret next to working/live
+   states. Neutralized under prefers-reduced-motion by the global block below. */
+@keyframes median-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.median-cursor {
+  animation: median-blink 1s steps(1, end) infinite;
+}
+
 /* Skeleton placeholder for async lists — a quiet pulse, neutralized under
    prefers-reduced-motion by the global block below. */
 @keyframes skeleton-pulse {
@@ -193,6 +193,7 @@ h4 {
       background-color 150ms var(--ease-out-quint),
       border-color 150ms var(--ease-out-quint),
       box-shadow 150ms var(--ease-out-quint),
+      transform 150ms var(--ease-out-quint),
       opacity 150ms var(--ease-out-quint);
     cursor: pointer;
   }
@@ -200,7 +201,7 @@ h4 {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* Primary = dark ink fill, lightly lifted. */
+  /* Primary = ink fill; lifts on hover. */
   .btn-primary {
     background: var(--color-ink-btn);
     color: white;
@@ -210,8 +211,21 @@ h4 {
   .btn-primary:not(:disabled):hover {
     background: var(--color-ink-btn-hover);
     border-color: var(--color-ink-btn-hover);
+    transform: translateY(-1px);
   }
-  /* Secondary = white surface, hairline border, soft lift. */
+  /* Accent = median orange. The one loud action — use sparingly (one per view). */
+  .btn-accent {
+    background: var(--color-accent);
+    color: white;
+    border: 1px solid var(--color-accent);
+    box-shadow: var(--shadow-card);
+  }
+  .btn-accent:not(:disabled):hover {
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
+    transform: translateY(-1px);
+  }
+  /* Ghost / secondary = transparent, hairline border. */
   .btn-secondary {
     background: var(--color-surface);
     color: var(--color-ink);
@@ -263,22 +277,22 @@ h4 {
 }
 
 ::selection {
-  background: rgba(182, 90, 54, 0.16);
+  background: rgba(255, 106, 61, 0.16);
 }
 
-/* Warm paper scrollbars. */
+/* Neutral scrollbars. */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d8cdb8;
+  background: #d3d0c8;
   border-radius: 10px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #c9bca2;
+  background: #c2bfb6;
   background-clip: content-box;
 }
 

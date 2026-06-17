@@ -91,7 +91,7 @@ function KanbanBoard({
                 }}
                 className="flex min-h-[120px] flex-1 flex-col gap-2 rounded-lg p-2 transition-colors"
                 style={{
-                  background: isOver ? "#F1EADC" : "rgba(241,234,220,0.4)",
+                  background: isOver ? "#EEECE6" : "rgba(241,234,220,0.4)",
                   outline: isOver ? "1.5px dashed #C9A98E" : "1.5px dashed transparent",
                 }}
               >

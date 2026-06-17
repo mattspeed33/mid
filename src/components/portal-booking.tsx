@@ -102,7 +102,7 @@ export function PortalBooking({
         <div className="text-center">
           <div
             className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full text-[26px]"
-            style={{ background: "#E7ECE2", color: "#5C7355" }}
+            style={{ background: "#EAF1E7", color: "#4F6B4A" }}
           >
             ✓
           </div>

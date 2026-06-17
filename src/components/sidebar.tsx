@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { refreshInbox, unreadThreadCount } from "@/actions/inbox";
+import { MedianBar } from "@/components/median-bar";
+import { MedianMark, MedianWordmark } from "@/components/median-logo";
 
 // How often, while the tab is visible, to pull new mail + recount in the
 // background so a fresh reply lights the badge without opening the Inbox.
@@ -108,38 +110,62 @@ export function Sidebar({
   }, []);
 
   return (
-    <aside
-      className="sticky top-0 flex h-screen w-[248px] shrink-0 self-start flex-col overflow-y-auto border-r border-line-strong bg-sidebar px-4 py-5"
-      style={{
-        backgroundImage:
-          "radial-gradient(circle, rgba(120,107,82,0.18) 1.1px, transparent 1.4px)",
-        backgroundSize: "22px 22px",
-        backgroundPosition: "-1px -1px",
-      }}
-    >
+    <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 self-start flex-col overflow-y-auto bg-sidebar px-4 py-5">
+      {/* Brand: boxplot mark + medianOS wordmark + live status. */}
       <div className="px-2 pb-5 pt-1">
-        <div className="font-serif text-[23px] font-semibold leading-none tracking-tight text-sidebar-ink-active">
-          {brand.name}
+        <div className="flex items-center gap-2.5">
+          <MedianMark size={30} />
+          <MedianWordmark size={20} reversed />
         </div>
-        <div className="mt-1.5 text-[12.5px] text-faint">
-          {brand.subtitle}
+        <div className="mt-2 flex items-center gap-2 pl-0.5">
+          <span
+            className="inline-flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.1em]"
+            style={{ fontFamily: "var(--font-plex-mono)", color: "#7fae84" }}
+          >
+            <span
+              className="h-[6px] w-[6px] rounded-full"
+              style={{ background: "#5fa56a" }}
+            />
+            Live
+          </span>
+          {brand.name && (
+            <span
+              className="truncate text-[9.5px] uppercase tracking-[0.1em]"
+              style={{ fontFamily: "var(--font-plex-mono)", color: "#6a665e" }}
+            >
+              · {brand.name}
+            </span>
+          )}
         </div>
       </div>
+
       {/* Search → command palette */}
       <button
         onClick={() => window.dispatchEvent(new Event("palette:open"))}
-        className="mx-1 mb-3.5 flex items-center gap-2.5 rounded-[10px] border border-line-strong bg-[#FBF7EF] px-3 py-2 text-[13.5px] text-faint transition-colors hover:border-faint"
+        className="mx-1 mb-3.5 flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors"
+        style={{
+          background: "rgba(255,255,255,0.05)",
+          border: "1px solid rgba(255,255,255,0.10)",
+          color: "var(--color-sidebar-ink)",
+        }}
       >
         <span className="text-[14px]">⌕</span>
         <span>Search</span>
-        <span className="ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-faint">
+        <span
+          className="ml-auto rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+          style={{ background: "rgba(255,255,255,0.08)", color: "#b8b3a9" }}
+        >
           ⌘K
         </span>
       </button>
+
       <nav className="flex flex-col gap-4">
         {NAV_GROUPS.map((group) => (
           <div key={group.label} className="flex flex-col gap-0.5">
-            <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">
+            <div
+              className="px-2.5 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em]"
+              style={{ fontFamily: "var(--font-plex-mono)", color: "#6a665e" }}
+            >
               {group.label}
             </div>
             {group.items.map(({ href, label, icon: Icon, exact }) => {
@@ -152,13 +178,17 @@ export function Sidebar({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
+                    "flex items-center gap-2 rounded-[10px] py-2 pr-2.5 text-[14px] transition-colors duration-150",
                     active
-                      ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
+                      ? "font-semibold text-sidebar-ink-active"
                       : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
                   ].join(" ")}
-                  style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
+                  style={{
+                    transitionTimingFunction: "var(--ease-out-quint)",
+                    background: active ? "rgba(255,255,255,0.06)" : undefined,
+                  }}
                 >
+                  <MedianBar variant="marker" active={active} />
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   {label}
                   {href === "/inbox" && <NavBadge count={unread} />}
@@ -174,13 +204,17 @@ export function Sidebar({
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}
           className={[
-            "flex items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors duration-150",
+            "flex items-center gap-2 rounded-[10px] py-2 pr-2.5 text-[14px] transition-colors duration-150",
             settingsActive
-              ? "bg-[#FBF6EE] font-semibold text-accent shadow-card ring-1 ring-line"
+              ? "font-semibold text-sidebar-ink-active"
               : "font-medium text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink-active",
           ].join(" ")}
-          style={{ transitionTimingFunction: "var(--ease-out-quint)" }}
+          style={{
+            transitionTimingFunction: "var(--ease-out-quint)",
+            background: settingsActive ? "rgba(255,255,255,0.06)" : undefined,
+          }}
         >
+          <MedianBar variant="marker" active={settingsActive} />
           <SettingsIcon className="h-[18px] w-[18px] shrink-0" />
           Settings
         </Link>
@@ -195,13 +229,14 @@ export function Sidebar({
   );
 }
 
-// Unread count pill, right-aligned in a nav row. White on accent clears AA.
+// Unread count pill, right-aligned in a nav row (light pill on the dark nav).
 function NavBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
     <span
       aria-label={`${count} unread`}
-      className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-line-strong px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-faint"
+      className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums"
+      style={{ background: "rgba(255,255,255,0.12)", color: "#e8e4dc" }}
     >
       {count > 99 ? "99+" : count}
     </span>

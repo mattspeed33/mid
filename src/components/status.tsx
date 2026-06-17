@@ -13,11 +13,11 @@ export type StatusTone =
   | "neutral";
 
 const GLYPH_COLOR: Record<StatusTone, { bg: string; fg: string }> = {
-  success: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
-  negative: { bg: "#F7E7DD", fg: "#B5503B" }, // loss
-  info: { bg: "#EFEAF6", fg: "#6F5896" }, // purple
-  pending: { bg: "#FBEFC9", fg: "#8A6D1F" }, // amber
-  neutral: { bg: "#F1EADC", fg: "#8A8072" }, // cream
+  success: { bg: "#EAF1E7", fg: "#4F6B4A" }, // live green
+  negative: { bg: "#FBE7DE", fg: "#C24A20" }, // needs you / loss
+  info: { bg: "#EEECE6", fg: "#6B6A66" }, // slate (enriched / neutral info)
+  pending: { bg: "#FBE7DE", fg: "#C24A20" }, // needs you
+  neutral: { bg: "#EEECE6", fg: "#6B6A66" }, // slate
 };
 
 export function StatusIcon({
@@ -89,12 +89,12 @@ export type BadgeTone =
   | "neutral";
 
 const BADGE: Record<BadgeTone, { bg: string; fg: string }> = {
-  success: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
-  info: { bg: "#EFEAF6", fg: "#6F5896" }, // purple
-  warm: { bg: "#FBEFC9", fg: "#8A6D1F" }, // amber
-  income: { bg: "#E7ECE2", fg: "#5C7355" }, // sage
-  expense: { bg: "#F7E7DD", fg: "#B5503B" }, // loss
-  neutral: { bg: "#F1EADC", fg: "#8A8072" }, // cream
+  success: { bg: "#EAF1E7", fg: "#4F6B4A" }, // live green
+  info: { bg: "#EEECE6", fg: "#6B6A66" }, // slate
+  warm: { bg: "#FBE7DE", fg: "#C24A20" }, // needs you
+  income: { bg: "#EAF1E7", fg: "#4F6B4A" }, // live green
+  expense: { bg: "#FBE7DE", fg: "#C24A20" }, // loss
+  neutral: { bg: "#EEECE6", fg: "#6B6A66" }, // slate
 };
 
 export function Badge({

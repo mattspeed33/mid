@@ -119,15 +119,15 @@ export default async function InsightsPage({
             <div className="text-[14px] text-faint">Net income · this month</div>
             <div className="mt-1.5 font-serif text-[74px] font-medium leading-none tracking-[-0.03em]">
               {heroNet.dollars}
-              <span className="text-[42px] text-[#B0A693]">{heroNet.cents}</span>
+              <span className="text-[42px] text-[#9A968E]">{heroNet.cents}</span>
             </div>
             <div className="mt-3.5 flex items-center gap-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[13px] font-semibold"
                 style={
                   net.net >= 0
-                    ? { background: "#E7ECE2", color: "#5C7355" }
-                    : { background: "#F7E7DD", color: "#B5503B" }
+                    ? { background: "#EAF1E7", color: "#4F6B4A" }
+                    : { background: "#FBE7DE", color: "#C24A20" }
                 }
               >
                 {net.net >= 0 ? "↑" : "↓"} {formatMoney(net.income)} in ·{" "}
@@ -139,14 +139,14 @@ export default async function InsightsPage({
             <svg width="300" height="96" viewBox="0 0 300 96" className="shrink-0 overflow-visible">
               <defs>
                 <linearGradient id="spark" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#C77E54" stopOpacity="0.22" />
-                  <stop offset="1" stopColor="#C77E54" stopOpacity="0" />
+                  <stop offset="0" stopColor="#FF6A3D" stopOpacity="0.22" />
+                  <stop offset="1" stopColor="#FF6A3D" stopOpacity="0" />
                 </linearGradient>
               </defs>
               <path d={`${sparkLine} L300 96 L0 96 Z`} fill="url(#spark)" />
-              <path d={sparkLine} fill="none" stroke="#B65A36" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              {last && <circle cx={last[0]} cy={last[1]} r="4.5" fill="#B65A36" />}
-              {last && <circle cx={last[0]} cy={last[1]} r="8" fill="none" stroke="#B65A36" strokeOpacity="0.3" strokeWidth="2" />}
+              <path d={sparkLine} fill="none" stroke="#FF6A3D" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              {last && <circle cx={last[0]} cy={last[1]} r="4.5" fill="#FF6A3D" />}
+              {last && <circle cx={last[0]} cy={last[1]} r="8" fill="none" stroke="#FF6A3D" strokeOpacity="0.3" strokeWidth="2" />}
             </svg>
           )}
         </div>
@@ -162,7 +162,7 @@ export default async function InsightsPage({
             value={
               <>
                 {occ.bookedNights}
-                <span className="text-[#B0A693]">/{occ.availableNights}</span>
+                <span className="text-[#9A968E]">/{occ.availableNights}</span>
               </>
             }
           />
@@ -177,11 +177,11 @@ export default async function InsightsPage({
               </h4>
               <div className="flex items-center gap-3 text-[11.5px] text-faint">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-[9px] w-[9px] rounded-[3px]" style={{ background: "#7C8B6F" }} />
+                  <span className="h-[9px] w-[9px] rounded-[3px]" style={{ background: "#4F6B4A" }} />
                   Booked
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-[9px] w-[9px] rounded-[3px]" style={{ border: "1.5px dotted #CFC0A6" }} />
+                  <span className="h-[9px] w-[9px] rounded-[3px]" style={{ border: "1.5px dotted #D8D4CB" }} />
                   Vacant
                 </span>
               </div>
@@ -193,8 +193,8 @@ export default async function InsightsPage({
                   className="h-[22px] rounded-[5px]"
                   style={
                     bookedDay[d]
-                      ? { background: "#7C8B6F", border: "1px solid #6E7D62" }
-                      : { border: "1.5px dotted #CFC0A6" }
+                      ? { background: "#4F6B4A", border: "1px solid #3E5439" }
+                      : { border: "1.5px dotted #D8D4CB" }
                   }
                 />
               ))}
@@ -222,7 +222,7 @@ export default async function InsightsPage({
                           maxWidth: 34,
                           height: h,
                           borderRadius: "6px 6px 4px 4px",
-                          background: b.net >= 0 ? "#7C8B6F" : "#D89B72",
+                          background: b.net >= 0 ? "#4F6B4A" : "#C24A20",
                         }}
                       />
                       <div className="text-[11.5px] font-medium text-faint">
@@ -283,7 +283,7 @@ export default async function InsightsPage({
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="card p-6">
             <h4 className="mb-3.5 font-serif text-[17px] font-semibold">By property</h4>
-            <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-[18px] gap-y-2.5 border-b border-[#F0E8D9] pb-2.5 text-[11px] font-semibold uppercase tracking-[0.03em] text-faint">
+            <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-[18px] gap-y-2.5 border-b border-[#E4E2DC] pb-2.5 text-[11px] font-semibold uppercase tracking-[0.03em] text-faint">
               <div>Property</div>
               <div className="text-right">Income</div>
               <div className="text-right">Expenses</div>
@@ -303,7 +303,7 @@ export default async function InsightsPage({
           </div>
           <div className="card p-6">
             <h4 className="mb-3.5 font-serif text-[17px] font-semibold">By category</h4>
-            <div className="grid grid-cols-[1fr_auto] gap-x-[18px] gap-y-2.5 border-b border-[#F0E8D9] pb-2.5 text-[11px] font-semibold uppercase tracking-[0.03em] text-faint">
+            <div className="grid grid-cols-[1fr_auto] gap-x-[18px] gap-y-2.5 border-b border-[#E4E2DC] pb-2.5 text-[11px] font-semibold uppercase tracking-[0.03em] text-faint">
               <div>Category</div>
               <div className="text-right">Total</div>
             </div>
@@ -313,7 +313,7 @@ export default async function InsightsPage({
                   <div className="font-medium">{c.category}</div>
                   <div
                     className="text-right font-semibold tabular-nums"
-                    style={{ color: c.total >= 0 ? "#5C7355" : "#B5503B" }}
+                    style={{ color: c.total >= 0 ? "#4F6B4A" : "#C24A20" }}
                   >
                     {c.total < 0 ? "−" : ""}
                     {formatMoney(Math.abs(c.total))}
@@ -341,7 +341,7 @@ function Stat({
     <div>
       <div
         className="font-serif text-[30px] font-medium tabular-nums"
-        style={sage ? { color: "#7C8B6F" } : undefined}
+        style={sage ? { color: "#4F6B4A" } : undefined}
       >
         {value}
       </div>
@@ -368,7 +368,7 @@ function Row3({
       <div className="text-right tabular-nums">{formatMoney(Math.abs(expense))}</div>
       <div
         className="text-right font-semibold tabular-nums"
-        style={{ color: netv >= 0 ? "#5C7355" : "#B5503B" }}
+        style={{ color: netv >= 0 ? "#4F6B4A" : "#C24A20" }}
       >
         {netv < 0 ? "−" : ""}
         {formatMoney(Math.abs(netv))}
@@ -402,8 +402,8 @@ function ActivityCard({
         className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] text-[18px]"
         style={
           sage
-            ? { background: "#E7ECE2", color: "#5C7355" }
-            : { background: "#F1EADC", color: "#B0A693" }
+            ? { background: "#EAF1E7", color: "#4F6B4A" }
+            : { background: "#EEECE6", color: "#9A968E" }
         }
       >
         {glyph}

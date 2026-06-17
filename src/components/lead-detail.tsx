@@ -209,11 +209,11 @@ export function LeadDetail({
                   <span
                     key={i}
                     className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[11.5px] font-semibold"
-                    style={{ background: "#E7ECE2", color: "#5C7355" }}
+                    style={{ background: "#EAF1E7", color: "#4F6B4A" }}
                   >
                     <span
                       className="h-1.5 w-1.5 rounded-full"
-                      style={{ background: "#5C7355" }}
+                      style={{ background: "#4F6B4A" }}
                     />
                     {r}
                   </span>
@@ -352,7 +352,7 @@ function Bubble({ m }: { m: LeadMessage }) {
         <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
           <span>{ai ? (m.ai_generated ? "Modernova AI" : "You") : "Traveler"}</span>
           {ai && !m.posted_at && (
-            <span style={{ color: "#8A6D1F" }}>· unsent</span>
+            <span style={{ color: "#C24A20" }}>· unsent</span>
           )}
         </div>
         <div
@@ -360,17 +360,17 @@ function Bubble({ m }: { m: LeadMessage }) {
           style={
             ai
               ? {
-                  background: "linear-gradient(135deg,#C77E54,#B65A36)",
+                  background: "#141312",
                   color: "#fff",
                   borderRadius: "18px 18px 6px 18px",
-                  boxShadow: "0 8px 22px -12px rgba(182,90,54,0.5)",
+                  boxShadow: "0 8px 22px -14px rgba(20,19,18,0.5)",
                 }
               : {
                   background: "#fff",
-                  color: "#2B2620",
-                  border: "1px solid #ECE3D2",
+                  color: "#3A3833",
+                  border: "1px solid #E4E2DC",
                   borderRadius: "18px 18px 18px 6px",
-                  boxShadow: "0 1px 3px rgba(43,38,32,0.05)",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
                 }
           }
         >

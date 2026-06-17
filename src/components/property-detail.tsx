@@ -109,7 +109,7 @@ export function PropertyDetail({
         <span className="inline-flex items-center gap-2.5 rounded-full border border-line-strong bg-surface py-[7px] pl-3.5 pr-2">
           <span
             className="h-2 w-2 rounded-full"
-            style={{ background: liveStatus.occupied ? "#5C7355" : "#C2872B" }}
+            style={{ background: liveStatus.occupied ? "#4F6B4A" : "#C2872B" }}
           />
           <span className="text-[13px] font-semibold text-ink">
             {liveStatus.occupied ? "Occupied now" : "Vacant now"}
@@ -119,7 +119,7 @@ export function PropertyDetail({
               <span className="h-3.5 w-px bg-line-strong" />
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-[12.5px] font-semibold"
-                style={{ background: "#E7ECE2", color: "#5C7355" }}
+                style={{ background: "#EAF1E7", color: "#4F6B4A" }}
               >
                 {liveStatus.occupied
                   ? `until ${formatDate(liveStatus.until!)}`

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="316" height="56" viewBox="0 0 316 56" fill="none">
+  
+  <rect x="0" y="4" width="48" height="48" rx="12" fill="#1A1916"></rect>
+  <g transform="translate(0,4) scale(1.5)" stroke-linecap="round">
+    <line x1="9" y1="16" x2="23" y2="16" stroke="#FFFFFF" stroke-width="1.4" opacity="0.4"></line>
+    <line x1="9" y1="10.5" x2="9" y2="21.5" stroke="#FFFFFF" stroke-width="2.6"></line>
+    <line x1="23" y1="10.5" x2="23" y2="21.5" stroke="#FFFFFF" stroke-width="2.6"></line>
+    <rect x="14.4" y="9" width="3.2" height="14" rx="1.6" fill="#FF6A3D"></rect>
+  </g>
+  
+  <text x="66" y="38" font-family="&#39;Space Mono&#39;, monospace" font-weight="700" font-size="34" fill="#141312">median</text>
+  <rect x="190" y="8" width="4" height="34" rx="2" fill="#FF6A3D"></rect>
+  <text x="201" y="38" font-family="&#39;Space Mono&#39;, monospace" font-weight="400" font-size="34" fill="#141312">os</text>
+</svg>

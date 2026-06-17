@@ -13,11 +13,13 @@ behind the GTM core.
 - **User:** the owner-operator — one busy, non-technical person running a handful
   of furnished units. Their job is to convert inquiries into signed tenants; the
   AI does the repetitive work and surfaces only what needs them.
-- **Register:** **product** (design serves the task; the tool disappears) — with
-  one warm, identity-carrying surface: the home dashboard that proves the AI's value.
-- **North star:** Attio's precision for the data screens (quiet chrome, restrained
-  neutrals, color only with meaning) + the clarity of a clean AI-agent activity
-  dashboard for the home. Not a SaaS marketing page, not a template admin panel.
+- **Register:** **product** (design serves the task; the tool disappears).
+- **Brand / design system: medianOS** (see DESIGN.md). "The operating system for the
+  middle." Ink + paper carry everything; median-orange `#FF6A3D` is the one loud
+  accent (primary action / "the middle"); green means "live"; the **median bar** is
+  the recurring atomic element. Space Mono (display/numbers) + Space Grotesk (UI) +
+  IBM Plex Mono (micro labels). Dark nav. Not a SaaS marketing page, not a template
+  admin panel.
 - **Surfaces (tiered nav):**
   - **Grow** — Home (AI activity dashboard: leads handled / qualified & routed /
     time saved + a recent-AI-activity feed + a needs-you queue), Pipeline (Kanban
@@ -30,13 +32,9 @@ behind the GTM core.
   invent affordances for standard tasks.
 - Tables and inline-editable detail views are the primary surfaces. No card grids
   for records. No modals — inline / full-page / progressive disclosure.
-- **Surface tiering (the "evolved Terra" direction):** dense data screens
-  (pipeline, inbox, reservations, tables) render on a calm near-white **work
-  surface** with no dot grid; the home dashboard, portal, and empty states keep the
-  full warm paper + dot grid. Warmth is carried by the accent, type pairing, and
-  the dashboard — not by every background.
-- Restrained palette: warm tinted neutrals, terracotta accent for
-  interactive/selection only, sage/amber/purple semantic status, per-entity dots.
+- Flat warm surfaces: page bg `#ECEAE4`, paper `#FAFAF8`, white cards. No dot grid.
+- Restrained palette: ink + paper carry everything; median-orange is the only loud
+  color (primary action / "the middle"), green means "live." Reserve the orange.
 - Accessibility is non-negotiable: the secondary text ramp clears WCAG AA on its
   actual surface.
 - Density is welcome; whitespace rhythm over heavy borders.

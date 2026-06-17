@@ -92,7 +92,7 @@ export function CommandPalette() {
         position: "fixed",
         inset: 0,
         zIndex: 80,
-        background: "rgba(43,38,32,0.28)",
+        background: "rgba(20,19,18,0.38)",
         backdropFilter: "blur(3px)",
         display: "flex",
         alignItems: "flex-start",
@@ -104,10 +104,10 @@ export function CommandPalette() {
         onClick={(e) => e.stopPropagation()}
         className="w-[560px] max-w-[90vw] overflow-hidden"
         style={{
-          background: "#FBF8F2",
-          border: "1px solid #E6DCC9",
+          background: "#FAFAF8",
+          border: "1px solid #D8D4CB",
           borderRadius: 18,
-          boxShadow: "0 30px 70px -20px rgba(43,38,32,0.45)",
+          boxShadow: "0 30px 70px -20px rgba(20,19,18,0.45)",
           animation: "terraPalette .22s var(--ease-out-quint)",
         }}
       >
@@ -139,7 +139,7 @@ export function CommandPalette() {
                 onClick={() => activate(r)}
                 onMouseEnter={() => setIndex(i)}
                 className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5"
-                style={{ background: i === index ? "#F1EADC" : "transparent" }}
+                style={{ background: i === index ? "#FAF6F2" : "transparent" }}
               >
                 <span className="w-[26px] text-center text-faint">{r.glyph}</span>
                 <span className="flex-1 text-[14.5px] font-medium text-ink">

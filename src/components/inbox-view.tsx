@@ -27,7 +27,8 @@ const SELECT =
 const INPUT =
   "w-full rounded-md border border-line bg-app px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-accent";
 
-// Email-thread status mapped to the Terra journal taxonomy (color + edge bar).
+// Email-thread status mapped to the medianOS taxonomy (color + edge bar):
+// unread = median orange (needs you), active = live green, archived = slate.
 function threadStatus(t: MessageThread): {
   label: string;
   color: string;
@@ -35,10 +36,10 @@ function threadStatus(t: MessageThread): {
   edge: string;
 } {
   if (t.archived)
-    return { label: "Archived", color: "#9C9285", dot: "#B8AC97", edge: "#CFC4AE" };
+    return { label: "Archived", color: "#9A968E", dot: "#C2BEB4", edge: "#D8D4CB" };
   if (t.unread)
-    return { label: "Unread", color: "#6F5896", dot: "#8C6FB0", edge: "#9A86C4" };
-  return { label: "Active", color: "#5C7355", dot: "#5C7355", edge: "#7C8B6F" };
+    return { label: "Unread", color: "#C24A20", dot: "#FF6A3D", edge: "#FF6A3D" };
+  return { label: "Active", color: "#4F6B4A", dot: "#4F6B4A", edge: "#4F6B4A" };
 }
 
 export function InboxView({
@@ -131,7 +132,7 @@ export function InboxView({
                   style={{
                     background: active ? "#fff" : "transparent",
                     boxShadow: active
-                      ? "0 2px 10px -4px rgba(43,38,32,0.12), 0 0 0 1px #ECDDCD"
+                      ? "0 2px 10px -4px rgba(43,38,32,0.12), 0 0 0 1px #E4E2DC"
                       : "none",
                   }}
                 >
@@ -323,7 +324,7 @@ function Conversation({
       {/* journal margin rule */}
       <div
         className="pointer-events-none absolute bottom-0 left-[30px] top-0 z-0 w-px"
-        style={{ background: "rgba(182,90,54,0.16)" }}
+        style={{ background: "rgba(20,19,18,0.06)" }}
       />
 
       {/* header */}
@@ -376,7 +377,7 @@ function Conversation({
                 <button
                   onClick={remove}
                   className="rounded-[9px] px-3 py-2 text-[13px] font-semibold text-accent"
-                  style={{ background: "#F7E7DD", border: "1px solid #EDD4C5" }}
+                  style={{ background: "#FBE7DE", border: "1px solid #F3D6C9" }}
                 >
                   Confirm
                 </button>
@@ -391,7 +392,7 @@ function Conversation({
               <button
                 onClick={() => setArmed(true)}
                 className="rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-accent"
-                style={{ background: "#F7E7DD", border: "1px solid #EDD4C5" }}
+                style={{ background: "#FBE7DE", border: "1px solid #F3D6C9" }}
               >
                 Delete
               </button>
@@ -482,8 +483,8 @@ function Conversation({
               className="rounded-lg px-4 py-[7px] text-[13px] font-semibold transition-colors"
               style={
                 !noteMode
-                  ? { background: "#fff", color: "#2B2620", boxShadow: "0 1px 3px rgba(43,38,32,0.1)" }
-                  : { color: "#8A8072" }
+                  ? { background: "#fff", color: "#141312", boxShadow: "0 1px 3px rgba(43,38,32,0.1)" }
+                  : { color: "#6B6A66" }
               }
             >
               Reply
@@ -493,8 +494,8 @@ function Conversation({
               className="rounded-lg px-4 py-[7px] text-[13px] font-semibold transition-colors"
               style={
                 noteMode
-                  ? { background: "#FBEFC9", color: "#8A6D1F", boxShadow: "0 1px 3px rgba(43,38,32,0.08)" }
-                  : { color: "#8A8072" }
+                  ? { background: "#EEECE6", color: "#6B6A66", boxShadow: "0 1px 3px rgba(43,38,32,0.08)" }
+                  : { color: "#6B6A66" }
               }
             >
               Internal note
@@ -537,8 +538,8 @@ function Conversation({
             }
             className="h-[84px] w-full resize-none rounded-[14px] px-4 py-3.5 text-[14.5px] leading-relaxed text-ink outline-none transition-all focus:shadow-[0_0_0_3px_rgba(182,90,54,0.08)]"
             style={{
-              background: noteMode ? "#FFFBEE" : "#fff",
-              border: `1px solid ${noteMode ? "#F0E2B0" : "#E6DCC9"}`,
+              background: noteMode ? "#FAFAF8" : "#fff",
+              border: `1px solid ${noteMode ? "#D8D4CB" : "#D8D4CB"}`,
             }}
           />
           <button
@@ -561,7 +562,7 @@ function Bubble({ message, guest }: { message: Message; guest: string | null }) 
       <div className="my-1.5 flex justify-center">
         <div
           className="inline-flex items-center gap-2 rounded-[999px] px-4 py-2 text-[13px] font-semibold"
-          style={{ background: "#FBEFC9", color: "#8A6D1F", border: "1px solid #F0E2B0" }}
+          style={{ background: "#EEECE6", color: "#6B6A66", border: "1px solid #D8D4CB" }}
         >
           <span>✎</span> {body}
         </div>
@@ -583,17 +584,17 @@ function Bubble({ message, guest }: { message: Message; guest: string | null }) 
           style={
             ai
               ? {
-                  background: "linear-gradient(135deg,#C77E54,#B65A36)",
+                  background: "#141312",
                   color: "#fff",
                   borderRadius: "18px 18px 6px 18px",
-                  boxShadow: "0 8px 22px -12px rgba(182,90,54,0.5)",
+                  boxShadow: "0 8px 22px -14px rgba(20,19,18,0.5)",
                 }
               : {
                   background: "#fff",
-                  color: "#2B2620",
-                  border: "1px solid #ECE3D2",
+                  color: "#3A3833",
+                  border: "1px solid #E4E2DC",
                   borderRadius: "18px 18px 18px 6px",
-                  boxShadow: "0 1px 3px rgba(43,38,32,0.05)",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
                 }
           }
         >
