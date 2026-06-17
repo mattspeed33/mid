@@ -177,6 +177,8 @@ export function buildKB(settings: Settings): ConverseKB {
     minStayNights: settings.min_stay_nights,
     directPhone: settings.direct_phone,
     directEmail: settings.direct_email,
+    outreachTone: settings.outreach_tone,
+    outreachInstructions: settings.outreach_instructions,
   };
 }
 

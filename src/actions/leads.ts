@@ -128,6 +128,7 @@ export async function moveLeadStage(
 export async function createLeadFromAgent(
   ownerId: string,
   payload: LeadIngestPayload,
+  opts?: { engage?: boolean }, // false = create + score but don't auto-reach-out
 ): Promise<{ leadId: string; portalUrl: string }> {
   const token = newToken();
   const now = new Date().toISOString();
@@ -143,6 +144,7 @@ export async function createLeadFromAgent(
     desired_check_out: payload.desiredCheckOut ?? null,
     property_id: payload.propertyId ?? null,
     external_id: payload.externalId ?? null,
+    auto_engage: opts?.engage !== false,
     ff_reply_to: payload.ffReplyTo ?? null,
     ff_message_id: payload.ffMessageId ?? null,
     ff_subject: payload.ffSubject ?? null,
@@ -202,7 +204,18 @@ export async function createLeadFromAgent(
     });
   }
   await enrichAndScoreLead(leadId);
-  await advanceConversation(leadId);
+  if (opts?.engage === false) {
+    // Auto-outreach is off — hold the lead for the operator to review and reach out.
+    await supabase
+      .from("leads")
+      .update({
+        needs_attention: true,
+        attention_reason: "New lead — review and reach out.",
+      })
+      .eq("id", leadId);
+  } else {
+    await advanceConversation(leadId);
+  }
 
   // Notify the owner a new lead landed (unless muted, e.g. in full-auto mode).
   const settings = await loadOwnerSettings(ownerId);
@@ -545,23 +558,33 @@ async function ingestHousingRequest(
     .maybeSingle();
   if (existing) return "skipped";
 
-  await createLeadFromAgent(owner, {
-    source: "Furnished Finder",
-    guestName: lead?.guestName ?? null,
-    guestEmail: email,
-    phone: lead?.phone ?? null,
-    message: lead?.message ?? null,
-    desiredCheckIn: lead?.moveIn ?? null,
-    desiredCheckOut: lead?.moveOut ?? null,
-    propertyId: lead ? await matchPropertyByName(owner, lead.propertyTitle) : null,
-    externalId,
-    rawEmail: msg.body,
-    needsReview: !email, // no direct email → the operator handles it
-    ffReplyTo: email, // we reply straight to the lead
-    ffSubject: lead?.location
-      ? `Your housing request in ${lead.location}`
-      : "Your housing request",
-    replyToken: newToken(),
-  });
+  // Honor the auto-outreach setting; with no direct email we can't reach out at all.
+  const settings = await loadOwnerSettings(owner);
+  const engage = settings.auto_outreach !== false && !!email;
+
+  await createLeadFromAgent(
+    owner,
+    {
+      source: "Furnished Finder",
+      guestName: lead?.guestName ?? null,
+      guestEmail: email,
+      phone: lead?.phone ?? null,
+      message: lead?.message ?? null,
+      desiredCheckIn: lead?.moveIn ?? null,
+      desiredCheckOut: lead?.moveOut ?? null,
+      propertyId: lead
+        ? await matchPropertyByName(owner, lead.propertyTitle)
+        : null,
+      externalId,
+      rawEmail: msg.body,
+      needsReview: !email, // no direct email → the operator handles it
+      ffReplyTo: email, // we reply straight to the lead
+      ffSubject: lead?.location
+        ? `Your housing request in ${lead.location}`
+        : "Your housing request",
+      replyToken: newToken(),
+    },
+    { engage },
+  );
   return "created";
 }

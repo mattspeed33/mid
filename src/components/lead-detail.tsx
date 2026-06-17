@@ -252,8 +252,30 @@ export function LeadDetail({
               </select>
             </Row>
             <Row label="Source">{lead.source}</Row>
-            <Row label="Email">{lead.guest_email || "—"}</Row>
-            <Row label="Phone">{lead.guest_phone || "—"}</Row>
+            <Row label="Email">
+              {lead.guest_email ? (
+                <a
+                  href={`mailto:${lead.guest_email}`}
+                  className="text-accent hover:underline"
+                >
+                  {lead.guest_email}
+                </a>
+              ) : (
+                "—"
+              )}
+            </Row>
+            <Row label="Phone">
+              {lead.guest_phone ? (
+                <a
+                  href={`tel:${lead.guest_phone}`}
+                  className="text-accent hover:underline"
+                >
+                  {lead.guest_phone}
+                </a>
+              ) : (
+                "—"
+              )}
+            </Row>
             <Row label="Property">{propertyName || "—"}</Row>
             <Row label="Dates">{range || "—"}</Row>
             {lead.asked_discount != null && (

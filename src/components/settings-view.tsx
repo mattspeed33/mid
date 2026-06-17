@@ -90,6 +90,10 @@ export function SettingsView({
   const [leaseSaved, setLeaseSaved] = useState(true);
   const [voice, setVoice] = useState(settings.ai_voice_sample ?? "");
   const [signoff, setSignoff] = useState(settings.ai_signoff ?? "");
+  const [outreachTone, setOutreachTone] = useState(settings.outreach_tone ?? "");
+  const [outreachInstructions, setOutreachInstructions] = useState(
+    settings.outreach_instructions ?? "",
+  );
   const [preview, setPreview] = useState<{ subject: string; body: string } | null>(
     null,
   );
@@ -313,6 +317,48 @@ export function SettingsView({
                     onBlur={() => save("ai_signoff", signoff || null)}
                     placeholder="— Matt, Modernova"
                     className={`${SELECT} mt-1 w-full`}
+                  />
+                </Card>
+
+                {/* Direct outreach to "New Tenant Lead" housing requests. */}
+                <Card className="mt-3">
+                  <FieldRow icon="status" label="Auto-reach out to new leads">
+                    <Toggle
+                      checked={s.auto_outreach}
+                      onChange={(v) => save("auto_outreach", v)}
+                    />
+                  </FieldRow>
+                  <p className="mt-1 mb-3 text-[12px] text-muted">
+                    When Furnished Finder sends a new tenant lead (a housing
+                    request), the AI emails them directly. Turn this off to have it
+                    draft the outreach for your review instead of sending.
+                  </p>
+                  <div className="text-[13px] font-medium text-ink">
+                    Outreach tone
+                  </div>
+                  <input
+                    value={outreachTone}
+                    onChange={(e) => setOutreachTone(e.target.value)}
+                    onBlur={() => save("outreach_tone", outreachTone || null)}
+                    placeholder="e.g. Warm, concise, and professional"
+                    className={`${SELECT} mt-1 w-full`}
+                  />
+                  <div className="mt-3 text-[13px] font-medium text-ink">
+                    What a good outreach looks like
+                  </div>
+                  <p className="mb-2 text-[12px] text-muted">
+                    Guidance the AI follows on first contact — what to mention,
+                    what to ask, how long, and the call to action.
+                  </p>
+                  <textarea
+                    value={outreachInstructions}
+                    onChange={(e) => setOutreachInstructions(e.target.value)}
+                    onBlur={() =>
+                      save("outreach_instructions", outreachInstructions || null)
+                    }
+                    rows={4}
+                    placeholder="e.g. Open by name, note the property fits their dates and area, mention 1–2 standout amenities, keep it under 120 words, and end by inviting them to book via the portal link."
+                    className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
                   />
                 </Card>
 

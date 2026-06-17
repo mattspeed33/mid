@@ -312,6 +312,10 @@ export interface Settings {
   ai_signoff: string | null;
   lead_ingest_token: string | null; // FF email-forward capture token
   notify_new_leads: boolean; // email the owner when a new lead is captured
+  // Direct outreach to "New Tenant Lead" (housing request) leads sent by email.
+  auto_outreach: boolean; // AI auto-sends the first outreach (off = draft for review)
+  outreach_tone: string | null; // e.g. "Warm, concise, professional"
+  outreach_instructions: string | null; // what a good first outreach looks like
   // Knowledge base — what the conversation AI answers + negotiates from.
   max_discount_pct: number | null; // e.g. 10 = up to 10% off list
   min_stay_nights: number | null;
@@ -351,6 +355,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ai_signoff: null,
   lead_ingest_token: null,
   notify_new_leads: true,
+  auto_outreach: true,
+  outreach_tone: null,
+  outreach_instructions: null,
   max_discount_pct: null,
   min_stay_nights: null,
   max_vacancy_days: null,

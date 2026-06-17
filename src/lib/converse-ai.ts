@@ -32,6 +32,8 @@ export interface ConverseKB {
   minStayNights: number | null;
   directPhone: string | null;
   directEmail: string | null;
+  outreachTone: string | null;
+  outreachInstructions: string | null;
 }
 
 export interface ConverseInput {
@@ -130,6 +132,10 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
       : "",
     kb.persona ? `Persona / voice: ${kb.persona}` : "",
     kb.voiceSample ? `Match this writing voice:\n"""${kb.voiceSample}"""` : "",
+    kb.outreachTone ? `Tone for your messages: ${kb.outreachTone}.` : "",
+    kb.outreachInstructions
+      ? `Outreach guidance (governs your FIRST message to a new lead especially):\n${kb.outreachInstructions}`
+      : "",
     "",
     "YOUR GOAL, in priority order — steer every conversation toward:",
     "  1) getting them to book through the portal (link provided below),",
