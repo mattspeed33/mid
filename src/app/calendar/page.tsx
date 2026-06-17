@@ -16,7 +16,7 @@ export default async function CalendarPage() {
     <div className="mx-auto max-w-6xl px-8 py-8">
       <div className="mb-6">
         <PageHeader
-          eyebrow="Nº 03 · Calendar"
+          eyebrow="Nº 06 · Calendar"
           title="Calendar"
           action={<SyncButton />}
         />

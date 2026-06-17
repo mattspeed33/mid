@@ -15,7 +15,7 @@ export default async function AutomationsPage() {
   return (
     <div className="mx-auto max-w-5xl px-8 py-8">
       <PageHeader
-        eyebrow="Nº 06 · Automations"
+        eyebrow="Nº 04 · Automations"
         title="Automations"
         meta="Email templates + date-triggered rules with dynamic variables."
       />

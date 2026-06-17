@@ -23,9 +23,9 @@ import type { Lead, LeadMessage, LeadMessageDirection } from "@/lib/types";
 
 /* ---------- message storage ---------- */
 
-// Append one turn to a lead's FF conversation. Inbound turns are already live on
-// FF (posted_at = now); outbound turns default to queued (posted_at = null) for
-// the browser agent to post.
+// Append one turn to a lead's conversation. Inbound turns are timestamped on
+// arrival (posted_at = now); outbound turns are stamped when the email actually
+// sends (posted_at stays null only if the Gmail send failed).
 export async function appendLeadMessage(
   ownerId: string,
   leadId: string,

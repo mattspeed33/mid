@@ -46,5 +46,6 @@ behind the GTM core.
 Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 · Supabase
 (server-only, service-role; app-layer tenancy via `owner_id`) · Clerk (auth) ·
 `@anthropic-ai/sdk` (enrich/score/draft/converse + categorization) · `node-ical`
-(feed sync) · Resend + Gmail (email) · Stripe (payments) · Browserbase (the
-Furnished Finder browser agent) · Vercel. See DESIGN.md for the design system.
+(feed sync) · Resend + Gmail (email; Furnished Finder runs over Gmail — read FF
+notifications + reply by email, no browser) · Stripe (payments) · Vercel. See
+DESIGN.md for the design system.

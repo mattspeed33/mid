@@ -3,8 +3,8 @@ import type { LeadIngestPayload } from "@/lib/types";
 
 // Tolerant parser for Furnished Finder notification emails. FF has no API and its
 // email format drifts, so this extracts what it confidently can and flags the rest
-// for review rather than dropping the lead. The browser agent supplies the full
-// thread; this is the email-trigger fast path.
+// for review rather than dropping the lead. Regex fallback for when the AI parser
+// (extractFfEmailAI) is unavailable.
 
 const MONTHS: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,

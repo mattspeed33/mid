@@ -24,7 +24,7 @@ const hanken = Hanken_Grotesk({
 
 export const metadata: Metadata = {
   title: "Modernova",
-  description: "Property hub and expense tracking",
+  description: "AI GTM CRM for mid-term rental operators",
 };
 
 export default async function RootLayout({

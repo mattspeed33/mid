@@ -200,7 +200,7 @@ export function SettingsView({
   return (
     <div className="terra-fade mx-auto max-w-3xl px-10 pb-20 pt-9">
       <div className="eyebrow flex items-center justify-between">
-        <span>Nº 09 · Settings</span>
+        <span>Nº 10 · Settings</span>
         <span>Business defaults</span>
       </div>
       <h1 className="mb-1 mt-3.5 font-serif text-[32px] font-semibold">Settings</h1>

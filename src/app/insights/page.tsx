@@ -109,7 +109,7 @@ export default async function InsightsPage({
     <div className="terra-fade h-full overflow-y-auto">
       <div className="mx-auto max-w-[1140px] px-11 pb-16 pt-9">
         <div className="eyebrow flex items-center justify-between">
-          <span>Nº 07 · Insights</span>
+          <span>Nº 08 · Insights</span>
           <span>{formatMonth(`${y}-${pad(m + 1)}`)}</span>
         </div>
 

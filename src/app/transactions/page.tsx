@@ -35,7 +35,7 @@ export default async function TransactionsPage({
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
       <PageHeader
-        eyebrow="Nº 08 · Transactions"
+        eyebrow="Nº 09 · Transactions"
         title="Transactions"
         meta={`${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"}`}
         action={

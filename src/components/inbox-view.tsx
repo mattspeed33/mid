@@ -100,7 +100,7 @@ export function InboxView({
       <section className="flex w-[380px] shrink-0 flex-col border-r border-line">
         <header className="px-[22px] pb-3.5 pt-[22px]">
           <div className="eyebrow flex items-center justify-between">
-            <span>Nº 02 · Inbox</span>
+            <span>Nº 03 · Inbox</span>
             <span>{open} OPEN</span>
           </div>
           <div className="mt-2.5 flex items-center justify-between">

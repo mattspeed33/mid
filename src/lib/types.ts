@@ -567,8 +567,8 @@ export interface Lead {
   attention_reason: string | null;
   last_ai_action: string | null; // sent | shared_portal | proposed_booking | escalated
   asked_discount: number | null;
-  auto_engage: boolean; // false = imported, AI idle until the operator engages
-  imported_at: string | null; // set when pulled in via the FF inbox import
+  auto_engage: boolean; // false = held for review (auto-outreach off) until engaged
+  imported_at: string | null; // legacy: set by the removed FF inbox import
   archived: boolean; // set aside, hidden from the pipeline
   archived_at: string | null;
 
@@ -577,29 +577,11 @@ export interface Lead {
   last_activity_at: string;
 }
 
-// Per-owner Furnished Finder connection (Browserbase context).
-// Mirrors supabase/migrations/20260703000000_ff_connections.sql.
-export type FfConnectionStatus =
-  | "connected"
-  | "expired"
-  | "error"
-  | "disconnected";
+// (The ff_connections table + FfConnection type were retired with the browser
+// agent — Furnished Finder is email-only now. The table may remain in the DB but
+// nothing reads it.)
 
-export interface FfConnection {
-  owner_id: string;
-  provider: string;
-  context_id: string | null; // legacy (Browserbase); unused with Steel
-  auth_context: unknown | null; // Steel captured auth (cookies + localStorage)
-  live_session_id: string | null;
-  status: FfConnectionStatus;
-  ff_user_label: string | null;
-  last_synced_at: string | null;
-  last_error: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-// One turn in a lead's Furnished Finder conversation.
+// One turn in a lead's conversation (FF email thread or direct email).
 export type LeadMessageDirection = "in" | "out";
 
 export interface LeadMessage {
@@ -610,11 +592,11 @@ export interface LeadMessage {
   channel: string;
   body: string;
   ai_generated: boolean;
-  posted_at: string | null; // null = queued for the agent to post on FF
+  posted_at: string | null; // null only if the outbound email send failed
   created_at: string;
 }
 
-// Payload the FF browser agent (or email parser) posts to create a lead.
+// Payload to create a lead — from the Furnished Finder email parser / capture.
 export interface LeadIngestPayload {
   source?: Platform;
   guestName?: string | null;

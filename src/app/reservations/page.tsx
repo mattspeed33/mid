@@ -40,7 +40,7 @@ export default async function ReservationsPage({
   return (
     <div className="mx-auto max-w-6xl px-8 py-8">
       <PageHeader
-        eyebrow="Nº 04 · Reservations"
+        eyebrow="Nº 05 · Reservations"
         title="Reservations"
         meta={
           view === "payments"
