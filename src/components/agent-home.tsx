@@ -32,6 +32,7 @@ export function AgentHome({
   ingestAddress,
   hasLeads,
   onboarding,
+  autoOutreach,
 }: {
   companyName: string;
   metrics: AgentMetrics;
@@ -42,6 +43,7 @@ export function AgentHome({
   ingestAddress: string | null;
   hasLeads: boolean;
   onboarding: OnboardingStep[];
+  autoOutreach: boolean;
 }) {
   return (
     <div className="paper-surface min-h-full">
@@ -51,12 +53,29 @@ export function AgentHome({
         title={`Welcome back`}
         meta={`What ${companyName === "Modernova" ? "your AI" : companyName + "'s AI"} handled over the last ${metrics.rangeDays} days`}
         action={
-          <Link
-            href="/pipeline"
-            className="btn btn-secondary px-3.5 py-2 text-[13px]"
-          >
-            Open pipeline →
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/settings"
+              title="Change in Settings → AI & Pipeline"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-muted transition-colors hover:text-ink"
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{
+                  background: autoOutreach
+                    ? "var(--color-income)"
+                    : "var(--color-warm)",
+                }}
+              />
+              Auto-outreach {autoOutreach ? "on" : "off"}
+            </Link>
+            <Link
+              href="/pipeline"
+              className="btn btn-secondary px-3.5 py-2 text-[13px]"
+            >
+              Open pipeline →
+            </Link>
+          </div>
         }
       />
 

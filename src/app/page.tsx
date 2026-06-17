@@ -64,6 +64,7 @@ export default async function HomePage() {
       ingestAddress={ingestAddress}
       hasLeads={leads.length > 0}
       onboarding={onboarding}
+      autoOutreach={settings.auto_outreach}
     />
   );
 }
