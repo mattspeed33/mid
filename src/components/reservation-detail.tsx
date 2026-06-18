@@ -27,6 +27,7 @@ import {
   nightsBetween,
 } from "@/lib/pricing";
 import { platformColor } from "@/components/platform-badge";
+import { PlatformIcon } from "@/components/platform-icon";
 import {
   DangerRow,
   DateField,
@@ -252,11 +253,8 @@ export function ReservationDetail({
             busy={saving === "platform"}
             onSave={(v) => save("platform", v as Platform)}
             renderValue={(v) => (
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: platformColor(v) }}
-                />
+              <span className="inline-flex items-center gap-2">
+                <PlatformIcon platform={v} />
                 {v}
               </span>
             )}

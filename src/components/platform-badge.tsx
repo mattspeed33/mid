@@ -3,6 +3,7 @@ import {
   reservationPhase,
   type ReservationPhase,
 } from "@/lib/reservation-phase";
+import { PlatformIcon } from "./platform-icon";
 
 // Tuned so white bar/pill labels (calendar) clear WCAG AA (≥4.5:1) while keeping
 // each platform's hue identity. Also used as small dots in badges.
@@ -20,11 +21,8 @@ export function platformColor(p: Platform): string {
 
 export function PlatformBadge({ platform }: { platform: Platform }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink">
-      <span
-        className="h-2 w-2 rounded-full"
-        style={{ backgroundColor: PLATFORM_COLOR[platform] }}
-      />
+    <span className="inline-flex items-center gap-2 text-[13px] text-ink">
+      <PlatformIcon platform={platform} />
       {platform}
     </span>
   );
