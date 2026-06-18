@@ -225,12 +225,20 @@ export function PropertyDetail({
             onSave={(v) => save("floor_price", v)}
           />
         </FieldRow>
-        <FieldRow icon="money" label="Mortgage">
+        <FieldRow icon="money" label="Cleaning fee">
           <MoneyField
-            value={p.mortgage_payment}
+            value={p.cleaning_fee}
             format={formatMoney}
-            busy={saving === "mortgage_payment"}
-            onSave={(v) => save("mortgage_payment", v)}
+            busy={saving === "cleaning_fee"}
+            onSave={(v) => save("cleaning_fee", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="money" label="Pet fee">
+          <MoneyField
+            value={p.pet_fee}
+            format={formatMoney}
+            busy={saving === "pet_fee"}
+            onSave={(v) => save("pet_fee", v)}
           />
         </FieldRow>
       </RailSection>
@@ -275,22 +283,6 @@ export function PropertyDetail({
       </RailSection>
 
       <RailSection label="Turnover">
-        <FieldRow icon="money" label="Cleaning fee">
-          <MoneyField
-            value={p.cleaning_fee}
-            format={formatMoney}
-            busy={saving === "cleaning_fee"}
-            onSave={(v) => save("cleaning_fee", v)}
-          />
-        </FieldRow>
-        <FieldRow icon="money" label="Pet fee">
-          <MoneyField
-            value={p.pet_fee}
-            format={formatMoney}
-            busy={saving === "pet_fee"}
-            onSave={(v) => save("pet_fee", v)}
-          />
-        </FieldRow>
         <FieldRow icon="user" label="Cleaner">
           <TextField
             value={p.cleaner_name}
