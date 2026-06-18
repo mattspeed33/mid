@@ -75,15 +75,14 @@ export default async function InsightsPage({
 
   const heroNet = splitMoney(net.net);
 
-  // Occupancy heatmap for the current month (a day is booked if an occupying
-  // reservation covers it).
-  const occupying = reservations.filter((r) =>
-    ["Confirmed", "Active", "Completed"].includes(r.status),
-  );
+  // Occupancy heatmap for the current month (a day is booked if a reservation
+  // covers it — every reservation occupies its dates).
   const bookedDay: boolean[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const day = `${y}-${pad(m + 1)}-${pad(d)}`;
-    bookedDay[d] = occupying.some((r) => r.check_in <= day && day < r.check_out);
+    bookedDay[d] = reservations.some(
+      (r) => r.check_in <= day && day < r.check_out,
+    );
   }
   const bookedCount = bookedDay.filter(Boolean).length;
 

@@ -47,7 +47,7 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "id, owner_id, guest_name, guest_email, guest_phone, property_id, desired_check_in, desired_check_out, reservation_id",
+      "id, owner_id, guest_name, guest_email, guest_phone, property_id, desired_check_in, desired_check_out, reservation_id, last_ai_action",
     )
     .eq("portal_token", token)
     .maybeSingle();
@@ -80,7 +80,8 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
   }
 
   // Booked (occupying) ranges per property so the date picker can block them.
-  // Inquiry/Cancelled don't occupy; only future-relevant ranges (end >= today).
+  // Every reservation occupies its dates; only future-relevant ranges (end >=
+  // today) matter to a new booking.
   const today = new Date().toISOString().slice(0, 10);
   const ranges: Record<string, { start: string; end: string }[]> = {};
   if (ids.length) {
@@ -89,7 +90,6 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
       .select("property_id, check_in, check_out")
       .eq("owner_id", owner)
       .in("property_id", ids)
-      .in("status", ["Confirmed", "Active", "Completed"])
       .gte("check_out", today);
     for (const r of resv ?? []) {
       (ranges[r.property_id as string] ??= []).push({
@@ -117,22 +117,36 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
     bookedRanges: ranges[p.id as string] ?? [],
   }));
 
+  // A booking request is a soft hold (no reservation yet) until the operator
+  // confirms it into a real reservation. "Requested" while pending; "Confirmed"
+  // once a reservation is linked — then the reservation's dates are authoritative.
   let request: PortalData["request"] = null;
-  if (lead.reservation_id) {
-    const { data: rv } = await supabase
-      .from("reservations")
-      .select("status, property_id, check_in, check_out")
-      .eq("id", lead.reservation_id)
-      .maybeSingle();
-    if (rv) {
-      request = {
-        status: rv.status as string,
-        propertyName:
-          properties.find((p) => p.id === rv.property_id)?.name ?? null,
-        checkIn: rv.check_in as string,
-        checkOut: rv.check_out as string,
-      };
+  const requested =
+    lead.last_ai_action === "booking_request" || !!lead.reservation_id;
+  if (requested && lead.desired_check_in && lead.desired_check_out) {
+    let propertyName =
+      properties.find((p) => p.id === lead.property_id)?.name ?? null;
+    let checkIn = lead.desired_check_in as string;
+    let checkOut = lead.desired_check_out as string;
+    if (lead.reservation_id) {
+      const { data: rv } = await supabase
+        .from("reservations")
+        .select("property_id, check_in, check_out")
+        .eq("id", lead.reservation_id)
+        .maybeSingle();
+      if (rv) {
+        propertyName =
+          properties.find((p) => p.id === rv.property_id)?.name ?? propertyName;
+        checkIn = rv.check_in as string;
+        checkOut = rv.check_out as string;
+      }
     }
+    request = {
+      status: lead.reservation_id ? "Confirmed" : "Requested",
+      propertyName,
+      checkIn,
+      checkOut,
+    };
   }
 
   return {
@@ -175,7 +189,7 @@ export async function submitBookingRequest(
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, owner_id, source")
+    .select("id, owner_id")
     .eq("portal_token", token)
     .maybeSingle();
   if (!lead) return { ok: false, error: "This link is no longer valid." };
@@ -201,46 +215,29 @@ export async function submitBookingRequest(
       error: "Those dates are no longer available — please pick different dates.",
     };
 
-  // Fold the pet declaration into the reservation note so the operator sees it.
+  // Soft hold: record the request on the lead WITHOUT creating a reservation, so
+  // the dates aren't blocked until the operator confirms (via
+  // convertLeadToReservation). The pet declaration + message ride along on the
+  // attention reason so the operator sees them at a glance.
   const note = [bringingPet ? "🐾 Bringing a pet" : null, message.trim() || null]
     .filter(Boolean)
     .join("\n");
+  const reason =
+    `Booking request — ${prop.name}, ${checkIn} → ${checkOut}` +
+    (note ? `\n${note}` : "");
 
-  // Carry the tenant's contact onto the lead.
+  const now = new Date().toISOString();
   await supabase
     .from("leads")
     .update({
       guest_name: name.trim() || null,
       guest_email: email.trim() || null,
       guest_phone: phone.trim() || null,
-    })
-    .eq("id", lead.id);
-
-  // Soft-hold reservation — Inquiry never blocks the calendar; operator confirms.
-  const { data: resv, error } = await supabase
-    .from("reservations")
-    .insert({
-      owner_id: owner,
       property_id: propertyId,
-      check_in: checkIn,
-      check_out: checkOut,
-      status: "Inquiry",
-      platform: lead.source || "Direct",
-      guest_name: name.trim() || null,
-      guest_email: email.trim() || null,
-      notes: note || null,
-    })
-    .select("id")
-    .single();
-  if (error) return { ok: false, error: error.message };
-
-  const now = new Date().toISOString();
-  await supabase
-    .from("leads")
-    .update({
-      reservation_id: resv.id,
+      desired_check_in: checkIn,
+      desired_check_out: checkOut,
       needs_attention: true,
-      attention_reason: `Booking request — ${prop.name}, ${checkIn} → ${checkOut}`,
+      attention_reason: reason,
       last_ai_action: "booking_request",
       last_activity_at: now,
     })

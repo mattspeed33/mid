@@ -97,8 +97,7 @@ export function byCategory(txns: Transaction[]): CategoryRow[] {
 }
 
 // ---------- V2: reservation / occupancy metrics ----------
-// Reservations counted toward occupancy & revenue (exclude Inquiry/Cancelled).
-const COUNTED = new Set(["Confirmed", "Active", "Completed"]);
+// Every reservation occupies its dates and counts toward occupancy & revenue.
 
 // Whole days since the Unix epoch for a YYYY-MM-DD string (UTC, drift-free).
 function dayNum(iso: string): number {
@@ -151,7 +150,6 @@ export function occupancyStats(
   let bookedNights = 0;
   let revenue = 0;
   for (const r of reservations) {
-    if (!COUNTED.has(r.status)) continue;
     if (propertyId && r.property_id !== propertyId) continue;
     const ov = overlapNights(r, from, to);
     if (ov === 0) continue;
@@ -177,12 +175,7 @@ export function currentGuests(
   today: string,
 ): Reservation[] {
   return reservations
-    .filter(
-      (r) =>
-        COUNTED.has(r.status) &&
-        r.check_in <= today &&
-        today < r.check_out,
-    )
+    .filter((r) => r.check_in <= today && today < r.check_out)
     .sort((a, b) => a.check_out.localeCompare(b.check_out));
 }
 
@@ -202,7 +195,6 @@ export function upcoming(
   const horizon = dayNum(today) + days;
   const out: UpcomingItem[] = [];
   for (const r of reservations) {
-    if (!COUNTED.has(r.status)) continue;
     const ci = dayNum(r.check_in);
     const co = dayNum(r.check_out);
     const t = dayNum(today);

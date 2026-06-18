@@ -10,14 +10,13 @@ import { generateCheckoutLink } from "@/actions/stripe";
 import { generateLease, sendLease } from "@/actions/leases";
 import {
   PLATFORMS,
-  RESERVATION_STATUSES,
   type Lease,
   type Platform,
   type Reservation,
   type ReservationConflict,
-  type ReservationStatus,
   type Transaction,
 } from "@/lib/types";
+import { reservationPhase } from "@/lib/reservation-phase";
 import { ConflictNotice } from "@/components/conflict-notice";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
@@ -264,13 +263,13 @@ export function ReservationDetail({
           />
         </FieldRow>
         <FieldRow icon="status" label="Status">
-          <SelectField
-            value={r.status}
-            options={RESERVATION_STATUSES}
-            busy={saving === "status"}
-            onSave={(v) => save("status", v as ReservationStatus)}
-            renderValue={(v) => v}
-          />
+          <span className="block px-1.5 py-1 text-[13px] text-ink">
+            {reservationPhase(
+              r.check_in,
+              r.check_out,
+              new Date().toISOString().slice(0, 10),
+            )}
+          </span>
         </FieldRow>
         <FieldRow icon="calendar" label="Check-in">
           <DateField

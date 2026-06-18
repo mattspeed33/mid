@@ -1,4 +1,8 @@
-import type { Platform, ReservationStatus } from "@/lib/types";
+import type { Platform } from "@/lib/types";
+import {
+  reservationPhase,
+  type ReservationPhase,
+} from "@/lib/reservation-phase";
 
 // Tuned so white bar/pill labels (calendar) clear WCAG AA (≥4.5:1) while keeping
 // each platform's hue identity. Also used as small dots in badges.
@@ -26,26 +30,31 @@ export function PlatformBadge({ platform }: { platform: Platform }) {
   );
 }
 
-const STATUS_COLOR: Record<ReservationStatus, string> = {
-  Inquiry: "var(--color-faint)",
-  Confirmed: "var(--color-accent)",
+const PHASE_COLOR: Record<ReservationPhase, string> = {
+  Upcoming: "var(--color-accent)",
   Active: "var(--color-income)",
   Completed: "var(--color-muted)",
-  Cancelled: "var(--color-expense)",
 };
 
+// Derived from the stay dates — there is no stored status. `today` is passed in
+// (ISO) so a list renders every row against one consistent "now".
 export function ReservationStatusBadge({
-  status,
+  checkIn,
+  checkOut,
+  today,
 }: {
-  status: ReservationStatus;
+  checkIn: string;
+  checkOut: string;
+  today: string;
 }) {
+  const phase = reservationPhase(checkIn, checkOut, today);
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
       <span
         className="h-2 w-2 rounded-full"
-        style={{ backgroundColor: STATUS_COLOR[status] }}
+        style={{ backgroundColor: PHASE_COLOR[phase] }}
       />
-      {status}
+      {phase}
     </span>
   );
 }

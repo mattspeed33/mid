@@ -59,7 +59,6 @@ export async function propertyAvailable(
     .select("id")
     .eq("owner_id", owner)
     .eq("property_id", lead.property_id)
-    .in("status", ["Confirmed", "Active", "Completed"])
     .lt("check_in", lead.desired_check_out)
     .gt("check_out", lead.desired_check_in)
     .limit(1);
@@ -109,14 +108,13 @@ export async function vacancyAnalysis(
   };
   if (maxDays == null || !propertyId || !checkIn || !checkOut) return none;
 
-  const occupying = ["Confirmed", "Active", "Completed"];
+  // Every reservation occupies its dates, so no status filter is needed.
   const [before, after] = await Promise.all([
     supabase
       .from("reservations")
       .select("check_out")
       .eq("owner_id", owner)
       .eq("property_id", propertyId)
-      .in("status", occupying)
       .lte("check_out", checkIn)
       .order("check_out", { ascending: false })
       .limit(1),
@@ -125,7 +123,6 @@ export async function vacancyAnalysis(
       .select("check_in")
       .eq("owner_id", owner)
       .eq("property_id", propertyId)
-      .in("status", occupying)
       .gte("check_in", checkOut)
       .order("check_in", { ascending: true })
       .limit(1),

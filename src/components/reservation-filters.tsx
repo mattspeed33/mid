@@ -3,11 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PLATFORMS, type Property } from "@/lib/types";
 
-// Time-derived states (Active/Completed) are owned by the Past/Present/Future
-// tabs; the Status filter only carries the states a user sets by hand.
-const FILTERABLE_STATUSES = ["Inquiry", "Confirmed", "Cancelled"] as const;
-
-// Filter bar for the reservations list. Writes to the URL query string.
+// Filter bar for the reservations list. Writes to the URL query string. The
+// temporal phase (Past/Present/Future) is owned by the tabs, not this bar.
 export function ReservationFiltersBar({
   properties,
 }: {
@@ -27,7 +24,6 @@ export function ReservationFiltersBar({
   const hasFilters =
     params.get("propertyId") ||
     params.get("platform") ||
-    params.get("status") ||
     params.get("from") ||
     params.get("to");
 
@@ -57,20 +53,6 @@ export function ReservationFiltersBar({
           {PLATFORMS.map((p) => (
             <option key={p} value={p}>
               {p}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Status">
-        <select
-          value={params.get("status") ?? ""}
-          onChange={(e) => setParam("status", e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-[13px] text-ink outline-none focus:border-accent"
-        >
-          <option value="">All</option>
-          {FILTERABLE_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
             </option>
           ))}
         </select>

@@ -18,6 +18,7 @@ export function ReservationTable({
   properties: Property[];
 }) {
   const name = new Map(properties.map((p) => [p.id, p.name]));
+  const today = new Date().toISOString().slice(0, 10);
 
   if (reservations.length === 0) {
     return (
@@ -73,7 +74,11 @@ export function ReservationTable({
                 {nights(r.check_in, r.check_out)}
               </td>
               <td className="px-3 py-2">
-                <ReservationStatusBadge status={r.status} />
+                <ReservationStatusBadge
+                  checkIn={r.check_in}
+                  checkOut={r.check_out}
+                  today={today}
+                />
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-ink">
                 {formatMoney(r.total_rent)}

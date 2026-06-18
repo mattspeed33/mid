@@ -55,14 +55,3 @@ export async function fetchFeed(url: string): Promise<IcalEvent[]> {
   }
   return events;
 }
-
-// Derive a reservation status from its dates relative to `today` (ISO date).
-export function statusFromDates(
-  checkIn: string,
-  checkOut: string,
-  today: string,
-): "Confirmed" | "Active" | "Completed" {
-  if (checkOut <= today) return "Completed";
-  if (checkIn <= today) return "Active"; // today in [check_in, check_out)
-  return "Confirmed";
-}

@@ -69,11 +69,10 @@ export default async function PropertyPage({
   // Live status for the record pill: occupied now (until checkout) or vacant
   // (with the next booking date, if any). Derived from real reservations.
   const today = now.toISOString().slice(0, 10);
-  const occupying = reservations.filter((r) =>
-    ["Confirmed", "Active", "Completed"].includes(r.status),
+  const current = reservations.find(
+    (r) => r.check_in <= today && today < r.check_out,
   );
-  const current = occupying.find((r) => r.check_in <= today && today < r.check_out);
-  const nextUp = occupying
+  const nextUp = reservations
     .filter((r) => r.check_in > today)
     .sort((a, b) => (a.check_in < b.check_in ? -1 : 1))[0];
   const liveStatus = current

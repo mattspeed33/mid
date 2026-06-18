@@ -9,14 +9,13 @@ import { ConflictNotice } from "@/components/conflict-notice";
 import { platformColor } from "./platform-badge";
 
 // Calendar across all units. Timeline (rows = properties, day columns, booking
-// bars) by default; toggle to a traditional month grid. Only Confirmed/Active/
-// Completed reservations are shown.
+// bars) by default; toggle to a traditional month grid. Every reservation
+// occupies its dates, so all are shown.
 //
 // The timeline uses Hospitable's half-day convention: each day is two sub-
 // columns, a stay runs from the afternoon of check-in to the morning of
 // check-out, so back-to-back bookings (turnovers) show a clean diagonal gap on
 // the shared day instead of overlapping.
-const SHOWN = new Set(["Confirmed", "Active", "Completed"]);
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -45,11 +44,6 @@ export function CalendarView({
   const [conflict, setConflict] = useState<ReservationConflict | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const shown = useMemo(
-    () => reservations.filter((r) => SHOWN.has(r.status)),
-    [reservations],
-  );
-
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthStart = iso(year, month, 1);
   const monthEnd = iso(year, month, daysInMonth);
@@ -59,7 +53,7 @@ export function CalendarView({
   });
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  // Overall month occupancy across all shown units (booked nights / available).
+  // Overall month occupancy across all units (booked nights / available).
   const occupancy = useMemo(() => {
     if (properties.length === 0) return 0;
     let covered = 0;
@@ -67,7 +61,7 @@ export function CalendarView({
       for (let d = 1; d <= daysInMonth; d++) {
         const day = iso(year, month, d);
         if (
-          shown.some(
+          reservations.some(
             (r) =>
               r.property_id === p.id &&
               r.check_in <= day &&
@@ -78,7 +72,7 @@ export function CalendarView({
       }
     }
     return Math.round((covered / (properties.length * daysInMonth)) * 100);
-  }, [properties, shown, daysInMonth, year, month]);
+  }, [properties, reservations, daysInMonth, year, month]);
 
   function prev() {
     if (month === 0) {
@@ -175,7 +169,7 @@ export function CalendarView({
       {view === "timeline" ? (
         <Timeline
           properties={properties}
-          reservations={shown}
+          reservations={reservations}
           daysInMonth={daysInMonth}
           monthStart={monthStart}
           monthEnd={monthEnd}
@@ -185,7 +179,7 @@ export function CalendarView({
       ) : (
         <MonthGrid
           properties={properties}
-          reservations={shown}
+          reservations={reservations}
           year={year}
           month={month}
           daysInMonth={daysInMonth}

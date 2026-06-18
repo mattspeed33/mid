@@ -47,7 +47,6 @@ export async function listPayments(): Promise<PaymentsData> {
     .from("reservations")
     .select("*")
     .eq("owner_id", owner)
-    .neq("status", "Cancelled")
     .not("monthly_rent", "is", null);
   const reservations = (resRows ?? []) as Reservation[];
 

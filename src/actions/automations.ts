@@ -159,8 +159,7 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
       .select("*")
       .eq("owner_id", owner)
       .eq(column, targetDate)
-      .not("guest_email", "is", null)
-      .neq("status", "Cancelled");
+      .not("guest_email", "is", null);
     if (a.filter_property_id) q = q.eq("property_id", a.filter_property_id);
     if (a.filter_platform) q = q.eq("platform", a.filter_platform);
     const { data: resRows } = await q;

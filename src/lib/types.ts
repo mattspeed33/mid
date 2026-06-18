@@ -120,15 +120,6 @@ export const PLATFORMS = [
 ] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-export const RESERVATION_STATUSES = [
-  "Inquiry",
-  "Confirmed",
-  "Active",
-  "Completed",
-  "Cancelled",
-] as const;
-export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
-
 export interface Reservation {
   id: string;
   property_id: string;
@@ -136,7 +127,6 @@ export interface Reservation {
   guest_name: string | null;
   check_in: string; // ISO date
   check_out: string; // ISO date (exclusive — nights = check_out - check_in)
-  status: ReservationStatus;
   guest_email: string | null;
   total_rent: number | null;
   // Pricing: snapshots of the property's values at booking time; total_rent is

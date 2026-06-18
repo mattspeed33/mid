@@ -12,7 +12,7 @@ import { ReservationTable } from "@/components/reservation-table";
 import { ReservationViewToggle } from "@/components/reservation-view-toggle";
 import { PaymentsView } from "@/components/payments-view";
 import { SyncButton } from "@/components/sync-button";
-import type { Platform, ReservationStatus } from "@/lib/types";
+import type { Platform } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,6 @@ export default async function ReservationsPage({
   const filters: ReservationFilters = {
     propertyId: sp.propertyId || undefined,
     platform: (sp.platform as Platform) || undefined,
-    status: (sp.status as ReservationStatus) || undefined,
     when: (sp.when as ReservationFilters["when"]) || undefined,
     from: sp.from || undefined,
     to: sp.to || undefined,
