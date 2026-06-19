@@ -42,6 +42,7 @@ export function PropertyDetail({
   feedsSlot,
   activitySlot,
   homeSlot,
+  listingSlot,
   entityPrefs,
 }: {
   property: Property;
@@ -54,6 +55,7 @@ export function PropertyDetail({
   feedsSlot: ReactNode;
   activitySlot: ReactNode;
   homeSlot: ReactNode;
+  listingSlot: ReactNode;
   entityPrefs: Record<Entity, { label: string; color: string }>;
 }) {
   const entityColor = (e: Entity) => entityPrefs[e]?.color ?? "var(--color-entity-a)";
@@ -345,6 +347,11 @@ export function PropertyDetail({
               id: "activity",
               label: "Activity",
               content: <MainSection title="Activity">{activitySlot}</MainSection>,
+            },
+            {
+              id: "listing",
+              label: "Listing",
+              content: listingSlot,
             },
             {
               id: "home",

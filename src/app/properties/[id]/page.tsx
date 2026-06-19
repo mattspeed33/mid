@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getProperty, listProperties } from "@/actions/properties";
+import { listPropertyPhotos } from "@/actions/property-photos";
 import { listFeeds } from "@/actions/feeds";
 import { listReservations } from "@/actions/reservations";
 import { listTransactions } from "@/actions/transactions";
@@ -12,6 +13,7 @@ import {
   listUtilities,
 } from "@/actions/home";
 import { PropertyDetail } from "@/components/property-detail";
+import { PropertyListingEditor } from "@/components/property-listing-editor";
 import { FeedManager } from "@/components/feed-manager";
 import { ReservationTable } from "@/components/reservation-table";
 import { ActivityFeed } from "@/components/activity-feed";
@@ -44,6 +46,7 @@ export default async function PropertyPage({
     appliances,
     paintColors,
     flooring,
+    photos,
     entityPrefs,
   ] = await Promise.all([
     listProperties(),
@@ -55,6 +58,7 @@ export default async function PropertyPage({
     listAppliances(id),
     listPaintColors(id),
     listFlooring(id),
+    listPropertyPhotos(id),
     getEntityPrefsMap(),
   ]);
 
@@ -118,6 +122,9 @@ export default async function PropertyPage({
           flooring={flooring}
           houseRules={property.house_rules}
         />
+      }
+      listingSlot={
+        <PropertyListingEditor property={property} initialPhotos={photos} />
       }
       entityPrefs={entityPrefs}
     />

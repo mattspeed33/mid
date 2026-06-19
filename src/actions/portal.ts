@@ -25,6 +25,9 @@ export interface PortalProperty {
   checkOutTime: string | null;
   parking: string | null;
   houseRules: string | null;
+  headline: string | null;
+  description: string | null;
+  photos: string[]; // public image URLs, in display order
   amenities: string[];
   bookedRanges: { start: string; end: string }[]; // occupied [start, end) — exclusive end
 }
@@ -58,15 +61,16 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
   const { data: props } = await supabase
     .from("properties")
     .select(
-      "id, name, address, bedrooms, bathrooms, max_guests, monthly_rent, cleaning_fee, pet_fee, check_in_time, check_out_time, parking_notes, house_rules",
+      "id, name, address, bedrooms, bathrooms, max_guests, monthly_rent, cleaning_fee, pet_fee, check_in_time, check_out_time, parking_notes, house_rules, headline, description, amenities",
     )
     .eq("owner_id", owner)
     .eq("status", "Active")
     .order("name");
   const ids = (props ?? []).map((p) => p.id as string);
 
-  // Amenities from the binder (appliance names) — no serials, one grouped query.
-  const amenities: Record<string, string[]> = {};
+  // Amenities fall back to the binder (appliance names) only when a property has no
+  // curated amenities list set on the Listing tab.
+  const applAmenities: Record<string, string[]> = {};
   if (ids.length) {
     const { data: appl } = await supabase
       .from("appliances")
@@ -75,8 +79,21 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
       .in("property_id", ids);
     for (const a of appl ?? []) {
       const label = [a.name, a.brand, a.category].filter(Boolean).join(" ");
-      if (label) (amenities[a.property_id as string] ??= []).push(label);
+      if (label) (applAmenities[a.property_id as string] ??= []).push(label);
     }
+  }
+
+  // Uploaded photos per property, in display order.
+  const photos: Record<string, string[]> = {};
+  if (ids.length) {
+    const { data: ph } = await supabase
+      .from("property_photos")
+      .select("property_id, url, sort_order")
+      .eq("owner_id", owner)
+      .in("property_id", ids)
+      .order("sort_order", { ascending: true });
+    for (const p of ph ?? [])
+      (photos[p.property_id as string] ??= []).push(p.url as string);
   }
 
   // Booked (occupying) ranges per property so the date picker can block them.
@@ -113,7 +130,14 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
     checkOutTime: (p.check_out_time as string) ?? null,
     parking: (p.parking_notes as string) ?? null,
     houseRules: (p.house_rules as string) ?? null,
-    amenities: (amenities[p.id as string] ?? []).slice(0, 8),
+    headline: (p.headline as string) ?? null,
+    description: (p.description as string) ?? null,
+    photos: photos[p.id as string] ?? [],
+    amenities: (
+      ((p.amenities as string[] | null)?.length
+        ? (p.amenities as string[])
+        : applAmenities[p.id as string]) ?? []
+    ).slice(0, 12),
     bookedRanges: ranges[p.id as string] ?? [],
   }));
 

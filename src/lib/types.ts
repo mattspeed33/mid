@@ -63,8 +63,23 @@ export interface Property {
   house_rules: string | null;
   pet_fee: number | null; // per-property default pet fee
   floor_price: number | null; // monthly floor the AI must never negotiate below
+  // Listing content shown on the tenant portal (Airbnb-style page).
+  headline: string | null; // short tagline
+  description: string | null; // marketing description (AI-generated or written)
+  amenities: string[]; // curated amenity list
+  furnishedfinder_url: string | null; // source FF listing, for best-effort import
   created_at: string;
   updated_at: string;
+}
+
+// An uploaded property photo (stored in the public property-photos bucket).
+export interface PropertyPhoto {
+  id: string;
+  owner_id: string;
+  property_id: string;
+  url: string;
+  sort_order: number;
+  created_at: string;
 }
 
 // Fields the user can edit; id/timestamps are managed by the DB.
