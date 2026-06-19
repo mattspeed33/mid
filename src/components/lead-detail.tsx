@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
 import { desiredRange, tierTone } from "@/lib/lead-format";
+import { formatDateTime } from "@/lib/format";
+import { htmlToText } from "@/lib/email-text";
 import {
   convertLeadToReservation,
   moveLeadStage,
@@ -38,6 +40,23 @@ export function LeadDetail({
 
   const reasons = Array.isArray(lead.score_reasons) ? lead.score_reasons : [];
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
+  // The clickable FF thread: the raw "Reply to This Message" link, falling back to
+  // external_id for older leads captured before ff_thread_url existed (when it's a URL).
+  const ffThreadUrl =
+    lead.ff_thread_url ||
+    (lead.external_id && /^https?:\/\//i.test(lead.external_id)
+      ? lead.external_id
+      : null);
+  // Can we actually deliver a reply? Traveler messages carry an FF reply target;
+  // direct (housing-request) leads carry the traveler's email. With neither, the
+  // parse missed the contact — sends would silently fail, so guide the operator.
+  const canReply = !!(lead.ff_reply_to || lead.guest_email);
+  // Show the original email readably — strip markup when the stored body is HTML.
+  const originalEmail = lead.raw_email
+    ? /<[a-z][\s\S]*>/i.test(lead.raw_email)
+      ? htmlToText(lead.raw_email)
+      : lead.raw_email
+    : null;
 
   function run(fn: () => Promise<unknown>) {
     start(async () => {
@@ -168,25 +187,46 @@ export function LeadDetail({
 
           {/* operator composer */}
           <div className="mt-4 border-t border-line pt-3">
-            <textarea
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              rows={3}
-              placeholder="Jump in and reply as yourself…"
-              className="w-full resize-y rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
-            />
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                onClick={send}
-                disabled={pending || !reply.trim()}
-                className="btn btn-primary disabled:opacity-50"
-              >
-                Send reply
-              </button>
-              <span className="text-[12px] text-faint">
-                Sends your reply to the lead.
-              </span>
-            </div>
+            {canReply ? (
+              <>
+                <textarea
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  rows={3}
+                  placeholder="Jump in and reply as yourself…"
+                  className="w-full resize-y rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
+                />
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    onClick={send}
+                    disabled={pending || !reply.trim()}
+                    className="btn btn-primary disabled:opacity-50"
+                  >
+                    Send reply
+                  </button>
+                  <span className="text-[12px] text-faint">
+                    Sends your reply to the lead.
+                  </span>
+                </div>
+              </>
+            ) : (
+              <p className="text-[13px] leading-relaxed text-muted">
+                No reply address was captured for this lead, so messages can&apos;t be
+                sent from here.{" "}
+                {ffThreadUrl ? (
+                  <a
+                    href={ffThreadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-accent hover:underline"
+                  >
+                    Reply on Furnished Finder →
+                  </a>
+                ) : (
+                  "Open the original email below for the traveler's details."
+                )}
+              </p>
+            )}
           </div>
         </section>
 
@@ -220,6 +260,20 @@ export function LeadDetail({
                 ))}
               </div>
             )}
+          </section>
+        )}
+
+        {/* original email — the raw FF notification, for when the parse missed something */}
+        {originalEmail && (
+          <section className="card p-4">
+            <details>
+              <summary className="cursor-pointer text-[13px] font-semibold text-ink">
+                Original email
+              </summary>
+              <pre className="mt-3 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-md bg-app p-3 text-[12.5px] leading-relaxed text-muted">
+                {originalEmail}
+              </pre>
+            </details>
           </section>
         )}
 
@@ -276,6 +330,19 @@ export function LeadDetail({
             </Row>
             <Row label="Property">{propertyName || "—"}</Row>
             <Row label="Dates">{range || "—"}</Row>
+            <Row label="Added">{formatDateTime(lead.created_at)}</Row>
+            {ffThreadUrl && (
+              <Row label="FF thread">
+                <a
+                  href={ffThreadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent hover:underline"
+                >
+                  Open in Furnished Finder →
+                </a>
+              </Row>
+            )}
             {lead.asked_discount != null && (
               <Row label="Asked price">${lead.asked_discount}</Row>
             )}

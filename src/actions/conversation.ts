@@ -336,6 +336,7 @@ export interface FfThreadMeta {
   ffReplyTo?: string | null;
   ffMessageId?: string | null;
   ffSubject?: string | null;
+  ffThreadUrl?: string | null;
   gmailThreadId?: string | null;
 }
 
@@ -376,6 +377,7 @@ export async function ingestLeadReplyToLead(
     if (meta.ffReplyTo != null) patch.ff_reply_to = meta.ffReplyTo;
     if (meta.ffMessageId != null) patch.ff_message_id = meta.ffMessageId;
     if (meta.ffSubject != null) patch.ff_subject = meta.ffSubject;
+    if (meta.ffThreadUrl != null) patch.ff_thread_url = meta.ffThreadUrl;
     if (meta.gmailThreadId != null) patch.gmail_thread_id = meta.gmailThreadId;
     if (Object.keys(patch).length)
       await supabase.from("leads").update(patch).eq("id", leadId);

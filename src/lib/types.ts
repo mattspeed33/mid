@@ -549,6 +549,8 @@ export interface Lead {
 
   reservation_id: string | null;
   external_id: string | null;
+  ff_thread_url: string | null; // raw "Reply to This Message" link, for opening the FF thread
+  ff_reply_to: string | null; // where replies are sent (FF thread address, or the lead's email)
   raw_email: string | null;
   needs_review: boolean;
 
@@ -597,6 +599,7 @@ export interface LeadIngestPayload {
   desiredCheckOut?: string | null;
   propertyId?: string | null;
   externalId?: string | null;
+  ffThreadUrl?: string | null; // raw FF thread link (external_id holds its normalized form)
   rawEmail?: string | null;
   needsReview?: boolean;
   // Email-only FF threading metadata (so we can reply in-thread via Gmail).

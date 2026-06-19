@@ -287,7 +287,11 @@ function extractBody(payload: GmailPart | undefined): string {
     for (const child of p.parts ?? []) walk(child);
   };
   walk(payload);
-  return plain || html;
+  // Senders like Furnished Finder ship a sparse text/plain part ("view in browser")
+  // next to the real HTML, so preferring plain unconditionally drops the content we
+  // need to parse. Use plain only when it carries real text; otherwise fall back to HTML.
+  if (plain.trim().length >= 200) return plain;
+  return html || plain;
 }
 
 // List message ids matching a Gmail search query (e.g. "from:furnishedfinder.com

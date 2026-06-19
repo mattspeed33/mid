@@ -29,6 +29,20 @@ export function formatDate(iso: string | null | undefined): string {
   });
 }
 
+// Full timestamp for "added"/"received" lines: "Jun 19, 2026, 8:47 AM".
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 // Compact relative time for activity logs: "just now", "5m ago", "3h ago",
 // "yesterday", "4d ago", then an absolute date past a month.
 export function formatRelative(iso: string): string {

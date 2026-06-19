@@ -146,6 +146,7 @@ export async function createLeadFromAgent(
     desired_check_out: payload.desiredCheckOut ?? null,
     property_id: payload.propertyId ?? null,
     external_id: payload.externalId ?? null,
+    ff_thread_url: payload.ffThreadUrl ?? null,
     auto_engage: opts?.engage !== false,
     ff_reply_to: payload.ffReplyTo ?? null,
     ff_message_id: payload.ffMessageId ?? null,
@@ -429,12 +430,19 @@ export async function ingestForwardedFfEmail(
         desiredCheckOut: ai.desiredCheckOut,
         propertyId: await matchPropertyByName(owner, ai.propertyTitle),
         externalId: ai.threadUrl,
+        ffThreadUrl: ai.threadUrl,
         rawEmail: raw,
         needsReview: !ai.guestName || !ai.message,
       }
     : parseFurnishedFinderEmail(raw);
-  // Collapse the thread URL (AI- or regex-derived) to its stable form so
-  // re-notifications of the same thread match instead of forking a new lead.
+  // Keep the raw thread URL for opening the FF thread (only if it's actually a URL —
+  // the regex fallback may put a bare id in external_id), and collapse external_id to
+  // its stable form so re-notifications of the same thread match instead of forking.
+  payload.ffThreadUrl =
+    payload.ffThreadUrl ??
+    (payload.externalId && /^https?:\/\//i.test(payload.externalId)
+      ? payload.externalId
+      : null);
   payload.externalId = normalizeExternalId(payload.externalId);
 
   // Follow-up on an existing thread → append as an inbound turn + advance. Match by
@@ -499,6 +507,7 @@ export async function ingestFfFromGmail(
       ffReplyTo: msg.replyTo || msg.from,
       ffMessageId: msg.messageId,
       ffSubject: msg.subject,
+      ffThreadUrl: ai?.threadUrl ?? null,
       gmailThreadId: msg.threadId,
     };
     const externalId = normalizeExternalId(ai?.threadUrl) ?? msg.threadId;
@@ -533,6 +542,8 @@ export async function ingestFfFromGmail(
             ff_message_id: meta.ffMessageId,
             ff_subject: meta.ffSubject,
             gmail_thread_id: meta.gmailThreadId,
+            // Don't wipe a previously-captured thread URL if this email lacked one.
+            ...(meta.ffThreadUrl ? { ff_thread_url: meta.ffThreadUrl } : {}),
           })
           .eq("id", existingId);
       }

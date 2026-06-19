@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { htmlToText } from "@/lib/email-text";
 import type { LeadTier } from "@/lib/types";
 
 // AI services for the pipeline: enrich a raw inquiry, score it for MTR fit, and
@@ -31,6 +32,36 @@ async function runJson<T>(
   const text = message.content.find((b) => b.type === "text");
   if (text && text.type === "text") return JSON.parse(text.text) as T;
   return null;
+}
+
+// Collect distinct Furnished Finder links from an email's HTML so the extractor
+// can still pick the "Reply to This Message" thread URL after we strip the markup.
+function ffLinks(raw: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const m of raw.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
+    const href = m[1];
+    if (/furnishedfinder\.com/i.test(href) && !seen.has(href)) {
+      seen.add(href);
+      out.push(href);
+    }
+  }
+  return out;
+}
+
+// Build the model input for an FF email: readable text (so the name/message aren't
+// buried in HTML markup or pushed past the truncation window) PLUS the FF links
+// lifted from the raw HTML (which carry the thread URL we'd otherwise lose).
+function ffEmailInput(raw: string): string {
+  const links = ffLinks(raw);
+  return [
+    links.length
+      ? `LINKS IN THE EMAIL (the 'Reply to This Message' / thread link is one of these):\n${links.join("\n")}`
+      : "",
+    `EMAIL TEXT:\n${htmlToText(raw).slice(0, 10000)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /* ---------- FF email extraction ---------- */
@@ -97,11 +128,12 @@ export async function extractFfEmailAI(
     "- desiredCheckIn / desiredCheckOut: ISO YYYY-MM-DD parsed from the message.",
     `  Today is ${todayISO}; if a year is omitted, pick the soonest date on/after today,`,
     "  and make check-out after check-in. Null if no dates are mentioned.",
-    "- threadUrl: the href of the 'Reply to This Message' button/link, else null.",
+    "- threadUrl: the Furnished Finder thread link — choose it from the LINKS list",
+    "  (the 'Reply to This Message' button's href), else null.",
     "Never invent values. Use null for anything not present.",
   ].join("\n");
 
-  const user = `Extract from this email:\n\n${raw.slice(0, 8000)}`;
+  const user = `Extract from this email:\n\n${ffEmailInput(raw)}`;
 
   try {
     return await runJson<FfExtract>(c, system, user, FF_EXTRACT_SCHEMA);
@@ -185,7 +217,7 @@ export async function extractFfLeadAI(
     "Never invent values; use null for anything not present.",
   ].join("\n");
 
-  const user = `Extract from this email:\n\n${raw.slice(0, 8000)}`;
+  const user = `Extract from this email:\n\n${ffEmailInput(raw)}`;
 
   try {
     return await runJson<FfLeadExtract>(c, system, user, FF_LEAD_SCHEMA);
