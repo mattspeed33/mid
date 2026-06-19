@@ -160,9 +160,17 @@ function buildMime(args: {
   if (!args.attachments?.length) {
     // Plain text when provided — Furnished Finder relays the email into its chat and
     // mangles HTML (hard-wraps at ~72 cols, strips styling); text posts verbatim.
+    // Base64-encode it so the decoded body is byte-exact — otherwise Gmail applies
+    // quoted-printable to the non-ASCII content and soft-wraps it at 76 cols, which
+    // FF can re-render as ragged mid-sentence line breaks.
     if (args.text != null) {
       head.push('Content-Type: text/plain; charset="UTF-8"');
-      return head.join("\r\n") + "\r\n\r\n" + args.text;
+      head.push("Content-Transfer-Encoding: base64");
+      return (
+        head.join("\r\n") +
+        "\r\n\r\n" +
+        wrap76(Buffer.from(args.text, "utf8").toString("base64"))
+      );
     }
     head.push('Content-Type: text/html; charset="UTF-8"');
     return head.join("\r\n") + "\r\n\r\n" + (args.html ?? "");
