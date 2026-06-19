@@ -525,9 +525,10 @@ export async function ingestFfFromGmail(
     const message = ai?.message ?? fb?.message ?? null;
     const desiredCheckIn = ai?.desiredCheckIn ?? fb?.desiredCheckIn ?? null;
     const desiredCheckOut = ai?.desiredCheckOut ?? fb?.desiredCheckOut ?? null;
-    const propertyId = ai
-      ? await matchPropertyByName(owner, ai.propertyTitle)
-      : null;
+    const propertyId = await matchPropertyByName(
+      owner,
+      ai?.propertyTitle ?? fb?.propertyTitle ?? null,
+    );
 
     // Match an existing thread: by external_id (the normalized FF thread URL) first,
     // then a guest+property fallback so a drifted thread URL still threads on rather
@@ -628,9 +629,10 @@ async function ingestHousingRequest(
       message: lead?.message ?? fb?.message ?? null,
       desiredCheckIn: lead?.moveIn ?? fb?.desiredCheckIn ?? null,
       desiredCheckOut: lead?.moveOut ?? fb?.desiredCheckOut ?? null,
-      propertyId: lead
-        ? await matchPropertyByName(owner, lead.propertyTitle)
-        : null,
+      propertyId: await matchPropertyByName(
+        owner,
+        lead?.propertyTitle ?? fb?.propertyTitle ?? null,
+      ),
       externalId,
       rawEmail: msg.body,
       needsReview: !email, // no direct email → the operator handles it

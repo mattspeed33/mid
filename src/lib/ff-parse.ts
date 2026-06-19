@@ -75,6 +75,7 @@ function firstMatch(text: string, patterns: RegExp[]): string | null {
 export interface ParsedFF extends LeadIngestPayload {
   source: "Furnished Finder";
   needsReview: boolean;
+  propertyTitle: string | null; // listing name for matchPropertyByName (not a leads column)
 }
 
 // Parse a raw FF notification email (plain text or HTML) into a lead payload.
@@ -98,6 +99,12 @@ export function parseFurnishedFinderEmail(
     /new (?:message|inquiry|lead) from\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/i,
     /(?:from|name)\s*:\s*([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})/i,
   ]);
+
+  // The listing title — from the subject ("…from <name> for <property>"), so we can
+  // match it to one of the owner's properties even when the AI is unavailable.
+  const propertyTitle = subject
+    ? firstMatch(subject, [/\bfor\s+(.+?)\s*$/i])
+    : null;
 
   const guestEmail = firstMatch(text, [
     /\b([A-Za-z0-9._%+-]+@(?!furnishedfinder\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/,
@@ -154,5 +161,6 @@ export function parseFurnishedFinderEmail(
     ffThreadUrl: threadUrl,
     rawEmail: raw,
     needsReview,
+    propertyTitle,
   };
 }

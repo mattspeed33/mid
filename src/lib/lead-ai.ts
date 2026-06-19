@@ -12,6 +12,14 @@ import type { LeadTier } from "@/lib/types";
 const MODEL = "claude-sonnet-4-6";
 const apiKey = process.env.ANTHROPIC_API_KEY;
 
+if (!apiKey) {
+  // Surfaces the silent cause of blank/heuristic leads in the logs — without this
+  // the key being unset in the deploy env just looks like "AI unavailable".
+  console.warn(
+    "[lead-ai] ANTHROPIC_API_KEY is not set — lead extraction/enrichment/scoring fall back to heuristics. Set it in the deploy environment.",
+  );
+}
+
 function client(): Anthropic | null {
   return apiKey ? new Anthropic({ apiKey }) : null;
 }
