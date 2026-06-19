@@ -94,7 +94,12 @@ async function postFfReply(
     to: replyTo,
     subject,
     fromName: settings.from_name || settings.company_name || "Modernova",
-    html: bodyToHtml(body, settings.company_name),
+    // FF relays the email into its chat and mangles HTML (wraps at ~72 cols, strips
+    // the card), so send plain text into the FF thread; HTML only for direct emails
+    // to a real inbox (housing-request leads).
+    ...(isDirect
+      ? { html: bodyToHtml(body, settings.company_name) }
+      : { text: body }),
     inReplyTo: ffMessageId ?? undefined,
     references: ffMessageId ?? undefined,
     gmailThreadId: (lead?.gmail_thread_id as string | null) ?? undefined,

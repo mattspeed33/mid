@@ -144,7 +144,8 @@ function buildMime(args: {
   from: string;
   to: string;
   subject: string;
-  html: string;
+  html?: string;
+  text?: string; // plain-text body; preferred when set (e.g. FF-thread replies)
   replyTo?: string;
   inReplyTo?: string; // the Message-ID we're replying to (threads the reply)
   references?: string; // References chain for threading
@@ -157,8 +158,14 @@ function buildMime(args: {
   head.push("MIME-Version: 1.0");
 
   if (!args.attachments?.length) {
+    // Plain text when provided — Furnished Finder relays the email into its chat and
+    // mangles HTML (hard-wraps at ~72 cols, strips styling); text posts verbatim.
+    if (args.text != null) {
+      head.push('Content-Type: text/plain; charset="UTF-8"');
+      return head.join("\r\n") + "\r\n\r\n" + args.text;
+    }
     head.push('Content-Type: text/html; charset="UTF-8"');
-    return head.join("\r\n") + "\r\n\r\n" + args.html;
+    return head.join("\r\n") + "\r\n\r\n" + (args.html ?? "");
   }
 
   const boundary = `mn_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
@@ -167,7 +174,7 @@ function buildMime(args: {
     `--${boundary}`,
     'Content-Type: text/html; charset="UTF-8"',
     "",
-    args.html,
+    args.html ?? "",
   ];
   for (const a of args.attachments) {
     parts.push(
@@ -197,7 +204,8 @@ export async function sendGmail(
   args: {
     to: string;
     subject: string;
-    html: string;
+    html?: string;
+    text?: string;
     fromName: string;
     replyTo?: string;
     inReplyTo?: string;
@@ -217,6 +225,7 @@ export async function sendGmail(
         to: args.to,
         subject: args.subject,
         html: args.html,
+        text: args.text,
         replyTo: args.replyTo,
         inReplyTo: args.inReplyTo,
         references: args.references,
