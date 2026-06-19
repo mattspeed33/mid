@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { listMessages, getMessage } from "@/lib/gmail";
 import { ingestFfFromGmail } from "@/actions/leads";
+import { retryUnsentReplies } from "@/actions/conversation";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
   let created = 0;
   let appended = 0;
   let skipped = 0;
+  let retried = 0;
   for (const c of conns ?? []) {
     const owner = c.owner_id as string;
     let list: { id: string; threadId: string }[] = [];
@@ -49,7 +51,13 @@ export async function GET(req: Request) {
         console.warn("ff-sync message failed", owner, m.id, e);
       }
     }
+    // Re-send any replies a prior run generated but failed to deliver.
+    try {
+      retried += await retryUnsentReplies(owner);
+    } catch (e) {
+      console.warn("ff-sync retry failed", owner, e);
+    }
   }
 
-  return NextResponse.json({ ok: true, created, appended, skipped });
+  return NextResponse.json({ ok: true, created, appended, skipped, retried });
 }

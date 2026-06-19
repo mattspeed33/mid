@@ -9,7 +9,8 @@ import {
   appendLeadMessage,
   advanceConversation,
   enrichAndScoreLead,
-  ingestLeadReply,
+  findOpenLeadByGuest,
+  ingestLeadReplyToLead,
 } from "@/actions/conversation";
 import { draftResponseAI, extractFfEmailAI, extractFfLeadAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
@@ -20,6 +21,7 @@ import {
   loadProperty,
   matchPropertyByName,
   newToken,
+  normalizeExternalId,
   portalUrl,
 } from "@/lib/lead-context";
 import { notifyOwner } from "@/lib/notify";
@@ -431,17 +433,32 @@ export async function ingestForwardedFfEmail(
         needsReview: !ai.guestName || !ai.message,
       }
     : parseFurnishedFinderEmail(raw);
+  // Collapse the thread URL (AI- or regex-derived) to its stable form so
+  // re-notifications of the same thread match instead of forking a new lead.
+  payload.externalId = normalizeExternalId(payload.externalId);
 
-  // Follow-up on an existing thread → append as an inbound turn + advance.
-  if (payload.externalId && payload.message) {
-    const { data: existing } = await supabase
-      .from("leads")
-      .select("id")
-      .eq("owner_id", owner)
-      .eq("external_id", payload.externalId)
-      .maybeSingle();
-    if (existing) {
-      return ingestLeadReply(owner, payload.externalId, payload.message);
+  // Follow-up on an existing thread → append as an inbound turn + advance. Match by
+  // external_id first, then a guest+property fallback if the thread URL drifted.
+  if (payload.message) {
+    let existingId: string | null = null;
+    if (payload.externalId) {
+      const { data: existing } = await supabase
+        .from("leads")
+        .select("id")
+        .eq("owner_id", owner)
+        .eq("external_id", payload.externalId)
+        .maybeSingle();
+      existingId = (existing?.id as string) ?? null;
+    }
+    if (!existingId) {
+      existingId = await findOpenLeadByGuest(
+        owner,
+        payload.guestName ?? null,
+        payload.propertyId ?? null,
+      );
+    }
+    if (existingId) {
+      return ingestLeadReplyToLead(owner, existingId, payload.message);
     }
   }
 
@@ -484,9 +501,14 @@ export async function ingestFfFromGmail(
       ffSubject: msg.subject,
       gmailThreadId: msg.threadId,
     };
-    const externalId = ai?.threadUrl ?? msg.threadId;
+    const externalId = normalizeExternalId(ai?.threadUrl) ?? msg.threadId;
     const message = ai?.message ?? null;
+    const propertyId = ai ? await matchPropertyByName(owner, ai.propertyTitle) : null;
 
+    // Match an existing thread: by external_id (the normalized FF thread URL) first,
+    // then a guest+property fallback so a drifted thread URL still threads on rather
+    // than cold-starting a new lead.
+    let existingId: string | null = null;
     if (externalId) {
       const { data: existing } = await supabase
         .from("leads")
@@ -494,22 +516,27 @@ export async function ingestFfFromGmail(
         .eq("owner_id", owner)
         .eq("external_id", externalId)
         .maybeSingle();
-      if (existing) {
-        if (message) {
-          await ingestLeadReply(owner, externalId, message, meta);
-        } else {
-          await supabase
-            .from("leads")
-            .update({
-              ff_reply_to: meta.ffReplyTo,
-              ff_message_id: meta.ffMessageId,
-              ff_subject: meta.ffSubject,
-              gmail_thread_id: meta.gmailThreadId,
-            })
-            .eq("id", existing.id as string);
-        }
-        return "appended";
+      existingId = (existing?.id as string) ?? null;
+    }
+    if (!existingId) {
+      existingId = await findOpenLeadByGuest(owner, ai?.guestName ?? null, propertyId);
+    }
+
+    if (existingId) {
+      if (message) {
+        await ingestLeadReplyToLead(owner, existingId, message, meta);
+      } else {
+        await supabase
+          .from("leads")
+          .update({
+            ff_reply_to: meta.ffReplyTo,
+            ff_message_id: meta.ffMessageId,
+            ff_subject: meta.ffSubject,
+            gmail_thread_id: meta.gmailThreadId,
+          })
+          .eq("id", existingId);
       }
+      return "appended";
     }
 
     await createLeadFromAgent(owner, {
@@ -518,7 +545,7 @@ export async function ingestFfFromGmail(
       message,
       desiredCheckIn: ai?.desiredCheckIn ?? null,
       desiredCheckOut: ai?.desiredCheckOut ?? null,
-      propertyId: ai ? await matchPropertyByName(owner, ai.propertyTitle) : null,
+      propertyId,
       externalId,
       rawEmail: msg.body,
       needsReview: !ai?.guestName || !ai?.message,

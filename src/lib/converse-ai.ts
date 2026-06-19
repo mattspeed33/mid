@@ -166,7 +166,10 @@ export async function converseAI(input: ConverseInput): Promise<ConverseResult> 
       : "",
     "",
     "GROUNDING & SAFETY:",
-    "  - Answer ONLY from the property facts, FAQs, policies, and terms provided. Never invent amenities, prices, or rules. If unknown, escalate.",
+    "  - Answer ONLY from the property facts, FAQs, policies, and terms provided. Never invent amenities, prices, or rules. If asked a SPECIFIC detail you don't have, say you'll confirm shortly or escalate — but do NOT escalate merely because no property facts are present.",
+    input.propertyFacts
+      ? ""
+      : "  - This inquiry isn't linked to a specific property yet, so you have no property facts. Do NOT escalate for that reason. Reply warmly, acknowledge their request, ask for/confirm their dates and needs, and point them to the portal. Only escalate if they ask a specific thing you genuinely can't answer.",
     "  - NEVER share access credentials (door/lockbox codes, wifi passwords, account numbers) — those come after booking.",
     "  - Keep replies short, warm, and human. No markdown.",
     "  - When you point them to the portal, include this link verbatim: " + input.portalUrl,

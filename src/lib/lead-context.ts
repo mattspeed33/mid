@@ -12,6 +12,23 @@ export function newToken(): string {
   return crypto.randomUUID().replace(/-/g, "");
 }
 
+// Normalize an FF thread URL so re-notifications of the same thread collapse to one
+// external_id: lowercase host, drop query/fragment, strip a trailing slash. FF's
+// notification links often vary by tracking params or a trailing slash between
+// emails; without this a follow-up forks a brand-new lead and the AI cold-starts.
+// Non-URL ids (a bare Gmail threadId, or "housing-request:<email>") pass through.
+export function normalizeExternalId(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    return `${u.protocol}//${u.host.toLowerCase()}${u.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return s;
+  }
+}
+
 export async function appOrigin(): Promise<string> {
   const h = await headers();
   const host = h.get("host") ?? "";

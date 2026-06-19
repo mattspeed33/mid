@@ -347,12 +347,29 @@ export async function ingestLeadReply(
 ): Promise<boolean> {
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, auto_engage")
+    .select("id")
     .eq("owner_id", ownerId)
     .eq("external_id", externalId)
     .maybeSingle();
   if (!lead) return false;
-  const leadId = lead.id as string;
+  return ingestLeadReplyToLead(ownerId, lead.id as string, body, meta);
+}
+
+// Append an inbound turn to a known lead and let the AI take the next turn. Shared
+// by the external_id path (ingestLeadReply) and the guest+property fallback in the
+// Gmail/forward ingest, which resolves the lead a different way.
+export async function ingestLeadReplyToLead(
+  ownerId: string,
+  leadId: string,
+  body: string,
+  meta?: FfThreadMeta,
+): Promise<boolean> {
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("auto_engage")
+    .eq("id", leadId)
+    .maybeSingle();
+  if (!lead) return false;
   // Keep the thread's reply target current (latest Message-ID / reply-to).
   if (meta) {
     const patch: Record<string, unknown> = {};
@@ -371,6 +388,55 @@ export async function ingestLeadReply(
   // Only the AI-handled leads continue autonomously; imported/idle leads stay quiet.
   if (lead.auto_engage) await advanceConversation(leadId);
   return true;
+}
+
+// Fallback thread match for when the FF thread URL drifts between notifications:
+// the single open (non-archived) lead for this owner with the same guest name on
+// the same property. Requires both a property and a name, and exactly one match,
+// so it never merges two distinct travelers. Returns the lead id or null.
+export async function findOpenLeadByGuest(
+  ownerId: string,
+  guestName: string | null,
+  propertyId: string | null,
+): Promise<string | null> {
+  const name = guestName?.trim().toLowerCase();
+  if (!name || !propertyId) return null;
+  const { data } = await supabase
+    .from("leads")
+    .select("id, guest_name, archived")
+    .eq("owner_id", ownerId)
+    .eq("property_id", propertyId);
+  const matches = (data ?? []).filter(
+    (r) =>
+      !r.archived && (r.guest_name as string | null)?.trim().toLowerCase() === name,
+  );
+  return matches.length === 1 ? (matches[0].id as string) : null;
+}
+
+// Re-attempt outbound replies that never sent (posted_at is null). Called by the
+// ff-sync cron so a transient Gmail failure doesn't permanently strand a reply.
+// Bounded per run; the lead_messages_outbox_idx makes the scan cheap.
+export async function retryUnsentReplies(owner: string): Promise<number> {
+  const { data } = await supabase
+    .from("lead_messages")
+    .select("id, lead_id, body")
+    .eq("owner_id", owner)
+    .eq("direction", "out")
+    .is("posted_at", null)
+    .order("created_at", { ascending: true })
+    .limit(25);
+  let sent = 0;
+  for (const m of data ?? []) {
+    const ok = await postFfReply(owner, m.lead_id as string, m.body as string);
+    if (ok) {
+      await supabase
+        .from("lead_messages")
+        .update({ posted_at: new Date().toISOString() })
+        .eq("id", m.id as string);
+      sent++;
+    }
+  }
+  return sent;
 }
 
 // A direct-email lead (housing request) replied — their mail came to
