@@ -14,7 +14,7 @@ import {
 } from "@/actions/conversation";
 import { draftResponseAI, extractFfEmailAI, extractFfLeadAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
-import { parseFurnishedFinderEmail } from "@/lib/ff-parse";
+import { ffThreadUrl, parseFurnishedFinderEmail } from "@/lib/ff-parse";
 import {
   appOrigin,
   loadOwnerSettings,
@@ -492,27 +492,42 @@ export async function ingestFfFromGmail(
   try {
     const today = new Date().toISOString().slice(0, 10);
 
-    // Two FF email types: a "Traveler Message" (repliable in-thread, below) vs a
-    // no-reply "New Tenant Lead" / housing request that carries the lead's DIRECT
-    // contact info — for those we email the lead directly.
-    const isHousingRequest =
-      /leads\.furnishedfinder\.com/i.test(msg.from ?? "") ||
-      /tenant lead|housing request/i.test(msg.subject ?? "");
-    if (isHousingRequest) {
+    // Classify by CONTENT, not sender domain — FF sends both traveler messages and
+    // housing requests from leads.furnishedfinder.com. A Traveler Message is repliable
+    // (we reply in-thread, below); a "New Tenant Lead" / Housing Request is no-reply and
+    // carries the lead's DIRECT contact, so we email them directly. Default to the
+    // (repliable) traveler path when ambiguous.
+    const hay = `${msg.subject ?? ""}\n${msg.body ?? ""}`;
+    const looksTraveler =
+      /new message from|you have a new message|reply to this message|respond by replying to this email/i.test(
+        hay,
+      );
+    const looksHousing = /tenant lead|housing request/i.test(hay);
+    if (looksHousing && !looksTraveler) {
       return await ingestHousingRequest(owner, msg, today);
     }
 
     const ai = await extractFfEmailAI(msg.body, today);
+    // Regex fallback when the AI is unavailable so the lead still gets a name,
+    // message, dates, and thread link instead of landing blank ("Unknown guest").
+    const fb = ai ? null : parseFurnishedFinderEmail(msg.body, msg.subject);
+
+    const threadUrl = ai?.threadUrl ?? fb?.ffThreadUrl ?? ffThreadUrl(msg.body);
     const meta = {
       ffReplyTo: msg.replyTo || msg.from,
       ffMessageId: msg.messageId,
       ffSubject: msg.subject,
-      ffThreadUrl: ai?.threadUrl ?? null,
+      ffThreadUrl: threadUrl,
       gmailThreadId: msg.threadId,
     };
-    const externalId = normalizeExternalId(ai?.threadUrl) ?? msg.threadId;
-    const message = ai?.message ?? null;
-    const propertyId = ai ? await matchPropertyByName(owner, ai.propertyTitle) : null;
+    const externalId = normalizeExternalId(threadUrl) ?? msg.threadId;
+    const guestName = ai?.guestName ?? fb?.guestName ?? null;
+    const message = ai?.message ?? fb?.message ?? null;
+    const desiredCheckIn = ai?.desiredCheckIn ?? fb?.desiredCheckIn ?? null;
+    const desiredCheckOut = ai?.desiredCheckOut ?? fb?.desiredCheckOut ?? null;
+    const propertyId = ai
+      ? await matchPropertyByName(owner, ai.propertyTitle)
+      : null;
 
     // Match an existing thread: by external_id (the normalized FF thread URL) first,
     // then a guest+property fallback so a drifted thread URL still threads on rather
@@ -528,7 +543,7 @@ export async function ingestFfFromGmail(
       existingId = (existing?.id as string) ?? null;
     }
     if (!existingId) {
-      existingId = await findOpenLeadByGuest(owner, ai?.guestName ?? null, propertyId);
+      existingId = await findOpenLeadByGuest(owner, guestName, propertyId);
     }
 
     if (existingId) {
@@ -552,14 +567,14 @@ export async function ingestFfFromGmail(
 
     await createLeadFromAgent(owner, {
       source: "Furnished Finder",
-      guestName: ai?.guestName ?? null,
+      guestName,
       message,
-      desiredCheckIn: ai?.desiredCheckIn ?? null,
-      desiredCheckOut: ai?.desiredCheckOut ?? null,
+      desiredCheckIn,
+      desiredCheckOut,
       propertyId,
       externalId,
       rawEmail: msg.body,
-      needsReview: !ai?.guestName || !ai?.message,
+      needsReview: !guestName || !message,
       ...meta,
     });
     return "created";
@@ -584,7 +599,10 @@ async function ingestHousingRequest(
   today: string,
 ): Promise<"created" | "appended" | "skipped"> {
   const lead = await extractFfLeadAI(msg.body, today);
-  const email = lead?.email?.trim().toLowerCase() || null;
+  // Regex fallback when the AI is down — the parser can still recover the lead's
+  // direct (non-FF) email, name, and message so the lead isn't blank/unreachable.
+  const fb = lead ? null : parseFurnishedFinderEmail(msg.body, msg.subject);
+  const email = (lead?.email ?? fb?.guestEmail)?.trim().toLowerCase() || null;
   const externalId = email ? `housing-request:${email}` : msg.threadId;
 
   // Housing requests don't thread; one lead per request. Skip if we already have it.
@@ -604,12 +622,12 @@ async function ingestHousingRequest(
     owner,
     {
       source: "Furnished Finder",
-      guestName: lead?.guestName ?? null,
+      guestName: lead?.guestName ?? fb?.guestName ?? null,
       guestEmail: email,
-      phone: lead?.phone ?? null,
-      message: lead?.message ?? null,
-      desiredCheckIn: lead?.moveIn ?? null,
-      desiredCheckOut: lead?.moveOut ?? null,
+      phone: lead?.phone ?? fb?.phone ?? null,
+      message: lead?.message ?? fb?.message ?? null,
+      desiredCheckIn: lead?.moveIn ?? fb?.desiredCheckIn ?? null,
+      desiredCheckOut: lead?.moveOut ?? fb?.desiredCheckOut ?? null,
       propertyId: lead
         ? await matchPropertyByName(owner, lead.propertyTitle)
         : null,

@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { htmlToText } from "@/lib/email-text";
+import { ffLinks } from "@/lib/ff-parse";
 import type { LeadTier } from "@/lib/types";
 
 // AI services for the pipeline: enrich a raw inquiry, score it for MTR fit, and
@@ -32,21 +33,6 @@ async function runJson<T>(
   const text = message.content.find((b) => b.type === "text");
   if (text && text.type === "text") return JSON.parse(text.text) as T;
   return null;
-}
-
-// Collect distinct Furnished Finder links from an email's HTML so the extractor
-// can still pick the "Reply to This Message" thread URL after we strip the markup.
-function ffLinks(raw: string): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const m of raw.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
-    const href = m[1];
-    if (/furnishedfinder\.com/i.test(href) && !seen.has(href)) {
-      seen.add(href);
-      out.push(href);
-    }
-  }
-  return out;
 }
 
 // Build the model input for an FF email: readable text (so the name/message aren't
