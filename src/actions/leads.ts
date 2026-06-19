@@ -14,7 +14,11 @@ import {
 } from "@/actions/conversation";
 import { draftResponseAI, extractFfEmailAI, extractFfLeadAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
-import { ffThreadUrl, parseFurnishedFinderEmail } from "@/lib/ff-parse";
+import {
+  ffConversationKey,
+  ffThreadUrl,
+  parseFurnishedFinderEmail,
+} from "@/lib/ff-parse";
 import {
   appOrigin,
   loadOwnerSettings,
@@ -513,6 +517,10 @@ export async function ingestFfFromGmail(
     const fb = ai ? null : parseFurnishedFinderEmail(msg.body, msg.subject);
 
     const threadUrl = ai?.threadUrl ?? fb?.ffThreadUrl ?? ffThreadUrl(msg.body);
+    // The stable per-conversation anchor: FF's "conversation-<id>@…furnishedfinder.com"
+    // reply-to (same for every message in a thread). Prefer it over the thread URL
+    // (absent in FF's current format) and the Gmail threadId (changes per email).
+    const convKey = ffConversationKey(msg.replyTo || msg.from);
     const meta = {
       ffReplyTo: msg.replyTo || msg.from,
       ffMessageId: msg.messageId,
@@ -520,7 +528,7 @@ export async function ingestFfFromGmail(
       ffThreadUrl: threadUrl,
       gmailThreadId: msg.threadId,
     };
-    const externalId = normalizeExternalId(threadUrl) ?? msg.threadId;
+    const externalId = convKey ?? normalizeExternalId(threadUrl) ?? msg.threadId;
     const guestName = ai?.guestName ?? fb?.guestName ?? null;
     const message = ai?.message ?? fb?.message ?? null;
     const desiredCheckIn = ai?.desiredCheckIn ?? fb?.desiredCheckIn ?? null;
@@ -530,9 +538,9 @@ export async function ingestFfFromGmail(
       ai?.propertyTitle ?? fb?.propertyTitle ?? null,
     );
 
-    // Match an existing thread: by external_id (the normalized FF thread URL) first,
-    // then a guest+property fallback so a drifted thread URL still threads on rather
-    // than cold-starting a new lead.
+    // Match an existing thread: by external_id first; then, for the conversation key,
+    // also by ff_reply_to (catches leads created before convKey became the external_id);
+    // then a guest+property fallback. This stops a follow-up from forking a new lead.
     let existingId: string | null = null;
     if (externalId) {
       const { data: existing } = await supabase
@@ -542,6 +550,15 @@ export async function ingestFfFromGmail(
         .eq("external_id", externalId)
         .maybeSingle();
       existingId = (existing?.id as string) ?? null;
+    }
+    if (!existingId && convKey) {
+      const { data: existing } = await supabase
+        .from("leads")
+        .select("id")
+        .eq("owner_id", owner)
+        .eq("ff_reply_to", convKey)
+        .limit(1);
+      existingId = (existing?.[0]?.id as string) ?? null;
     }
     if (!existingId) {
       existingId = await findOpenLeadByGuest(owner, guestName, propertyId);
@@ -565,6 +582,10 @@ export async function ingestFfFromGmail(
       }
       return "appended";
     }
+
+    // Nothing actionable extracted (no name and no message) — almost certainly an FF
+    // system/receipt email, not an inquiry. Don't create a blank "Unknown" lead.
+    if (!guestName && !message) return "skipped";
 
     await createLeadFromAgent(owner, {
       source: "Furnished Finder",

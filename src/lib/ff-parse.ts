@@ -23,6 +23,19 @@ export function ffLinks(raw: string): string[] {
   return out;
 }
 
+// FF's current email format carries the stable per-conversation key in the reply-to
+// address — "conversation-<id>@…furnishedfinder.com" — which is identical for every
+// message in a thread (unlike the Gmail threadId, which changes per email). This is
+// the most reliable anchor for threading replies onto the right lead. Accepts a bare
+// address or a "Name <addr>" header. Returns the normalized address, or null.
+export function ffConversationKey(addr: string | null | undefined): string | null {
+  if (!addr) return null;
+  const m = addr
+    .toLowerCase()
+    .match(/conversation-[a-z0-9]+@[a-z0-9.-]*furnishedfinder\.com/i);
+  return m ? m[0] : null;
+}
+
 // The FF message-thread URL (the "Reply to This Message" button's href): prefer a
 // messaging/thread/reply link, else the first FF link found, else null.
 export function ffThreadUrl(raw: string): string | null {
