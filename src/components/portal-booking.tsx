@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { markPortalOpened } from "@/actions/leads";
 import {
   submitBookingRequest,
@@ -12,21 +12,47 @@ import { formatDate, formatMoney } from "@/lib/format";
 export function PortalBooking({
   data,
   token,
+  initialPropertyId,
 }: {
   data: PortalData;
   token: string;
+  initialPropertyId?: string | null;
 }) {
   const [done, setDone] = useState(false);
-  // Which listing is open; null = browse all. Jump straight in when the lead is
-  // tied to a property or there's only one listing.
-  const [selectedId, setSelectedId] = useState<string | null>(
+  // Which listing is open; null = browse all. The open listing is reflected in the
+  // URL (?p=, resolved server-side into initialPropertyId) so Back and refresh
+  // behave. Otherwise jump straight in when the lead is tied to a property or
+  // there's only one listing.
+  const initialId =
+    initialPropertyId ??
     data.selectedPropertyId ??
-      (data.properties.length === 1 ? data.properties[0].id : null),
-  );
+    (data.properties.length === 1 ? data.properties[0].id : null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialId);
 
   useEffect(() => {
     markPortalOpened(token).catch(() => {});
   }, [token]);
+
+  // Keep Back/forward working: subscribe to popstate and follow ?p=.
+  useEffect(() => {
+    const onPop = () =>
+      setSelectedId(new URLSearchParams(window.location.search).get("p"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function open(id: string) {
+    setSelectedId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("p", id);
+    window.history.pushState({}, "", url);
+  }
+  function back() {
+    setSelectedId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("p");
+    window.history.pushState({}, "", url);
+  }
 
   const firstName = (data.guest.name ?? "").split(" ")[0] || "there";
   const submitted = !!data.request || done;
@@ -41,7 +67,9 @@ export function PortalBooking({
           >
             ✓
           </div>
-          <h1 className="font-serif text-[30px] font-semibold">Request received</h1>
+          <h1 className="font-sans text-[30px] font-semibold tracking-[-0.01em]">
+            Request received
+          </h1>
           <p className="mx-auto mt-3 text-[15px] leading-relaxed text-muted">
             Thanks{firstName !== "there" ? `, ${firstName}` : ""} — your host has your
             request and will confirm your dates shortly.
@@ -77,20 +105,15 @@ export function PortalBooking({
     <Shell company={data.companyName}>
       {selected ? (
         <Listing
+          key={selected.id}
           property={selected}
           data={data}
           token={token}
-          onBack={
-            data.properties.length > 1 ? () => setSelectedId(null) : undefined
-          }
+          onBack={data.properties.length > 1 ? back : undefined}
           onSubmitted={() => setDone(true)}
         />
       ) : (
-        <Index
-          properties={data.properties}
-          firstName={firstName}
-          onOpen={setSelectedId}
-        />
+        <Index properties={data.properties} firstName={firstName} onOpen={open} />
       )}
     </Shell>
   );
@@ -109,7 +132,7 @@ function Index({
 }) {
   return (
     <div className="terra-fade">
-      <h1 className="font-serif text-[28px] font-semibold tracking-[-0.01em]">
+      <h1 className="font-sans text-[28px] font-semibold tracking-[-0.01em] text-ink">
         Hi {firstName} — here&apos;s what&apos;s available
       </h1>
       <p className="mt-2 text-[14px] text-muted">
@@ -117,30 +140,27 @@ function Index({
       </p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {properties.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => onOpen(p.id)}
-            className="group text-left"
-          >
+          <button key={p.id} onClick={() => onOpen(p.id)} className="group text-left">
             <div className="aspect-[4/3] overflow-hidden rounded-[14px] border border-line bg-surface-2">
               {p.photos[0] ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={p.photos[0]}
                   alt={p.name}
+                  loading="lazy"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               ) : (
                 <Placeholder name={p.name} />
               )}
             </div>
-            <div className="mt-2.5 font-serif text-[16px] font-semibold text-ink">
+            <div className="mt-2.5 font-sans text-[16px] font-semibold text-ink">
               {p.name}
             </div>
             {p.location && (
-              <div className="truncate text-[13px] text-muted">{p.location}</div>
+              <div className="truncate text-[13px] text-muted">{areaOf(p.location)}</div>
             )}
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12.5px] text-faint">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12.5px] text-muted">
               {p.bedrooms != null && <span>{p.bedrooms} bd</span>}
               {p.bathrooms != null && <span>· {p.bathrooms} ba</span>}
               {p.maxGuests != null && <span>· sleeps {p.maxGuests}</span>}
@@ -148,7 +168,7 @@ function Index({
             {p.monthlyRent != null && (
               <div className="mt-1 text-[14px] font-semibold text-ink">
                 {formatMoney(p.monthlyRent)}
-                <span className="text-[12px] font-normal text-faint"> / mo</span>
+                <span className="text-[12px] font-normal text-muted"> / mo</span>
               </div>
             )}
           </button>
@@ -176,6 +196,7 @@ function Listing({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const [showContact, setShowContact] = useState(false);
 
   const [checkIn, setCheckIn] = useState(data.desired.checkIn ?? "");
   const [checkOut, setCheckOut] = useState(data.desired.checkOut ?? "");
@@ -185,19 +206,33 @@ function Listing({
   const [message, setMessage] = useState("");
   const [hasPet, setHasPet] = useState(false);
 
+  const bookingRef = useRef<HTMLDivElement>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const contactRef = useRef<HTMLDivElement>(null);
+
   const nights =
     checkIn && checkOut && Date.parse(checkOut) > Date.parse(checkIn)
       ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000)
       : 0;
-  const canSubmit = nights > 0 && name.trim().length > 0 && !pending;
+  const total = estimateTotal(property, nights, hasPet);
 
-  function submit() {
-    if (!canSubmit) {
-      setError(
-        nights <= 0 ? "Pick your dates first." : "Add your name so your host can reach you.",
-      );
+  function scrollTo(ref: React.RefObject<HTMLElement | null>) {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  // Sticky-bar / "Request to book" advance: need dates first, then reveal contact.
+  function advance() {
+    if (nights <= 0) {
+      scrollTo(calendarRef);
       return;
     }
+    setShowContact(true);
+    requestAnimationFrame(() => scrollTo(contactRef));
+  }
+
+  function submit() {
+    if (nights <= 0) return setError("Pick your dates first.");
+    if (!name.trim()) return setError("Add your name so your host can reach you.");
     start(async () => {
       setError(null);
       const r = await submitBookingRequest(token, {
@@ -215,8 +250,11 @@ function Listing({
     });
   }
 
+  const description =
+    property.description?.trim() || fallbackBlurb(property);
+
   return (
-    <div className="terra-fade">
+    <div className="terra-fade pb-24 lg:pb-0">
       {onBack && (
         <button
           onClick={onBack}
@@ -231,26 +269,24 @@ function Listing({
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_360px]">
         {/* left: details */}
         <div>
-          <h1 className="font-serif text-[26px] font-semibold tracking-[-0.01em] text-ink">
+          <h1 className="font-sans text-[26px] font-semibold leading-tight tracking-[-0.01em] text-ink text-balance">
             {property.headline || property.name}
           </h1>
           {property.headline && (
             <div className="mt-0.5 text-[14px] text-muted">{property.name}</div>
           )}
           {property.location && (
-            <div className="mt-0.5 text-[14px] text-muted">{property.location}</div>
+            <div className="mt-0.5 text-[14px] text-muted">{areaOf(property.location)}</div>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-faint">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-muted">
             {property.bedrooms != null && <span>{property.bedrooms} bedrooms</span>}
             {property.bathrooms != null && <span>· {property.bathrooms} baths</span>}
             {property.maxGuests != null && <span>· sleeps {property.maxGuests}</span>}
           </div>
 
-          {property.description && (
-            <p className="mt-5 whitespace-pre-wrap text-[15px] leading-relaxed text-ink">
-              {property.description}
-            </p>
-          )}
+          <p className="mt-5 whitespace-pre-wrap text-[15px] leading-relaxed text-ink text-pretty">
+            {description}
+          </p>
 
           {property.amenities.length > 0 && (
             <div className="mt-6">
@@ -259,11 +295,10 @@ function Listing({
               </h2>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {property.amenities.map((a, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center gap-2 text-[14px] text-ink"
-                  >
-                    <span className="text-income">✓</span>
+                  <div key={i} className="flex items-center gap-2 text-[14px] text-ink">
+                    <span className="text-income" aria-hidden>
+                      ✓
+                    </span>
                     {a}
                   </div>
                 ))}
@@ -276,18 +311,10 @@ function Listing({
               <h2 className="mb-2 font-serif text-[17px] font-semibold text-ink">
                 Where you&apos;ll be
               </h2>
-              <div className="overflow-hidden rounded-[14px] border border-line">
-                <iframe
-                  title={`Map of ${property.name}`}
-                  src={`https://www.google.com/maps?q=${encodeURIComponent(
-                    property.location,
-                  )}&output=embed`}
-                  className="h-72 w-full"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
+              <AreaMap area={areaOf(property.location)} name={property.name} />
+              <div className="mt-1.5 text-[12.5px] text-muted">
+                Approximate area · exact address shared after booking.
               </div>
-              <div className="mt-1.5 text-[13px] text-muted">{property.location}</div>
             </div>
           )}
 
@@ -308,29 +335,31 @@ function Listing({
         </div>
 
         {/* right: sticky booking card */}
-        <div className="lg:sticky lg:top-6 lg:self-start">
+        <div ref={bookingRef} className="lg:sticky lg:top-6 lg:self-start">
           <div className="card p-5">
             {property.monthlyRent != null && (
               <div className="mb-3 text-[18px] font-semibold text-ink">
                 {formatMoney(property.monthlyRent)}
-                <span className="text-[13px] font-normal text-faint"> / month</span>
+                <span className="text-[13px] font-normal text-muted"> / month</span>
               </div>
             )}
-            <BookingCalendar
-              ranges={property.bookedRanges}
-              checkIn={checkIn}
-              checkOut={checkOut}
-              onChange={(ci, co) => {
-                setCheckIn(ci);
-                setCheckOut(co);
-              }}
-            />
+            <div ref={calendarRef}>
+              <BookingCalendar
+                ranges={property.bookedRanges}
+                checkIn={checkIn}
+                checkOut={checkOut}
+                onChange={(ci, co) => {
+                  setCheckIn(ci);
+                  setCheckOut(co);
+                }}
+              />
+            </div>
             <div className="mt-3 flex items-center justify-between text-[13.5px]">
               <span className="text-muted">
                 {checkIn ? formatDate(checkIn) : "Check-in"} →{" "}
                 {checkOut ? formatDate(checkOut) : "Check-out"}
               </span>
-              {nights > 0 && <span className="text-faint">{nights} nights</span>}
+              {nights > 0 && <span className="text-muted">{nights} nights</span>}
             </div>
 
             {nights > 0 && property.petFee != null && property.petFee > 0 && (
@@ -344,54 +373,121 @@ function Listing({
               </div>
             )}
 
-            <div className="mt-4 space-y-2.5 border-t border-line pt-4">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className={INPUT}
-                placeholder="Your name"
-              />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={INPUT}
-                placeholder="Email"
-              />
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className={INPUT}
-                placeholder="Phone (optional)"
-              />
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                rows={2}
-                className={`${INPUT} resize-y leading-relaxed`}
-                placeholder="Message to your host (optional)"
-              />
-            </div>
-
-            {error && <p className="mt-3 text-[13px] text-expense">{error}</p>}
-
-            <button
-              onClick={submit}
-              disabled={pending}
-              className="btn btn-accent mt-4 w-full py-2.5 text-[14px] disabled:opacity-50"
-            >
-              {pending ? "Sending…" : "Request to book"}
-            </button>
-            <p className="mt-2 text-center text-[11.5px] text-faint">
-              Your host confirms availability — nothing&apos;s charged now.
-            </p>
+            {!showContact ? (
+              <>
+                <button
+                  onClick={advance}
+                  disabled={nights <= 0}
+                  className="btn btn-accent mt-4 w-full py-2.5 text-[14px] disabled:opacity-50"
+                >
+                  {nights > 0 ? "Request to book" : "Select your dates"}
+                </button>
+                <p className="mt-2 text-center text-[11.5px] text-muted">
+                  Your host confirms availability — nothing&apos;s charged now.
+                </p>
+              </>
+            ) : (
+              <div ref={contactRef} className="mt-4 border-t border-line pt-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-ink">Your details</span>
+                  <button
+                    onClick={() => setShowContact(false)}
+                    className="text-[12px] text-muted transition-colors hover:text-ink"
+                  >
+                    ← Edit dates
+                  </button>
+                </div>
+                <div className="space-y-2.5">
+                  <Field label="Name" required>
+                    <input
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className={INPUT}
+                      placeholder="Your full name"
+                      autoFocus
+                    />
+                  </Field>
+                  <Field label="Email">
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={INPUT}
+                      placeholder="you@email.com"
+                    />
+                  </Field>
+                  <Field label="Phone (optional)">
+                    <input
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className={INPUT}
+                      placeholder="(555) 555-5555"
+                    />
+                  </Field>
+                  <Field label="Message (optional)">
+                    <textarea
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      rows={2}
+                      className={`${INPUT} resize-y leading-relaxed`}
+                      placeholder="Anything that helps your host…"
+                    />
+                  </Field>
+                </div>
+                {error && <p className="mt-3 text-[13px] text-expense">{error}</p>}
+                <button
+                  onClick={submit}
+                  disabled={pending}
+                  className="btn btn-accent mt-4 w-full py-2.5 text-[14px] disabled:opacity-50"
+                >
+                  {pending ? "Sending…" : "Send request"}
+                </button>
+                <p className="mt-2 text-center text-[11.5px] text-muted">
+                  Nothing&apos;s charged now — your host confirms availability.
+                </p>
+              </div>
+            )}
           </div>
         </div>
+      </div>
+
+      {/* mobile sticky CTA */}
+      <div
+        className="fixed inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface/95 px-5 py-3 backdrop-blur lg:hidden"
+        style={{
+          zIndex: "var(--z-sticky)",
+          paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))",
+        }}
+      >
+        <div className="min-w-0">
+          {nights > 0 && total != null ? (
+            <>
+              <div className="truncate text-[15px] font-semibold text-ink">
+                {formatMoney(total)}
+              </div>
+              <div className="text-[12px] text-muted">{nights} nights · est.</div>
+            </>
+          ) : property.monthlyRent != null ? (
+            <div className="text-[15px] font-semibold text-ink">
+              {formatMoney(property.monthlyRent)}
+              <span className="text-[12px] font-normal text-muted"> / mo</span>
+            </div>
+          ) : (
+            <div className="text-[14px] font-semibold text-ink">Request your dates</div>
+          )}
+        </div>
+        <button
+          onClick={advance}
+          className="btn btn-accent shrink-0 px-5 py-2.5 text-[14px]"
+        >
+          {nights > 0 ? "Request to book" : "Select dates"}
+        </button>
       </div>
 
       {lightbox != null && property.photos[lightbox] && (
         <Lightbox
           photos={property.photos}
+          name={property.name}
           index={lightbox}
           onChange={setLightbox}
           onClose={() => setLightbox(null)}
@@ -421,92 +517,143 @@ function Gallery({
   }
   const rest = photos.slice(1, 5);
   return (
-    <div className="grid h-[clamp(220px,38vw,440px)] grid-cols-1 gap-2 overflow-hidden rounded-[16px] sm:grid-cols-2">
+    <div className="relative">
+      <div className="grid h-[clamp(220px,38vw,440px)] grid-cols-1 gap-2 overflow-hidden rounded-[16px] sm:grid-cols-2">
+        <button
+          onClick={() => onOpen(0)}
+          className="relative h-full overflow-hidden border border-line"
+          aria-label="Open photos"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photos[0]} alt={`${name} — photo 1 of ${photos.length}`} className="h-full w-full object-cover" />
+        </button>
+        {rest.length > 0 && (
+          <div className="hidden grid-cols-2 gap-2 sm:grid">
+            {rest.map((url, i) => (
+              <button
+                key={i}
+                onClick={() => onOpen(i + 1)}
+                className="relative overflow-hidden border border-line"
+                aria-label={`Open photo ${i + 2}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`${name} — photo ${i + 2} of ${photos.length}`}
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+                {i === rest.length - 1 && photos.length > 5 && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-[14px] font-semibold text-white">
+                    +{photos.length - 5} photos
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <button
         onClick={() => onOpen(0)}
-        className="relative h-full overflow-hidden border border-line"
+        className="btn btn-secondary absolute bottom-3 right-3 px-3 py-1.5 text-[12.5px]"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photos[0]} alt={name} className="h-full w-full object-cover" />
+        Show all {photos.length} photos
       </button>
-      {rest.length > 0 && (
-        <div className="hidden grid-cols-2 gap-2 sm:grid">
-          {rest.map((url, i) => (
-            <button
-              key={i}
-              onClick={() => onOpen(i + 1)}
-              className="relative overflow-hidden border border-line"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="h-full w-full object-cover" />
-              {i === rest.length - 1 && photos.length > 5 && (
-                <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-[14px] font-semibold text-white">
-                  +{photos.length - 5} photos
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
 
 function Lightbox({
   photos,
+  name,
   index,
   onChange,
   onClose,
 }: {
   photos: string[];
+  name: string;
   index: number;
   onChange: (i: number) => void;
   onClose: () => void;
 }) {
-  const prev = () => onChange((index - 1 + photos.length) % photos.length);
-  const next = () => onChange((index + 1) % photos.length);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    return () => prevFocus?.focus?.();
+  }, []);
+  function onKey(e: React.KeyboardEvent) {
+    if (e.key === "Escape") onClose();
+    else if (e.key === "ArrowLeft")
+      onChange((index - 1 + photos.length) % photos.length);
+    else if (e.key === "ArrowRight") onChange((index + 1) % photos.length);
+  }
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/90 p-4"
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${name} photos`}
+      tabIndex={-1}
+      onKeyDown={onKey}
+      style={{ zIndex: 80 }}
+      className="fixed inset-0 flex items-center justify-center bg-ink/90 p-4 outline-none"
       onClick={onClose}
     >
       <button
         onClick={onClose}
         className="absolute right-4 top-4 text-[22px] text-white/80 hover:text-white"
-        aria-label="Close"
+        aria-label="Close photos"
       >
         ✕
       </button>
       <button
         onClick={(e) => {
           e.stopPropagation();
-          prev();
+          onChange((index - 1 + photos.length) % photos.length);
         }}
         className="absolute left-3 text-[30px] text-white/70 hover:text-white"
-        aria-label="Previous"
+        aria-label="Previous photo"
       >
         ‹
       </button>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={photos[index]}
-        alt=""
+        alt={`${name} — photo ${index + 1} of ${photos.length}`}
         onClick={(e) => e.stopPropagation()}
         className="max-h-[88vh] max-w-[92vw] rounded-[10px] object-contain"
       />
       <button
         onClick={(e) => {
           e.stopPropagation();
-          next();
+          onChange((index + 1) % photos.length);
         }}
         className="absolute right-3 text-[30px] text-white/70 hover:text-white"
-        aria-label="Next"
+        aria-label="Next photo"
       >
         ›
       </button>
       <span className="absolute bottom-4 text-[12px] text-white/70">
         {index + 1} / {photos.length}
       </span>
+    </div>
+  );
+}
+
+function AreaMap({ area, name }: { area: string; name: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="relative overflow-hidden rounded-[14px] border border-line">
+      {!loaded && <div className="skeleton absolute inset-0" aria-hidden />}
+      <iframe
+        title={`Approximate area of ${name}`}
+        src={`https://www.google.com/maps?q=${encodeURIComponent(area)}&z=12&output=embed`}
+        onLoad={() => setLoaded(true)}
+        className="h-64 w-full"
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+      />
     </div>
   );
 }
@@ -531,13 +678,52 @@ function Shell({
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-surface/80 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center px-6 py-3.5">
-          <span className="eyebrow">{company}</span>
+        <div className="mx-auto flex max-w-5xl items-center gap-2 px-6 py-4">
+          <span
+            className="h-4 w-[3px] rounded-full"
+            style={{ background: "var(--color-accent)" }}
+            aria-hidden
+          />
+          <span className="font-sans text-[15px] font-semibold tracking-tight text-ink">
+            {company}
+          </span>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
     </div>
   );
+}
+
+/* ---------- helpers ---------- */
+
+// City/area from a freeform address — drop the leading street segment so the map
+// and labels show the neighborhood, not the exact pin.
+function areaOf(address: string): string {
+  const parts = address.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length <= 1) return address.trim();
+  return parts.slice(1).join(", ");
+}
+
+function estimateTotal(
+  p: PortalProperty,
+  nights: number,
+  pet: boolean,
+): number | null {
+  if (p.monthlyRent == null || nights <= 0) return null;
+  const rent = (nights * p.monthlyRent) / 30.44;
+  const cleaning = p.cleaningFee ?? 0;
+  const petFee = pet ? (p.petFee ?? 0) : 0;
+  return Math.round((rent + cleaning + petFee) * 100) / 100;
+}
+
+// One-line blurb when the host hasn't generated a description yet.
+function fallbackBlurb(p: PortalProperty): string {
+  const bits: string[] = [];
+  if (p.bedrooms != null) bits.push(`${p.bedrooms}-bedroom`);
+  const where = p.location ? ` in ${areaOf(p.location)}` : "";
+  const lead = `Furnished ${bits.join(" ")} rental${where}`.replace(/\s+/g, " ").trim();
+  const sleeps = p.maxGuests != null ? `, sleeps ${p.maxGuests}` : "";
+  return `${lead}${sleeps}. Move-in ready with all utilities included — pick your dates and send a request, and your host will confirm.`;
 }
 
 /* ---------- availability calendar ---------- */
@@ -616,7 +802,7 @@ function BookingCalendar({
           ›
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-faint">
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted">
         {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
           <div key={i} className="py-1">
             {d}
@@ -649,6 +835,7 @@ function BookingCalendar({
               onClick={() => pick(ds)}
               onMouseEnter={() => setHovered(disabled ? null : ds)}
               disabled={disabled}
+              aria-label={ds}
               className={`h-9 rounded-md text-[13px] tabular-nums transition-colors ${
                 disabled
                   ? booked
@@ -715,7 +902,7 @@ function PetToggle({
     <div className="flex items-center justify-between rounded-[12px] border border-line bg-surface-2 px-3.5 py-2.5 text-[13.5px]">
       <div>
         <div className="font-medium text-ink">Bringing a pet?</div>
-        <div className="text-[12px] text-faint">A {formatMoney(fee)} pet fee applies.</div>
+        <div className="text-[12px] text-muted">A {formatMoney(fee)} pet fee applies.</div>
       </div>
       <div className="flex overflow-hidden rounded-full border border-line-strong">
         {[
@@ -754,3 +941,23 @@ function Line({ label, value }: { label: string; value: string }) {
 
 const INPUT =
   "w-full rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-[14px] text-ink outline-none transition-colors focus:border-accent";
+
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[12px] font-medium text-muted">
+        {label}
+        {required && <span className="text-accent"> *</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
