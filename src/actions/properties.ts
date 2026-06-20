@@ -136,8 +136,10 @@ export async function generateDescription(
 
   const facts = await buildPropertyFacts(owner, property);
   const photos = await listPropertyPhotos(id);
+  // Send up to 16 photos to Claude's vision so the description reflects more of the
+  // space (cost-bounded; the model lib caps at 20 as a hard guard).
   const images = (
-    await Promise.all(photos.slice(0, 6).map((p) => fetchImage(p.url)))
+    await Promise.all(photos.slice(0, 16).map((p) => fetchImage(p.url)))
   ).filter((x): x is ListingImage => x !== null);
 
   const result = await generatePropertyListingAI({

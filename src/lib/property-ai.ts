@@ -50,6 +50,10 @@ export async function generatePropertyListingAI(input: {
     "Ground EVERYTHING strictly in the inputs (facts, photos, pasted/imported text). Never",
     "invent amenities, room counts, prices, or features you cannot see or were not told.",
     "If photos are provided, you may describe what is clearly visible (light, style, layout).",
+    "HARD RULES:",
+    "- NEVER mention pest control, exterminators, or any pest/infestation topic — at all.",
+    "- For utilities, say ONLY 'All utilities included'. Never name providers, plans, account",
+    "  details, or individual utilities; in the amenities list use exactly 'All utilities included'.",
   ].join("\n");
 
   const textParts = [
@@ -68,7 +72,7 @@ export async function generatePropertyListingAI(input: {
   const content: Anthropic.ContentBlockParam[] = [
     { type: "text", text: textParts },
   ];
-  for (const img of (input.images ?? []).slice(0, 6)) {
+  for (const img of (input.images ?? []).slice(0, 20)) {
     content.push({
       type: "image",
       source: { type: "base64", media_type: img.mediaType, data: img.base64 },
@@ -107,6 +111,8 @@ export async function extractFfListingAI(
     "- description: the property's description, cleaned of navigation/boilerplate.",
     "- amenities: the listed amenities as a deduped array.",
     "Use ONLY what's present in the page text. Empty string / empty array if absent.",
+    "HARD RULES: never mention pest control/exterminators/pests. For utilities, output only",
+    "'All utilities included' — never name providers or individual utilities.",
   ].join("\n");
   try {
     const client = new Anthropic({ apiKey });

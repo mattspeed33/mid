@@ -271,6 +271,26 @@ function Listing({
             </div>
           )}
 
+          {property.location && (
+            <div className="mt-6">
+              <h2 className="mb-2 font-serif text-[17px] font-semibold text-ink">
+                Where you&apos;ll be
+              </h2>
+              <div className="overflow-hidden rounded-[14px] border border-line">
+                <iframe
+                  title={`Map of ${property.name}`}
+                  src={`https://www.google.com/maps?q=${encodeURIComponent(
+                    property.location,
+                  )}&output=embed`}
+                  className="h-72 w-full"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+              <div className="mt-1.5 text-[13px] text-muted">{property.location}</div>
+            </div>
+          )}
+
           {(property.checkInTime || property.checkOutTime || property.parking) && (
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-[13.5px] text-muted">
               {property.checkInTime && <span>Check-in {property.checkInTime}</span>}
