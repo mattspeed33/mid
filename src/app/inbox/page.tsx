@@ -1,7 +1,7 @@
 import {
-  getThreadWithMessages,
-  listThreads,
-  markThreadRead,
+  getLeadWithMessages,
+  listInboxConversations,
+  markLeadRead,
 } from "@/actions/inbox";
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
@@ -16,20 +16,20 @@ export default async function InboxPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = sp.t;
-  const [threads, properties, reservations, templates] = await Promise.all([
-    listThreads(),
+  const c = sp.c;
+  const [conversations, properties, reservations, templates] = await Promise.all([
+    listInboxConversations(),
     listProperties(),
     listReservations({}),
     listTemplates(),
   ]);
-  const selected = t ? await getThreadWithMessages(t) : null;
-  // Opening a thread clears its unread flag (and refreshes the sidebar badge).
-  if (selected) await markThreadRead(t!);
+  const selected = c ? await getLeadWithMessages(c) : null;
+  // Opening a conversation clears its unread flag (and refreshes the sidebar badge).
+  if (selected) await markLeadRead(c!);
 
   return (
     <InboxView
-      threads={threads}
+      conversations={conversations}
       properties={properties}
       reservations={reservations}
       templates={templates}

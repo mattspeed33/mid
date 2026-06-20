@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
-import { startConversation } from "@/actions/email";
+import { startLeadConversation } from "@/actions/leads";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import { renderLeasePdf } from "@/lib/lease-pdf";
@@ -225,12 +225,12 @@ export async function sendLease(reservationId: string): Promise<LeaseResult> {
     vars,
   );
 
-  const res = await startConversation({
+  const res = await startLeadConversation({
     guestEmail: reservation.guest_email,
     guestName: reservation.guest_name,
     reservationId,
     propertyId: reservation.property_id,
-    channel: reservation.platform,
+    source: reservation.platform,
     subject,
     body,
   });

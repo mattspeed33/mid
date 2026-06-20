@@ -1,21 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { addMessage, deleteThread, updateThread } from "@/actions/inbox";
+import { updateLeadConversation, startLeadConversation } from "@/actions/leads";
+import { renderTemplateForReservation } from "@/actions/email";
+import { Conversation, leadStatus } from "@/components/conversation";
 import {
-  renderTemplateForReservation,
-  renderTemplateForThread,
-  sendToThread,
-  startConversation,
-} from "@/actions/email";
-import {
-  PLATFORMS,
   type EmailTemplate,
-  type Message,
-  type MessageThread,
-  type Platform,
+  type Lead,
+  type LeadMessage,
   type Property,
   type Reservation,
 } from "@/lib/types";
@@ -27,41 +21,29 @@ const SELECT =
 const INPUT =
   "w-full rounded-md border border-line bg-app px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-accent";
 
-// Email-thread status mapped to the medianOS taxonomy (color + edge bar):
-// unread = median orange (needs you), active = live green, archived = slate.
-function threadStatus(t: MessageThread): {
-  label: string;
-  color: string;
-  dot: string;
-  edge: string;
-} {
-  if (t.archived)
-    return { label: "Archived", color: "#9A968E", dot: "#C2BEB4", edge: "#D8D4CB" };
-  if (t.unread)
-    return { label: "Unread", color: "#C24A20", dot: "#FF6A3D", edge: "#FF6A3D" };
-  return { label: "Active", color: "#4F6B4A", dot: "#4F6B4A", edge: "#4F6B4A" };
-}
-
+// The inbox is the triage lens over the conversation spine (leads). It's a "reply
+// now" queue — unread first, then most-recent — not a second messaging system. The
+// reading pane is the shared <Conversation>, identical to the pipeline's.
 export function InboxView({
-  threads,
+  conversations,
   properties,
   reservations,
   templates,
   selected,
 }: {
-  threads: MessageThread[];
+  conversations: Lead[];
   properties: Property[];
   reservations: Reservation[];
   templates: EmailTemplate[];
-  selected: { thread: MessageThread; messages: Message[] } | null;
+  selected: { lead: Lead; messages: LeadMessage[] } | null;
 }) {
   const router = useRouter();
   const [composing, setComposing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const propName = new Map(properties.map((p) => [p.id, p.name]));
-  const open = threads.filter((t) => !t.archived).length;
+  const open = conversations.length; // already excludes archived
 
-  // J/K move the selected thread, E archives it (ignored while typing/composing).
+  // J/K move the selected conversation, E archives it (ignored while typing).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement | null;
@@ -70,22 +52,22 @@ export function InboxView({
         (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"))
       )
         return;
-      const ids = threads.map((t) => t.id);
-      const i = selected ? ids.indexOf(selected.thread.id) : -1;
+      const ids = conversations.map((c) => c.id);
+      const i = selected ? ids.indexOf(selected.lead.id) : -1;
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         const next = ids[Math.min(i + 1, ids.length - 1)];
-        if (next) router.push(`/inbox?t=${next}`);
+        if (next) router.push(`/inbox?c=${next}`);
       } else if (e.key === "k" || e.key === "K") {
         e.preventDefault();
         const prev = ids[Math.max(i - 1, 0)];
-        if (prev) router.push(`/inbox?t=${prev}`);
+        if (prev) router.push(`/inbox?c=${prev}`);
       } else if ((e.key === "e" || e.key === "E") && selected) {
         e.preventDefault();
-        const t = selected.thread;
-        updateThread(t.id, { archived: !t.archived })
+        const c = selected.lead;
+        updateLeadConversation(c.id, { archived: !c.archived })
           .then(() => {
-            setToast(`Archived “${t.guest_name || t.guest_email || "thread"}”`);
+            setToast(`Archived “${c.guest_name || c.guest_email || "conversation"}”`);
             router.refresh();
           })
           .catch(() => setToast("Couldn't archive."));
@@ -93,11 +75,11 @@ export function InboxView({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [threads, selected, composing, router]);
+  }, [conversations, selected, composing, router]);
 
   return (
     <div className="terra-fade flex h-screen">
-      {/* THREAD LIST */}
+      {/* CONVERSATION LIST */}
       <section className="flex w-[380px] shrink-0 flex-col border-r border-line">
         <header className="px-[22px] pb-3.5 pt-[22px]">
           <div className="eyebrow flex items-center justify-between">
@@ -112,21 +94,21 @@ export function InboxView({
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-[5px] overflow-y-auto px-3 pb-4">
-          {threads.length === 0 ? (
+          {conversations.length === 0 ? (
             <p className="px-4 py-8 text-center text-[13px] text-muted">
               No conversations yet.
             </p>
           ) : (
-            threads.map((t) => {
-              const active = !composing && selected?.thread.id === t.id;
-              const s = threadStatus(t);
+            conversations.map((c) => {
+              const active = !composing && selected?.lead.id === c.id;
+              const s = leadStatus(c);
               return (
                 <Link
-                  key={t.id}
-                  href={`/inbox?t=${t.id}`}
+                  key={c.id}
+                  href={`/inbox?c=${c.id}`}
                   onClick={() => {
                     setComposing(false);
-                    if (t.unread) window.dispatchEvent(new Event("inbox:refresh"));
+                    if (c.unread) window.dispatchEvent(new Event("inbox:refresh"));
                   }}
                   className="relative rounded-xl py-[13px] pl-[18px] pr-3.5 transition-colors"
                   style={{
@@ -151,23 +133,23 @@ export function InboxView({
                     >
                       {s.label}
                     </span>
-                    {t.last_message_at && (
+                    {c.last_activity_at && (
                       <span className="ml-auto shrink-0 text-[12px] text-faint">
-                        {formatRelative(t.last_message_at)}
+                        {formatRelative(c.last_activity_at)}
                       </span>
                     )}
                   </div>
                   <div className="mt-[9px] truncate text-[14.5px] font-semibold text-ink">
-                    {t.guest_name || t.guest_email || "New conversation"}
+                    {c.guest_name || c.guest_email || "New conversation"}
                   </div>
-                  {t.subject && (
+                  {c.subject && (
                     <div className="mt-0.5 truncate text-[13.5px] text-muted">
-                      {t.subject}
+                      {c.subject}
                     </div>
                   )}
                   <div className="mt-2 text-[11.5px] font-semibold text-faint">
-                    {t.channel}
-                    {t.property_id ? ` · ${propName.get(t.property_id) ?? "Unit"}` : ""}
+                    {c.source}
+                    {c.property_id ? ` · ${propName.get(c.property_id) ?? "Unit"}` : ""}
                   </div>
                 </Link>
               );
@@ -185,20 +167,20 @@ export function InboxView({
             propName={propName}
             onCancel={() => setComposing(false)}
             onError={setToast}
-            onSent={(threadId) => {
+            onSent={(leadId) => {
               setComposing(false);
-              router.push(`/inbox?t=${threadId}`);
+              router.push(`/inbox?c=${leadId}`);
             }}
           />
         ) : selected ? (
           <Conversation
-            key={selected.thread.id}
-            thread={selected.thread}
+            key={selected.lead.id}
+            variant="inbox"
+            lead={selected.lead}
             messages={selected.messages}
             properties={properties}
             reservations={reservations}
             templates={templates}
-            propName={propName}
             onError={setToast}
           />
         ) : (
@@ -218,393 +200,6 @@ export function InboxView({
   );
 }
 
-/* ---------- an existing conversation (Terra reading pane) ---------- */
-
-function Conversation({
-  thread,
-  messages,
-  properties,
-  reservations,
-  templates,
-  propName,
-  onError,
-}: {
-  thread: MessageThread;
-  messages: Message[];
-  properties: Property[];
-  reservations: Reservation[];
-  templates: EmailTemplate[];
-  propName: Map<string, string>;
-  onError: (m: string) => void;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [subject, setSubject] = useState(thread.subject ?? "");
-  const [body, setBody] = useState("");
-  const [noteMode, setNoteMode] = useState(false);
-  const [armed, setArmed] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const canEmail = !!thread.guest_email;
-  const s = threadStatus(thread);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
-
-  function patch(p: Parameters<typeof updateThread>[1]) {
-    startTransition(async () => {
-      try {
-        await updateThread(thread.id, p);
-        router.refresh();
-      } catch (e) {
-        onError("Couldn't update the conversation.");
-        console.error(e);
-      }
-    });
-  }
-
-  function applyTemplate(id: string) {
-    if (!id) return;
-    startTransition(async () => {
-      const r = await renderTemplateForThread(thread.id, id);
-      if (r) {
-        setSubject(r.subject);
-        setBody(r.body);
-        setNoteMode(false);
-      } else onError("Couldn't load that template.");
-    });
-  }
-
-  function send() {
-    const text = body.trim();
-    if (!text) return;
-    setBody("");
-    startTransition(async () => {
-      try {
-        if (noteMode) {
-          await addMessage(thread.id, "note", text);
-        } else {
-          const res = await sendToThread(
-            thread.id,
-            subject.trim() || "Message from your host",
-            text,
-          );
-          if (!res.ok) {
-            setBody(text);
-            onError(res.error || "Couldn't send the email.");
-            return;
-          }
-        }
-        router.refresh();
-      } catch (e) {
-        setBody(text);
-        onError("Couldn't send. Check your connection.");
-        console.error(e);
-      }
-    });
-  }
-
-  function remove() {
-    startTransition(async () => {
-      try {
-        await deleteThread(thread.id);
-        router.push("/inbox");
-      } catch (e) {
-        onError("Couldn't delete the conversation.");
-        console.error(e);
-      }
-    });
-  }
-
-  const chip =
-    "flex items-center gap-2 rounded-[9px] border border-line-strong bg-surface px-3 py-2 text-[13px] text-muted transition-colors hover:border-faint";
-
-  return (
-    <>
-      {/* journal margin rule */}
-      <div
-        className="pointer-events-none absolute bottom-0 left-[30px] top-0 z-0 w-px"
-        style={{ background: "rgba(20,19,18,0.06)" }}
-      />
-
-      {/* header */}
-      <header className="relative z-[1] border-b border-line py-[18px] pl-12 pr-8">
-        <div className="eyebrow mb-3.5 flex items-center justify-between tracking-[0.08em]">
-          <span>Plate · {thread.channel}</span>
-          <span
-            className="inline-flex items-center gap-[7px]"
-            style={{ color: s.color }}
-          >
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: s.dot }}
-            />
-            {s.label}
-          </span>
-        </div>
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <input
-              value={thread.guest_name ?? ""}
-              onChange={(e) => patch({ guest_name: e.target.value || null })}
-              placeholder="Guest name"
-              className="w-full bg-transparent font-serif text-[24px] font-semibold text-ink outline-none placeholder:text-faint"
-            />
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              onBlur={() => patch({ subject: subject.trim() || null })}
-              placeholder="Subject"
-              className="mt-1.5 w-full bg-transparent text-[16px] font-medium text-ink/80 outline-none placeholder:text-faint"
-            />
-            <input
-              type="email"
-              value={thread.guest_email ?? ""}
-              onChange={(e) => patch({ guest_email: e.target.value || null })}
-              placeholder="guest@email.com"
-              className="mt-1 w-full bg-transparent text-[13.5px] text-faint outline-none placeholder:text-faint"
-            />
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <button
-              onClick={() => patch({ archived: !thread.archived })}
-              className="rounded-[9px] border border-line-strong bg-surface-2 px-3.5 py-2 text-[13px] font-semibold text-muted transition-colors hover:bg-line-strong hover:text-ink"
-            >
-              {thread.archived ? "Unarchive" : "Archive"}
-            </button>
-            {armed ? (
-              <span className="inline-flex items-center gap-2">
-                <button
-                  onClick={remove}
-                  className="rounded-[9px] px-3 py-2 text-[13px] font-semibold text-accent"
-                  style={{ background: "#FBE7DE", border: "1px solid #F3D6C9" }}
-                >
-                  Confirm
-                </button>
-                <button
-                  onClick={() => setArmed(false)}
-                  className="text-[13px] text-muted hover:text-ink"
-                >
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                onClick={() => setArmed(true)}
-                className="rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-accent"
-                style={{ background: "#FBE7DE", border: "1px solid #F3D6C9" }}
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="mt-[18px] flex flex-wrap gap-2.5">
-          <select
-            value={thread.channel}
-            onChange={(e) => patch({ channel: e.target.value as Platform })}
-            className={chip}
-          >
-            {PLATFORMS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-          <select
-            value={thread.property_id ?? ""}
-            onChange={(e) => patch({ property_id: e.target.value || null })}
-            className={chip}
-          >
-            <option value="">No property</option>
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={thread.reservation_id ?? ""}
-            onChange={(e) => patch({ reservation_id: e.target.value || null })}
-            className={chip}
-          >
-            <option value="">No reservation</option>
-            {reservations.map((r) => (
-              <option key={r.id} value={r.id}>
-                {(r.guest_name || "Guest") +
-                  " · " +
-                  (propName.get(r.property_id) ?? "Unit")}
-              </option>
-            ))}
-          </select>
-          {thread.reservation_id && (
-            <Link
-              href={`/reservations/${thread.reservation_id}`}
-              className="self-center text-[12px] font-semibold text-accent hover:opacity-80"
-            >
-              Open reservation →
-            </Link>
-          )}
-        </div>
-      </header>
-
-      {/* timeline */}
-      <div className="relative z-[1] flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto py-[30px] pl-12 pr-8">
-        {messages.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-muted">
-            No messages yet. Write a reply below to start the conversation.
-          </p>
-        ) : (
-          messages.map((m) => <Bubble key={m.id} message={m} guest={thread.guest_name} />)
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* knowledge strip → leads carry the AI's knowledge; link to settings */}
-      <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-8 py-2.5 pl-12">
-        <span className="eyebrow tracking-[0.06em]">Knowledge</span>
-        <Link
-          href="/settings"
-          className="text-[12px] font-semibold text-accent hover:opacity-80"
-        >
-          Edit in Settings →
-        </Link>
-      </div>
-
-      {/* composer */}
-      <div
-        className="border-t border-line py-4 pl-12 pr-8"
-        style={{ background: "rgba(251,248,242,0.72)", backdropFilter: "blur(2px)" }}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex gap-1 rounded-[11px] bg-surface-2 p-1">
-            <button
-              onClick={() => setNoteMode(false)}
-              className="rounded-lg px-4 py-[7px] text-[13px] font-semibold transition-colors"
-              style={
-                !noteMode
-                  ? { background: "#fff", color: "#141312", boxShadow: "0 1px 3px rgba(43,38,32,0.1)" }
-                  : { color: "#6B6A66" }
-              }
-            >
-              Reply
-            </button>
-            <button
-              onClick={() => setNoteMode(true)}
-              className="rounded-lg px-4 py-[7px] text-[13px] font-semibold transition-colors"
-              style={
-                noteMode
-                  ? { background: "#EEECE6", color: "#6B6A66", boxShadow: "0 1px 3px rgba(43,38,32,0.08)" }
-                  : { color: "#6B6A66" }
-              }
-            >
-              Internal note
-            </button>
-          </div>
-          {!noteMode && templates.some((t) => t.enabled) && (
-            <select
-              value=""
-              onChange={(e) => applyTemplate(e.target.value)}
-              className={chip}
-            >
-              <option value="">Template…</option>
-              {templates
-                .filter((t) => t.enabled)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-            </select>
-          )}
-        </div>
-        {!noteMode && !canEmail && (
-          <p className="mb-2 text-[12px] text-muted">
-            Add the guest&apos;s email above to send. (You can still log an
-            internal note.)
-          </p>
-        )}
-        <div className="relative">
-          <textarea
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
-            }}
-            placeholder={
-              noteMode
-                ? "Write an internal note (only your team sees this)…"
-                : "Write your reply… (⌘/Ctrl+Enter to send)"
-            }
-            className="h-[84px] w-full resize-none rounded-[14px] px-4 py-3.5 text-[14.5px] leading-relaxed text-ink outline-none transition-all focus:shadow-[0_0_0_3px_rgba(182,90,54,0.08)]"
-            style={{
-              background: noteMode ? "#FAFAF8" : "#fff",
-              border: `1px solid ${noteMode ? "#D8D4CB" : "#D8D4CB"}`,
-            }}
-          />
-          <button
-            onClick={send}
-            disabled={pending || !body.trim() || (!noteMode && !canEmail)}
-            className="btn btn-primary absolute bottom-3 right-3"
-          >
-            {noteMode ? "Add note" : "Send"}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function Bubble({ message, guest }: { message: Message; guest: string | null }) {
-  const { direction, body, sent_at } = message;
-  if (direction === "note") {
-    return (
-      <div className="my-1.5 flex justify-center">
-        <div
-          className="inline-flex items-center gap-2 rounded-[999px] px-4 py-2 text-[13px] font-semibold"
-          style={{ background: "#EEECE6", color: "#6B6A66", border: "1px solid #D8D4CB" }}
-        >
-          <span>✎</span> {body}
-        </div>
-      </div>
-    );
-  }
-  const ai = direction === "sent";
-  return (
-    <div className={`flex ${ai ? "justify-end" : "justify-start"}`}>
-      <div
-        className="flex max-w-[600px] flex-col"
-        style={{ alignItems: ai ? "flex-end" : "flex-start" }}
-      >
-        <div className="mb-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
-          {(ai ? "You" : guest || "Guest") + " · " + formatRelative(sent_at)}
-        </div>
-        <div
-          className="whitespace-pre-wrap px-[18px] py-[15px] text-[14.5px] leading-[1.6]"
-          style={
-            ai
-              ? {
-                  background: "#141312",
-                  color: "#fff",
-                  borderRadius: "18px 18px 6px 18px",
-                  boxShadow: "0 8px 22px -14px rgba(20,19,18,0.5)",
-                }
-              : {
-                  background: "#fff",
-                  color: "#3A3833",
-                  border: "1px solid #E4E2DC",
-                  borderRadius: "18px 18px 18px 6px",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                }
-          }
-        >
-          {body}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ---------- compose a brand-new email ---------- */
 
 function ComposeNew({
@@ -620,7 +215,7 @@ function ComposeNew({
   propName: Map<string, string>;
   onCancel: () => void;
   onError: (m: string) => void;
-  onSent: (threadId: string) => void;
+  onSent: (leadId: string) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [reservationId, setReservationId] = useState("");
@@ -654,16 +249,16 @@ function ComposeNew({
   function send() {
     if (!to.trim() || !body.trim()) return;
     startTransition(async () => {
-      const res = await startConversation({
+      const res = await startLeadConversation({
         guestEmail: to.trim(),
         guestName: guestName.trim() || null,
         reservationId: reservationId || null,
         propertyId: reservation?.property_id ?? null,
-        channel: reservation?.platform ?? "Direct",
+        source: reservation?.platform ?? "Direct",
         subject: subject.trim() || "(no subject)",
         body,
       });
-      if (res.ok && res.threadId) onSent(res.threadId);
+      if (res.ok && res.leadId) onSent(res.leadId);
       else onError(res.error || "Couldn't send the email.");
     });
   }

@@ -17,10 +17,10 @@ import { isGmailConnected } from "@/lib/gmail";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import type {
   EmailTemplate,
+  Lead,
   MessageThread,
   Property,
   Reservation,
-  Settings,
 } from "@/lib/types";
 
 export interface SendOutcome {
@@ -221,6 +221,52 @@ export async function renderTemplateForThread(
     reservation = (data as Reservation) ?? null;
   }
   const propertyId = reservation?.property_id ?? thread.property_id;
+  if (propertyId) {
+    const { data } = await supabase
+      .from("properties")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("id", propertyId)
+      .maybeSingle();
+    property = (data as Property) ?? null;
+  }
+
+  const ctx = buildContext({ reservation, property, settings });
+  return {
+    subject: renderTemplate(tpl.subject, ctx),
+    body: renderTemplate(tpl.body, ctx),
+  };
+}
+
+// Render a template against a lead's linked reservation/property, for the
+// conversation composer's template picker. The lead analog of
+// renderTemplateForThread. Returns subject + body with {tokens} resolved.
+export async function renderTemplateForLead(
+  leadId: string,
+  templateId: string,
+): Promise<{ subject: string; body: string } | null> {
+  const owner = await currentOwner();
+  const [{ data: tplRow }, { data: leadRow }, settings] = await Promise.all([
+    supabase.from("email_templates").select("*").eq("owner_id", owner).eq("id", templateId).maybeSingle(),
+    supabase.from("leads").select("*").eq("owner_id", owner).eq("id", leadId).maybeSingle(),
+    getSettings(),
+  ]);
+  const tpl = tplRow as EmailTemplate | null;
+  const lead = leadRow as Lead | null;
+  if (!tpl || !lead) return null;
+
+  let reservation: Reservation | null = null;
+  let property: Property | null = null;
+  if (lead.reservation_id) {
+    const { data } = await supabase
+      .from("reservations")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("id", lead.reservation_id)
+      .maybeSingle();
+    reservation = (data as Reservation) ?? null;
+  }
+  const propertyId = reservation?.property_id ?? lead.property_id;
   if (propertyId) {
     const { data } = await supabase
       .from("properties")

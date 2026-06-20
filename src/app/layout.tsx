@@ -6,7 +6,7 @@ import { auth } from "@clerk/nextjs/server";
 import { Sidebar } from "@/components/sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { getSettings } from "@/actions/settings";
-import { unreadThreadCount } from "@/actions/inbox";
+import { unreadConversationCount } from "@/actions/inbox";
 
 // medianOS type: Space Mono (display + numbers), Space Grotesk (UI/body),
 // IBM Plex Mono (micro labels / eyebrows).
@@ -41,7 +41,7 @@ export default async function RootLayout({
   // pages that render signed-out are /sign-in and /sign-up.
   const { userId } = await auth();
   const settings = userId ? await getSettings() : null;
-  const inboxUnread = userId ? await unreadThreadCount() : 0;
+  const inboxUnread = userId ? await unreadConversationCount() : 0;
   return (
     <ClerkProvider>
       <html

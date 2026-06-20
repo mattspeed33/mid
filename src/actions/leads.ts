@@ -11,6 +11,7 @@ import {
   enrichAndScoreLead,
   findOpenLeadByGuest,
   ingestLeadReplyToLead,
+  sendOperatorMessage,
 } from "@/actions/conversation";
 import { draftResponseAI, extractFfEmailAI, extractFfLeadAI } from "@/lib/lead-ai";
 import { SAMPLE_CONTEXT } from "@/lib/email-vars";
@@ -90,6 +91,93 @@ export async function setLeadArchived(
   });
   revalidatePath("/");
   revalidatePath(`/leads/${id}`);
+}
+
+/* ---------- conversation editing (inbox lens) ---------- */
+
+// Edit the conversation-level fields the inbox reading pane exposes (guest, subject,
+// channel/source, linked property/reservation, archive). The lead analog of the old
+// updateThread — messaging itself lives in conversation.ts.
+export async function updateLeadConversation(
+  id: string,
+  patch: Partial<
+    Pick<
+      Lead,
+      | "guest_name"
+      | "guest_email"
+      | "subject"
+      | "property_id"
+      | "reservation_id"
+      | "source"
+      | "archived"
+    >
+  >,
+): Promise<void> {
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("leads")
+    .update(patch)
+    .eq("owner_id", owner)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/inbox");
+  revalidatePath(`/leads/${id}`);
+}
+
+// Start a brand-new conversation (the inbox "New email" flow): create a lead the
+// operator owns, then send the first message through the unified send path. Returns
+// the lead id so the UI can open it. Held off the AI (auto_engage false) — this is
+// the operator reaching out, not an inbound inquiry.
+export async function startLeadConversation(input: {
+  guestEmail: string;
+  guestName?: string | null;
+  reservationId?: string | null;
+  propertyId?: string | null;
+  source?: Lead["source"] | null;
+  subject: string;
+  body: string;
+}): Promise<{ ok: boolean; leadId?: string; error?: string }> {
+  if (!input.guestEmail.trim()) return { ok: false, error: "Add a recipient email." };
+  const owner = await currentOwner();
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("leads")
+    .insert({
+      owner_id: owner,
+      stage: "contacted",
+      source: input.source ?? "Direct",
+      guest_email: input.guestEmail.trim(),
+      guest_name: input.guestName ?? null,
+      subject: input.subject || null,
+      reservation_id: input.reservationId ?? null,
+      property_id: input.propertyId ?? null,
+      reply_token: newToken(),
+      auto_engage: false,
+      last_activity_at: now,
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: error.message };
+  const leadId = data.id as string;
+  const res = await sendOperatorMessage(leadId, input.body);
+  revalidatePath("/inbox");
+  return res.ok
+    ? { ok: true, leadId }
+    : { ok: false, leadId, error: res.error };
+}
+
+// Permanently delete a conversation (the inbox "Delete" action) — cascades its
+// messages. Archiving is the softer default; this is the explicit destroy path.
+export async function deleteLead(id: string): Promise<void> {
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("leads")
+    .delete()
+    .eq("owner_id", owner)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/inbox");
+  revalidatePath("/");
 }
 
 export async function getLead(id: string): Promise<Lead | null> {

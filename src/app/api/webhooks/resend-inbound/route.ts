@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { Webhook } from "svix";
-import { appendInboundReply } from "@/actions/inbox";
 import { ingestForwardedFfEmail } from "@/actions/leads";
 import { ingestLeadReplyByToken } from "@/actions/conversation";
 import { fetchInboundText } from "@/lib/email";
@@ -145,21 +144,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, captured });
   }
 
-  // lr+<token>@ → a direct-email lead (housing request) replied → into the pipeline.
-  if (leadReplyToken) {
-    const body = stripQuoted(String(raw)) || "(empty reply)";
-    const matched = await ingestLeadReplyByToken(leadReplyToken, body);
-    console.log("[resend-inbound] lead reply:", matched ? "matched lead" : "no lead");
-    return NextResponse.json({ ok: true, matched });
-  }
-
-  // replies+<token>@ → a guest reply to a thread.
+  // lr+<token>@ (direct-email lead) and replies+<token>@ (any conversation) both
+  // carry a lead's reply_token now — the lead is the single conversation spine, so
+  // both route the reply onto the matching lead and (if it's AI-engaged) advance it.
+  const token = leadReplyToken ?? (replyToken as string);
   const body = stripQuoted(String(raw)) || "(empty reply)";
   console.log("[resend-inbound] body length:", body.length, "emailId:", emailId ?? "none");
-  const matched = await appendInboundReply(replyToken as string, body);
+  const matched = await ingestLeadReplyByToken(token, body);
   console.log(
-    "[resend-inbound] appended:",
-    matched ? "matched thread" : "NO thread for token",
+    "[resend-inbound] lead reply:",
+    matched ? "matched lead" : "NO lead for token",
   );
   return NextResponse.json({ ok: true, matched });
 }

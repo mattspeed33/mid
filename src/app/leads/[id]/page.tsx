@@ -4,7 +4,7 @@ import { getLead } from "@/actions/leads";
 import { listLeadMessages } from "@/actions/conversation";
 import { getProperty } from "@/actions/properties";
 import { listEvents } from "@/actions/events";
-import { findThreadIdForEmail } from "@/actions/inbox";
+import { listTemplates } from "@/actions/templates";
 import { ActivityFeed } from "@/components/activity-feed";
 import { LeadDetail } from "@/components/lead-detail";
 
@@ -19,11 +19,11 @@ export default async function LeadPage({
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [property, events, messages, threadId] = await Promise.all([
+  const [property, events, messages, templates] = await Promise.all([
     lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
     listEvents("lead", id),
     listLeadMessages(id),
-    findThreadIdForEmail(lead.guest_email),
+    listTemplates(),
   ]);
 
   return (
@@ -35,14 +35,13 @@ export default async function LeadPage({
         >
           ← Pipeline
         </Link>
-        {threadId && (
-          <Link
-            href={`/inbox?t=${threadId}`}
-            className="text-[13px] font-semibold text-accent transition-opacity hover:opacity-80"
-          >
-            View inbox thread →
-          </Link>
-        )}
+        {/* Same conversation, triage lens — one store, no separate "thread". */}
+        <Link
+          href={`/inbox?c=${lead.id}`}
+          className="text-[13px] font-semibold text-accent transition-opacity hover:opacity-80"
+        >
+          View in inbox →
+        </Link>
       </div>
 
       <div className="mt-4">
@@ -50,6 +49,7 @@ export default async function LeadPage({
           lead={lead}
           propertyName={property?.name ?? null}
           messages={messages}
+          templates={templates}
         />
       </div>
 

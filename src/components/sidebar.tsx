@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import { refreshInbox, unreadThreadCount } from "@/actions/inbox";
+import { refreshInbox, unreadConversationCount } from "@/actions/inbox";
 import { MedianBar } from "@/components/median-bar";
 import { MedianMark, MedianWordmark } from "@/components/median-logo";
 
@@ -72,7 +72,7 @@ export function Sidebar({
   // Recount on each navigation.
   useEffect(() => {
     let cancelled = false;
-    unreadThreadCount()
+    unreadConversationCount()
       .then((n) => !cancelled && setUnread(n))
       .catch(() => {});
     return () => {
@@ -84,7 +84,7 @@ export function Sidebar({
   useEffect(() => {
     let cancelled = false;
     const apply = (n: number) => !cancelled && setUnread(n);
-    const recount = () => unreadThreadCount().then(apply).catch(() => {});
+    const recount = () => unreadConversationCount().then(apply).catch(() => {});
     const syncAndCount = () => {
       if (document.hidden) return;
       refreshInbox().then(apply).catch(() => {});

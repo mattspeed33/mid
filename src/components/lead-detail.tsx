@@ -15,11 +15,12 @@ import {
   approveQueuedReply,
   engageLead,
   resolveAttention,
-  sendOperatorMessage,
 } from "@/actions/conversation";
+import { Conversation } from "@/components/conversation";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
+  type EmailTemplate,
   type Lead,
   type LeadMessage,
 } from "@/lib/types";
@@ -28,15 +29,16 @@ export function LeadDetail({
   lead,
   propertyName,
   messages,
+  templates = [],
 }: {
   lead: Lead;
   propertyName: string | null;
   messages: LeadMessage[];
+  templates?: EmailTemplate[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const [reply, setReply] = useState("");
 
   const reasons = Array.isArray(lead.score_reasons) ? lead.score_reasons : [];
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
@@ -47,10 +49,6 @@ export function LeadDetail({
     (lead.external_id && /^https?:\/\//i.test(lead.external_id)
       ? lead.external_id
       : null);
-  // Can we actually deliver a reply? Traveler messages carry an FF reply target;
-  // direct (housing-request) leads carry the traveler's email. With neither, the
-  // parse missed the contact — sends would silently fail, so guide the operator.
-  const canReply = !!(lead.ff_reply_to || lead.guest_email);
   // Show the original email readably — strip markup when the stored body is HTML.
   const originalEmail = lead.raw_email
     ? /<[a-z][\s\S]*>/i.test(lead.raw_email)
@@ -67,16 +65,6 @@ export function LeadDetail({
       } catch (e) {
         setErr(e instanceof Error ? e.message : String(e));
       }
-    });
-  }
-
-  function send() {
-    const text = reply.trim();
-    if (!text) return;
-    run(async () => {
-      const r = await sendOperatorMessage(lead.id, text);
-      if (!r.ok) throw new Error(r.error ?? "Couldn't send.");
-      setReply("");
     });
   }
 
@@ -170,65 +158,13 @@ export function LeadDetail({
           </section>
         )}
 
-        {/* transcript */}
-        <section className="card p-4">
-          <h2 className="mb-3 text-[13px] font-semibold text-ink">
-            Conversation
-          </h2>
-          {messages.length === 0 ? (
-            <p className="text-[13px] text-faint">No messages yet.</p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {messages.map((m) => (
-                <Bubble key={m.id} m={m} />
-              ))}
-            </div>
-          )}
-
-          {/* operator composer */}
-          <div className="mt-4 border-t border-line pt-3">
-            {canReply ? (
-              <>
-                <textarea
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  rows={3}
-                  placeholder="Jump in and reply as yourself…"
-                  className="w-full resize-y rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
-                />
-                <div className="mt-2 flex items-center gap-2">
-                  <button
-                    onClick={send}
-                    disabled={pending || !reply.trim()}
-                    className="btn btn-primary disabled:opacity-50"
-                  >
-                    Send reply
-                  </button>
-                  <span className="text-[12px] text-faint">
-                    Sends your reply to the lead.
-                  </span>
-                </div>
-              </>
-            ) : (
-              <p className="text-[13px] leading-relaxed text-muted">
-                No reply address was captured for this lead, so messages can&apos;t be
-                sent from here.{" "}
-                {ffThreadUrl ? (
-                  <a
-                    href={ffThreadUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline"
-                  >
-                    Reply on Furnished Finder →
-                  </a>
-                ) : (
-                  "Open the original email below for the traveler's details."
-                )}
-              </p>
-            )}
-          </div>
-        </section>
+        {/* transcript + composer — the shared conversation surface (pipeline lens) */}
+        <Conversation
+          lead={lead}
+          messages={messages}
+          templates={templates}
+          variant="pipeline"
+        />
 
         {/* AI read */}
         {(lead.profile_summary || reasons.length > 0) && (
@@ -404,46 +340,6 @@ export function LeadDetail({
           {lead.archived ? "↩ Unarchive lead" : "✦ Archive lead"}
         </button>
       </aside>
-    </div>
-  );
-}
-
-function Bubble({ m }: { m: LeadMessage }) {
-  const ai = m.direction === "out";
-  return (
-    <div className={`flex ${ai ? "justify-end" : "justify-start"}`}>
-      <div
-        className="flex max-w-[600px] flex-col"
-        style={{ alignItems: ai ? "flex-end" : "flex-start" }}
-      >
-        <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
-          <span>{ai ? (m.ai_generated ? "Modernova AI" : "You") : "Traveler"}</span>
-          {ai && !m.posted_at && (
-            <span style={{ color: "#C24A20" }}>· unsent</span>
-          )}
-        </div>
-        <div
-          className="whitespace-pre-wrap px-[18px] py-[15px] text-[14.5px] leading-[1.6]"
-          style={
-            ai
-              ? {
-                  background: "#141312",
-                  color: "#fff",
-                  borderRadius: "18px 18px 6px 18px",
-                  boxShadow: "0 8px 22px -14px rgba(20,19,18,0.5)",
-                }
-              : {
-                  background: "#fff",
-                  color: "#3A3833",
-                  border: "1px solid #E4E2DC",
-                  borderRadius: "18px 18px 18px 6px",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                }
-          }
-        >
-          {m.body}
-        </div>
-      </div>
     </div>
   );
 }

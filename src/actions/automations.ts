@@ -3,16 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
-import { addMessage } from "@/actions/inbox";
+import { appendLeadMessage } from "@/actions/conversation";
 import { logEvent } from "@/actions/events";
 import { bodyToHtml, deliverEmail, emailConfigured, resolveFrom } from "@/lib/email";
 import { isGmailConnected } from "@/lib/gmail";
+import { newToken } from "@/lib/lead-context";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import {
   DEFAULT_SETTINGS,
   type Automation,
   type EmailTemplate,
-  type MessageThread,
+  type Lead,
   type Property,
   type Reservation,
   type Settings,
@@ -189,31 +190,32 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           property = (data as Property) ?? null;
         }
 
-        // find or create the guest's thread for this reservation
-        const { data: threadRows } = await supabase
-          .from("message_threads")
+        // find or create the guest's conversation (lead) for this reservation
+        const { data: leadRows } = await supabase
+          .from("leads")
           .select("*")
           .eq("owner_id", owner)
           .eq("reservation_id", r.id)
           .order("created_at", { ascending: true })
           .limit(1);
-        let thread = (threadRows?.[0] as MessageThread) ?? null;
-        if (!thread) {
-          const reply_token = crypto.randomUUID().replace(/-/g, "");
+        let lead = (leadRows?.[0] as Lead) ?? null;
+        if (!lead) {
           const { data: created } = await supabase
-            .from("message_threads")
+            .from("leads")
             .insert({
               owner_id: owner,
+              stage: "active",
+              source: r.platform,
               reservation_id: r.id,
               guest_name: r.guest_name,
               guest_email: r.guest_email,
               property_id: r.property_id,
-              channel: r.platform,
-              reply_token,
+              reply_token: newToken(),
+              auto_engage: false, // booked-guest ops comms — not AI-driven outreach
             })
             .select("*")
             .single();
-          thread = created as MessageThread;
+          lead = created as Lead;
         }
 
         const ctx = buildContext({ reservation: r, property, settings });
@@ -225,26 +227,26 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           subject,
           html: bodyToHtml(body, settings.company_name),
           settings,
-          replyToToken: thread.reply_token,
-          gmailThreadId: thread.gmail_thread_id,
+          replyToToken: lead.reply_token,
+          gmailThreadId: lead.gmail_thread_id,
         });
 
         if (
           sendRes.via === "gmail" &&
           sendRes.gmailThreadId &&
-          sendRes.gmailThreadId !== thread.gmail_thread_id
+          sendRes.gmailThreadId !== lead.gmail_thread_id
         ) {
           await supabase
-            .from("message_threads")
+            .from("leads")
             .update({ gmail_thread_id: sendRes.gmailThreadId })
             .eq("owner_id", owner)
-            .eq("id", thread.id);
+            .eq("id", lead.id);
         }
 
         await supabase.from("email_sends").insert({
           owner_id: owner,
           reservation_id: r.id,
-          thread_id: thread.id,
+          lead_id: lead.id,
           automation_id: a.id,
           template_id: template.id,
           to_email: r.guest_email,
@@ -260,7 +262,10 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           continue;
         }
 
-        await addMessage(thread.id, "sent", body);
+        await appendLeadMessage(owner, lead.id, "out", body, {
+          aiGenerated: false,
+          posted: true,
+        });
         await logEvent({
           ownerId: owner,
           recordType: "reservation",

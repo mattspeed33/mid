@@ -566,8 +566,16 @@ export interface Lead {
   external_id: string | null;
   ff_thread_url: string | null; // raw "Reply to This Message" link, for opening the FF thread
   ff_reply_to: string | null; // where replies are sent (FF thread address, or the lead's email)
+  ff_message_id: string | null; // FF/Gmail Message-ID to thread replies onto
+  ff_subject: string | null; // subject to reply under
+  gmail_thread_id: string | null; // owner's Gmail thread id, to keep sends grouped
+  reply_token: string | null; // routes inbound replies (replies+/lr+ <token>) back here
   raw_email: string | null;
   needs_review: boolean;
+
+  // Conversation surface (the lead is the single spine for all guest messaging).
+  subject: string | null; // conversation title (shown in the inbox lens)
+  unread: boolean; // a guest reply landed and the conversation hasn't been opened since
 
   // Autonomous conversation state.
   needs_attention: boolean;
@@ -591,15 +599,22 @@ export interface Lead {
 // One turn in a lead's conversation (FF email thread or direct email).
 export type LeadMessageDirection = "in" | "out";
 
+// A turn is either a real message (sent/received) or an internal note (logged by
+// the operator, never delivered). Notes carry direction 'out' by convention.
+export const LEAD_MESSAGE_KINDS = ["message", "note"] as const;
+export type LeadMessageKind = (typeof LEAD_MESSAGE_KINDS)[number];
+
 export interface LeadMessage {
   id: string;
   owner_id: string;
   lead_id: string;
   direction: LeadMessageDirection;
+  kind: LeadMessageKind;
   channel: string;
   body: string;
   ai_generated: boolean;
   posted_at: string | null; // null only if the outbound email send failed
+  gmail_message_id: string | null; // dedup key for messages synced from Gmail
   created_at: string;
 }
 

@@ -7,7 +7,7 @@ import { logEvent } from "@/actions/events";
 import { converseAI, type ConverseTurn } from "@/lib/converse-ai";
 import { enrichLeadAI, scoreLeadAI } from "@/lib/lead-ai";
 import { sendGmail } from "@/lib/gmail";
-import { bodyToHtml } from "@/lib/email";
+import { bodyToHtml, deliverEmail } from "@/lib/email";
 import {
   appOrigin,
   buildKB,
@@ -15,23 +15,31 @@ import {
   floorPriceFor,
   loadOwnerSettings,
   loadProperty,
+  newToken,
   portalUrl,
   propertyAvailable,
   vacancyAnalysis,
 } from "@/lib/lead-context";
-import type { Lead, LeadMessage, LeadMessageDirection } from "@/lib/types";
+import type {
+  Lead,
+  LeadMessage,
+  LeadMessageDirection,
+  LeadMessageKind,
+} from "@/lib/types";
 
 /* ---------- message storage ---------- */
 
 // Append one turn to a lead's conversation. Inbound turns are timestamped on
 // arrival (posted_at = now); outbound turns are stamped when the email actually
-// sends (posted_at stays null only if the Gmail send failed).
+// sends (posted_at stays null only if the Gmail send failed). Unread is the inbox
+// triage flag: an inbound turn lights it; any outbound turn (or note — the
+// operator is clearly looking) clears it. Notes carry kind='note' and never send.
 export async function appendLeadMessage(
   ownerId: string,
   leadId: string,
   direction: LeadMessageDirection,
   body: string,
-  opts?: { aiGenerated?: boolean; posted?: boolean },
+  opts?: { aiGenerated?: boolean; posted?: boolean; kind?: LeadMessageKind },
 ): Promise<string | null> {
   const now = new Date().toISOString();
   const { data, error } = await supabase
@@ -40,6 +48,7 @@ export async function appendLeadMessage(
       owner_id: ownerId,
       lead_id: leadId,
       direction,
+      kind: opts?.kind ?? "message",
       body,
       ai_generated: opts?.aiGenerated ?? direction === "out",
       posted_at: opts?.posted || direction === "in" ? now : null,
@@ -50,15 +59,47 @@ export async function appendLeadMessage(
     console.warn("appendLeadMessage failed:", error.message);
     return null;
   }
-  await supabase.from("leads").update({ last_activity_at: now }).eq("id", leadId);
+  await supabase
+    .from("leads")
+    .update({ last_activity_at: now, unread: direction === "in" })
+    .eq("id", leadId);
   return data.id as string;
 }
 
-// Send an outbound reply into the lead's Furnished Finder thread by emailing it
-// from the owner's Gmail, threaded onto FF's notification (In-Reply-To + threadId)
-// and addressed to FF's reply-to — FF posts it back to the traveler. Returns false
-// (and logs) if the lead has no captured reply target yet.
-async function postFfReply(
+// Log an internal note on a lead's conversation — operator-only, never delivered.
+export async function addLeadNote(
+  leadId: string,
+  body: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const text = body.trim();
+  if (!text) return { ok: false, error: "Write a note first." };
+  const owner = await currentOwner();
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("owner_id", owner)
+    .eq("id", leadId)
+    .maybeSingle();
+  if (!lead) return { ok: false, error: "Lead not found." };
+  await appendLeadMessage(owner, leadId, "out", text, {
+    aiGenerated: false,
+    posted: true,
+    kind: "note",
+  });
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/inbox");
+  return { ok: true };
+}
+
+// Deliver an outbound reply to a lead, choosing transport by what the lead has —
+// the single send path for both lenses (pipeline + inbox). Returns false (and
+// logs) when there's no deliverable target. Three cases:
+//   1. Furnished Finder traveler thread (ff_message_id): reply IN-thread as plain
+//      text from the owner's Gmail (FF relays it; HTML gets mangled).
+//   2. Direct recipient (housing-request ff_reply_to OR an inbox conversation's
+//      guest_email): send via the shared email router (Gmail-primary, Resend
+//      fallback) with a token reply-to so the reply routes back, and audit it.
+async function deliverLeadReply(
   ownerId: string,
   leadId: string,
   body: string,
@@ -66,54 +107,92 @@ async function postFfReply(
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "ff_reply_to, ff_message_id, ff_subject, gmail_thread_id, reply_token",
+      "ff_reply_to, ff_message_id, ff_subject, gmail_thread_id, reply_token, guest_email, subject, reservation_id",
     )
     .eq("id", leadId)
     .maybeSingle();
-  const replyTo = lead?.ff_reply_to as string | null | undefined;
-  if (!replyTo) {
-    console.warn(`postFfReply: lead ${leadId} has no ff_reply_to; not sent`);
+  if (!lead) return false;
+  const settings = await loadOwnerSettings(ownerId);
+  const subjRaw =
+    (lead.subject as string | null) ??
+    (lead.ff_subject as string | null) ??
+    "your inquiry";
+  const subject = subjRaw.toLowerCase().startsWith("re:")
+    ? subjRaw
+    : `Re: ${subjRaw}`;
+  const ffMessageId = (lead.ff_message_id as string | null) ?? null;
+
+  // Case 1 — Furnished Finder traveler thread.
+  if (ffMessageId) {
+    const replyTo = lead.ff_reply_to as string | null;
+    if (!replyTo) {
+      console.warn(`deliverLeadReply: lead ${leadId} has no ff_reply_to; not sent`);
+      return false;
+    }
+    const res = await sendGmail(ownerId, {
+      to: replyTo,
+      subject,
+      fromName: settings.from_name || settings.company_name || "Modernova",
+      text: body,
+      inReplyTo: ffMessageId,
+      references: ffMessageId,
+      gmailThreadId: (lead.gmail_thread_id as string | null) ?? undefined,
+    });
+    if (res.error) {
+      console.warn("deliverLeadReply (FF) send failed:", res.error);
+      return false;
+    }
+    if (res.threadId && !lead.gmail_thread_id) {
+      await supabase
+        .from("leads")
+        .update({ gmail_thread_id: res.threadId })
+        .eq("id", leadId);
+    }
+    return true;
+  }
+
+  // Case 2 — direct recipient (housing-request lead or inbox conversation).
+  const to = (lead.ff_reply_to as string | null) ?? (lead.guest_email as string | null);
+  if (!to) {
+    console.warn(`deliverLeadReply: lead ${leadId} has no reply target; not sent`);
     return false;
   }
-  const settings = await loadOwnerSettings(ownerId);
-  const subj = (lead?.ff_subject as string | null) ?? "your inquiry";
-  const subject = subj.toLowerCase().startsWith("re:") ? subj : `Re: ${subj}`;
-
-  // A Traveler Message (ff_message_id present) is replied to IN the FF email thread.
-  // A housing-request lead has no FF thread — we email the lead directly and set a
-  // Reply-To token so their reply routes back into this conversation.
-  const ffMessageId = (lead?.ff_message_id as string | null) ?? null;
-  const isDirect = !ffMessageId;
-  let directReplyTo: string | undefined;
-  if (isDirect && lead?.reply_token) {
-    const domain = settings.inbound_domain || process.env.PLATFORM_INBOUND_DOMAIN;
-    if (domain) directReplyTo = `lr+${lead.reply_token}@${domain}`;
+  let token = (lead.reply_token as string | null) ?? null;
+  if (!token) {
+    token = newToken();
+    await supabase.from("leads").update({ reply_token: token }).eq("id", leadId);
   }
-
-  const res = await sendGmail(ownerId, {
-    to: replyTo,
+  const res = await deliverEmail(ownerId, {
+    to,
     subject,
-    fromName: settings.from_name || settings.company_name || "Modernova",
-    // FF relays the email into its chat and mangles HTML (wraps at ~72 cols, strips
-    // the card), so send plain text into the FF thread; HTML only for direct emails
-    // to a real inbox (housing-request leads).
-    ...(isDirect
-      ? { html: bodyToHtml(body, settings.company_name) }
-      : { text: body }),
-    inReplyTo: ffMessageId ?? undefined,
-    references: ffMessageId ?? undefined,
-    gmailThreadId: (lead?.gmail_thread_id as string | null) ?? undefined,
-    replyTo: directReplyTo,
+    html: bodyToHtml(body, settings.company_name),
+    settings,
+    replyToToken: token,
+    gmailThreadId: (lead.gmail_thread_id as string | null) ?? null,
+  });
+  await supabase.from("email_sends").insert({
+    owner_id: ownerId,
+    lead_id: leadId,
+    reservation_id: (lead.reservation_id as string | null) ?? null,
+    to_email: to,
+    subject,
+    body,
+    status: res.error ? "failed" : "sent",
+    provider_id: res.id,
+    error: res.error,
   });
   if (res.error) {
-    console.warn("postFfReply send failed:", res.error);
+    console.warn("deliverLeadReply (direct) send failed:", res.error);
     return false;
   }
-  // Keep the owner's Gmail thread for this lead so future sends stay grouped.
-  if (res.threadId && !lead?.gmail_thread_id) {
+  if (
+    res.via === "gmail" &&
+    res.gmailThreadId &&
+    res.gmailThreadId !== lead.gmail_thread_id
+  ) {
     await supabase
       .from("leads")
-      .update({ gmail_thread_id: res.threadId })
+      .update({ gmail_thread_id: res.gmailThreadId })
       .eq("id", leadId);
   }
   return true;
@@ -298,7 +377,7 @@ export async function advanceConversation(leadId: string): Promise<void> {
     if (settings.lead_autonomy === "auto") {
       await supabase.from("leads").update(patch).eq("id", leadId);
       // Send the reply into the FF thread via the owner's Gmail (no browser).
-      const sent = await postFfReply(owner, leadId, result.reply);
+      const sent = await deliverLeadReply(owner, leadId, result.reply);
       await appendLeadMessage(owner, leadId, "out", result.reply, {
         aiGenerated: true,
         posted: sent,
@@ -434,7 +513,7 @@ export async function retryUnsentReplies(owner: string): Promise<number> {
     .limit(25);
   let sent = 0;
   for (const m of data ?? []) {
-    const ok = await postFfReply(owner, m.lead_id as string, m.body as string);
+    const ok = await deliverLeadReply(owner, m.lead_id as string, m.body as string);
     if (ok) {
       await supabase
         .from("lead_messages")
@@ -509,7 +588,7 @@ export async function sendOperatorMessage(
     .eq("id", leadId)
     .maybeSingle();
   if (!lead) return { ok: false, error: "Lead not found." };
-  const sent = await postFfReply(owner, leadId, text);
+  const sent = await deliverLeadReply(owner, leadId, text);
   await appendLeadMessage(owner, leadId, "out", text, {
     aiGenerated: false,
     posted: sent,
