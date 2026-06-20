@@ -381,28 +381,9 @@ export interface EntityPref {
   updated_at: string;
 }
 
-// ---------- Inbox (manual guest conversation log) ----------
-// Mirrors supabase/migrations/20260617000000_inbox.sql.
-
-export const MESSAGE_DIRECTIONS = ["received", "sent", "note"] as const;
-export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
-
-export interface MessageThread {
-  id: string;
-  guest_name: string | null;
-  guest_email: string | null;
-  subject: string | null;
-  property_id: string | null;
-  reservation_id: string | null;
-  channel: Platform;
-  reply_token: string | null;
-  gmail_thread_id: string | null;
-  archived: boolean;
-  unread: boolean; // a guest reply landed and the thread hasn't been opened since
-  last_message_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
+// ---------- Email templates / automations ----------
+// (The standalone inbox tables message_threads/messages were retired when the lead
+//  became the single conversation spine; see conversation.ts + the unify migration.)
 
 export const EMAIL_TEMPLATE_KINDS = [
   "welcome",
@@ -447,7 +428,7 @@ export interface Automation {
 export interface EmailSend {
   id: string;
   reservation_id: string | null;
-  thread_id: string | null;
+  lead_id: string | null;
   automation_id: string | null;
   template_id: string | null;
   to_email: string;
@@ -456,15 +437,6 @@ export interface EmailSend {
   status: string;
   provider_id: string | null;
   error: string | null;
-  created_at: string;
-}
-
-export interface Message {
-  id: string;
-  thread_id: string;
-  direction: MessageDirection;
-  body: string;
-  sent_at: string;
   created_at: string;
 }
 
