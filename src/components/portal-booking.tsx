@@ -205,6 +205,9 @@ function Listing({
   const [phone, setPhone] = useState(data.guest.phone ?? "");
   const [message, setMessage] = useState("");
   const [hasPet, setHasPet] = useState(false);
+  const [guests, setGuests] = useState(1);
+
+  const minStay = data.minStayNights ?? null;
 
   const bookingRef = useRef<HTMLDivElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -244,6 +247,7 @@ function Listing({
         phone,
         message,
         bringingPet: hasPet,
+        guests,
       });
       if (r.ok) onSubmitted();
       else setError(r.error ?? "Couldn't submit your request.");
@@ -334,9 +338,9 @@ function Listing({
           )}
         </div>
 
-        {/* right: sticky booking card */}
+        {/* right: sticky booking card (scrolls internally if taller than the viewport) */}
         <div ref={bookingRef} className="lg:sticky lg:top-6 lg:self-start">
-          <div className="card p-5">
+          <div className="card p-5 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
             {property.monthlyRent != null && (
               <div className="mb-3 text-[18px] font-semibold text-ink">
                 {formatMoney(property.monthlyRent)}
@@ -360,6 +364,52 @@ function Listing({
                 {checkOut ? formatDate(checkOut) : "Check-out"}
               </span>
               {nights > 0 && <span className="text-muted">{nights} nights</span>}
+            </div>
+
+            {minStay != null && minStay > 1 && (
+              <p
+                className="mt-2 text-[12.5px]"
+                style={{
+                  color:
+                    nights > 0 && nights < minStay
+                      ? "var(--color-expense)"
+                      : "var(--color-muted)",
+                }}
+              >
+                {nights > 0 && nights < minStay
+                  ? `Heads up — most stays here are ${minStay}+ nights, so your host may not accept ${nights}.`
+                  : `${minStay}-night minimum stay.`}
+              </p>
+            )}
+
+            {/* Guests stepper */}
+            <div className="mt-3 flex items-center justify-between rounded-[12px] border border-line bg-surface-2 px-3.5 py-2 text-[13.5px]">
+              <span className="font-medium text-ink">Guests</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGuests((g) => Math.max(1, g - 1))}
+                  disabled={guests <= 1}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong text-[16px] leading-none text-ink transition-colors hover:bg-hover disabled:opacity-40"
+                  aria-label="Fewer guests"
+                >
+                  −
+                </button>
+                <span className="w-5 text-center tabular-nums text-ink">{guests}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGuests((g) =>
+                      property.maxGuests ? Math.min(property.maxGuests, g + 1) : g + 1,
+                    )
+                  }
+                  disabled={property.maxGuests != null && guests >= property.maxGuests}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong text-[16px] leading-none text-ink transition-colors hover:bg-hover disabled:opacity-40"
+                  aria-label="More guests"
+                >
+                  +
+                </button>
+              </div>
             </div>
 
             {nights > 0 && property.petFee != null && property.petFee > 0 && (
@@ -477,10 +527,17 @@ function Listing({
           )}
         </div>
         <button
-          onClick={advance}
-          className="btn btn-accent shrink-0 px-5 py-2.5 text-[14px]"
+          onClick={showContact ? submit : advance}
+          disabled={showContact && pending}
+          className="btn btn-accent shrink-0 px-5 py-2.5 text-[14px] disabled:opacity-50"
         >
-          {nights > 0 ? "Request to book" : "Select dates"}
+          {showContact
+            ? pending
+              ? "Sending…"
+              : "Send request"
+            : nights > 0
+              ? "Request to book"
+              : "Select dates"}
         </button>
       </div>
 

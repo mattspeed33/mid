@@ -34,6 +34,7 @@ export interface PortalProperty {
 
 export interface PortalData {
   companyName: string;
+  minStayNights: number | null; // shown as a hint on the booking calendar
   guest: { name: string | null; email: string | null; phone: string | null };
   selectedPropertyId: string | null;
   desired: { checkIn: string | null; checkOut: string | null };
@@ -185,6 +186,7 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
 
   return {
     companyName: settings.company_name,
+    minStayNights: settings.min_stay_nights ?? null,
     guest: {
       name: (lead.guest_name as string) ?? null,
       email: (lead.guest_email as string) ?? null,
@@ -209,14 +211,24 @@ export interface BookingRequestInput {
   phone: string;
   message: string;
   bringingPet?: boolean;
+  guests?: number;
 }
 
 export async function submitBookingRequest(
   token: string,
   input: BookingRequestInput,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { propertyId, checkIn, checkOut, name, email, phone, message, bringingPet } =
-    input;
+  const {
+    propertyId,
+    checkIn,
+    checkOut,
+    name,
+    email,
+    phone,
+    message,
+    bringingPet,
+    guests,
+  } = input;
   if (!propertyId) return { ok: false, error: "Pick a property." };
   if (!checkIn || !checkOut || Date.parse(checkOut) <= Date.parse(checkIn))
     return { ok: false, error: "Choose a check-out date after check-in." };
@@ -253,7 +265,11 @@ export async function submitBookingRequest(
   // the dates aren't blocked until the operator confirms (via
   // convertLeadToReservation). The pet declaration + message ride along on the
   // attention reason so the operator sees them at a glance.
-  const note = [bringingPet ? "🐾 Bringing a pet" : null, message.trim() || null]
+  const note = [
+    guests && guests > 0 ? `👥 ${guests} guest${guests > 1 ? "s" : ""}` : null,
+    bringingPet ? "🐾 Bringing a pet" : null,
+    message.trim() || null,
+  ]
     .filter(Boolean)
     .join("\n");
   const reason =
