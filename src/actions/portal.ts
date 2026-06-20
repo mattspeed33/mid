@@ -116,30 +116,40 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
     }
   }
 
-  const properties: PortalProperty[] = (props ?? []).map((p) => ({
-    id: p.id as string,
-    name: p.name as string,
-    location: (p.address as string) ?? null,
-    bedrooms: (p.bedrooms as number) ?? null,
-    bathrooms: (p.bathrooms as number) ?? null,
-    maxGuests: (p.max_guests as number) ?? null,
-    monthlyRent: (p.monthly_rent as number) ?? null,
-    cleaningFee: (p.cleaning_fee as number) ?? null,
-    petFee: (p.pet_fee as number) ?? null,
-    checkInTime: (p.check_in_time as string) ?? null,
-    checkOutTime: (p.check_out_time as string) ?? null,
-    parking: (p.parking_notes as string) ?? null,
-    houseRules: (p.house_rules as string) ?? null,
-    headline: (p.headline as string) ?? null,
-    description: (p.description as string) ?? null,
-    photos: photos[p.id as string] ?? [],
-    amenities: (
-      ((p.amenities as string[] | null)?.length
+  const properties: PortalProperty[] = (props ?? []).map((p) => {
+    // Curated amenities (else binder fallback). Always surface "All utilities
+    // included" up front, and defensively strip any pest-control mention.
+    const base = (
+      (p.amenities as string[] | null)?.length
         ? (p.amenities as string[])
-        : applAmenities[p.id as string]) ?? []
-    ).slice(0, 12),
-    bookedRanges: ranges[p.id as string] ?? [],
-  }));
+        : (applAmenities[p.id as string] ?? [])
+    ).filter((a) => !/pest|exterminat/i.test(a));
+    const amenities = [
+      "All utilities included",
+      ...base.filter((a) => a.trim().toLowerCase() !== "all utilities included"),
+    ].slice(0, 13);
+
+    return {
+      id: p.id as string,
+      name: p.name as string,
+      location: (p.address as string) ?? null,
+      bedrooms: (p.bedrooms as number) ?? null,
+      bathrooms: (p.bathrooms as number) ?? null,
+      maxGuests: (p.max_guests as number) ?? null,
+      monthlyRent: (p.monthly_rent as number) ?? null,
+      cleaningFee: (p.cleaning_fee as number) ?? null,
+      petFee: (p.pet_fee as number) ?? null,
+      checkInTime: (p.check_in_time as string) ?? null,
+      checkOutTime: (p.check_out_time as string) ?? null,
+      parking: (p.parking_notes as string) ?? null,
+      houseRules: (p.house_rules as string) ?? null,
+      headline: (p.headline as string) ?? null,
+      description: (p.description as string) ?? null,
+      photos: photos[p.id as string] ?? [],
+      amenities,
+      bookedRanges: ranges[p.id as string] ?? [],
+    };
+  });
 
   // A booking request is a soft hold (no reservation yet) until the operator
   // confirms it into a real reservation. "Requested" while pending; "Confirmed"
