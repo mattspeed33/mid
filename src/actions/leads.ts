@@ -31,6 +31,7 @@ import {
 } from "@/lib/lead-context";
 import { notifyOwner } from "@/lib/notify";
 import type { GmailMessage } from "@/lib/gmail";
+import { WON_STAGES, isWonStage } from "@/lib/types";
 import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 
 /* ---------- reads ---------- */
@@ -38,6 +39,9 @@ import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
 export async function listLeads(opts?: {
   stage?: LeadStage;
   archived?: boolean;
+  // Trailing activity window in days; leads quiet longer than this drop out of the
+  // default board (won stages are always kept). null disables the filter (show all).
+  windowDays?: number | null;
 }): Promise<Lead[]> {
   try {
     const owner = await currentOwner();
@@ -55,11 +59,56 @@ export async function listLeads(opts?: {
     // Filter archived in JS so the board keeps working before the archive column
     // migration is applied (archived is undefined → treated as not archived).
     const want = opts?.archived ?? false;
-    return (data ?? []).filter((l) => !!l.archived === want) as Lead[];
+    let rows = (data ?? []).filter((l) => !!l.archived === want) as Lead[];
+    // Trailing-window snapshot: keep only recently-active leads, but always keep
+    // won stages (live business never ages out). Skipped for the archived view.
+    const windowDays = opts?.windowDays === undefined ? 14 : opts.windowDays;
+    if (!want && windowDays != null) {
+      const cutoff = Date.now() - windowDays * 86_400_000;
+      rows = rows.filter(
+        (l) =>
+          isWonStage(l.stage) ||
+          new Date(l.last_activity_at).getTime() >= cutoff,
+      );
+    }
+    return rows;
   } catch (err) {
     console.warn("listLeads failed:", err);
     return [];
   }
+}
+
+// Sweep stale leads off the board. A lead that's gone quiet past the window and
+// isn't a won stage (lease in progress / active tenant) gets archived — moved to
+// the Archived view, not deleted. Runs from the daily ff-sync cron, per owner.
+export async function autoArchiveStaleLeads(
+  owner: string,
+  windowDays = 14,
+): Promise<number> {
+  const cutoff = new Date(Date.now() - windowDays * 86_400_000).toISOString();
+  const { data, error } = await supabase
+    .from("leads")
+    .update({ archived: true, archived_at: new Date().toISOString() })
+    .eq("owner_id", owner)
+    .eq("archived", false)
+    .not("stage", "in", `(${WON_STAGES.join(",")})`)
+    .lt("last_activity_at", cutoff)
+    .select("id");
+  if (error) {
+    console.warn("autoArchiveStaleLeads failed:", error.message);
+    return 0;
+  }
+  const ids = (data ?? []).map((r) => r.id as string);
+  for (const id of ids) {
+    await logEvent({
+      recordType: "lead",
+      recordId: id,
+      verb: "updated",
+      detail: `Auto-archived (>${windowDays}d quiet)`,
+      ownerId: owner,
+    });
+  }
+  return ids.length;
 }
 
 export async function listArchivedLeads(): Promise<Lead[]> {

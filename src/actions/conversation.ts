@@ -59,10 +59,14 @@ export async function appendLeadMessage(
     console.warn("appendLeadMessage failed:", error.message);
     return null;
   }
-  await supabase
-    .from("leads")
-    .update({ last_activity_at: now, unread: direction === "in" })
-    .eq("id", leadId);
+  // Inbound turns light the inbox triage flag and stamp last_inbound_at (the
+  // engagement source of truth). Outbound turns leave last_inbound_at untouched.
+  const leadPatch: Record<string, unknown> = {
+    last_activity_at: now,
+    unread: direction === "in",
+  };
+  if (direction === "in") leadPatch.last_inbound_at = now;
+  await supabase.from("leads").update(leadPatch).eq("id", leadId);
   return data.id as string;
 }
 

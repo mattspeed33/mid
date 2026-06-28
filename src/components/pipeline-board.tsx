@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LeadCard } from "@/components/lead-card";
 import { Badge } from "@/components/status";
-import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
+import {
+  desiredRange,
+  leadAiStatus,
+  leadEngagement,
+  tierTone,
+} from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import {
   LEAD_STAGES,
@@ -136,6 +141,7 @@ function PipelineList({
             <th className="px-4 py-2 font-medium">Stage</th>
             <th className="px-4 py-2 font-medium">Property</th>
             <th className="px-4 py-2 font-medium">Dates</th>
+            <th className="px-4 py-2 font-medium">Engagement</th>
             <th className="px-4 py-2 font-medium">AI status</th>
           </tr>
         </thead>
@@ -171,6 +177,12 @@ function PipelineList({
               </td>
               <td className="px-4 py-2 tabular-nums text-muted">
                 {desiredRange(l.desired_check_in, l.desired_check_out) || "—"}
+              </td>
+              <td className="px-4 py-2">
+                {(() => {
+                  const e = leadEngagement(l);
+                  return <Badge tone={e.tone}>{e.label}</Badge>;
+                })()}
               </td>
               <td className="px-4 py-2">
                 {(() => {

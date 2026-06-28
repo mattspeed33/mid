@@ -14,14 +14,17 @@ export const dynamic = "force-dynamic";
 export default async function PipelinePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; window?: string }>;
 }) {
-  const { view: viewParam } = await searchParams;
+  const { view: viewParam, window: windowParam } = await searchParams;
   const archivedView = viewParam === "archived";
   const view = viewParam === "list" ? "list" : "board";
+  const showAll = windowParam === "all";
 
   const [leads, properties, settings] = await Promise.all([
-    archivedView ? listArchivedLeads() : listLeads(),
+    archivedView
+      ? listArchivedLeads()
+      : listLeads({ windowDays: showAll ? null : 14 }),
     listProperties(),
     getSettings(),
   ]);
@@ -61,6 +64,38 @@ export default async function PipelinePage({
           <PipelineBoard leads={leads} view={view} propName={propName} />
         )}
       </div>
+
+      {/* Trailing-window caption + escape hatch. The default board is a 2-week
+          snapshot; "Show all" drops the window to surface older, un-swept leads. */}
+      {!archivedView && (
+        <p className="mt-3 text-[12px] text-faint">
+          {showAll ? (
+            <>
+              Showing all leads ·{" "}
+              <Link
+                href={view === "list" ? "/pipeline?view=list" : "/pipeline"}
+                className="text-muted hover:text-ink hover:underline"
+              >
+                Last 14 days
+              </Link>
+            </>
+          ) : (
+            <>
+              Showing the last 14 days ·{" "}
+              <Link
+                href={
+                  view === "list"
+                    ? "/pipeline?view=list&window=all"
+                    : "/pipeline?window=all"
+                }
+                className="text-muted hover:text-ink hover:underline"
+              >
+                Show all
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       {/* Tiny legend so the stages read clearly on first run. */}
       {leads.length > 0 && view === "board" && (

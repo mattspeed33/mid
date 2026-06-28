@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { listMessages, getMessage } from "@/lib/gmail";
-import { ingestFfFromGmail } from "@/actions/leads";
+import { ingestFfFromGmail, autoArchiveStaleLeads } from "@/actions/leads";
 import { retryUnsentReplies } from "@/actions/conversation";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,7 @@ export async function GET(req: Request) {
   let appended = 0;
   let skipped = 0;
   let retried = 0;
+  let archived = 0;
   for (const c of conns ?? []) {
     const owner = c.owner_id as string;
     let list: { id: string; threadId: string }[] = [];
@@ -57,7 +58,20 @@ export async function GET(req: Request) {
     } catch (e) {
       console.warn("ff-sync retry failed", owner, e);
     }
+    // Sweep stale leads (quiet >14d, non-won) off the pipeline into Archived.
+    try {
+      archived += await autoArchiveStaleLeads(owner);
+    } catch (e) {
+      console.warn("ff-sync auto-archive failed", owner, e);
+    }
   }
 
-  return NextResponse.json({ ok: true, created, appended, skipped, retried });
+  return NextResponse.json({
+    ok: true,
+    created,
+    appended,
+    skipped,
+    retried,
+    archived,
+  });
 }

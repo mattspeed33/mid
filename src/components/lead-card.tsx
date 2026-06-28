@@ -4,7 +4,12 @@ import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
-import { desiredRange, leadAiStatus, tierTone } from "@/lib/lead-format";
+import {
+  desiredRange,
+  leadAiStatus,
+  leadEngagement,
+  tierTone,
+} from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import { engageLead } from "@/actions/conversation";
 import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
@@ -20,6 +25,7 @@ export function LeadCard({
   const [pending, start] = useTransition();
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
   const status = leadAiStatus(lead);
+  const engagement = leadEngagement(lead);
 
   function changeStage(stage: string) {
     start(async () => {
@@ -64,7 +70,8 @@ export function LeadCard({
         <div className="mt-0.5 text-[12px] tabular-nums text-faint">{range}</div>
       )}
 
-      <div className="mt-2.5 flex items-center gap-1.5">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <Badge tone={engagement.tone}>{engagement.label}</Badge>
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
       {lead.needs_attention && lead.attention_reason && (

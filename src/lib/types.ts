@@ -483,6 +483,20 @@ export const LEAD_STAGES = [
 ] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
 
+// "Won" stages — a booking is in progress or live. These are exempt from the
+// trailing-window view filter and the auto-archive sweep: they're live business,
+// not stale leads, so they stay on the board regardless of age.
+export const WON_STAGES = [
+  "lease_sent",
+  "signed",
+  "active",
+  "renewal",
+] as const satisfies readonly LeadStage[];
+
+export function isWonStage(stage: LeadStage): boolean {
+  return (WON_STAGES as readonly LeadStage[]).includes(stage);
+}
+
 export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
   new: "New Lead",
   contacted: "Contacted",
@@ -548,6 +562,7 @@ export interface Lead {
   // Conversation surface (the lead is the single spine for all guest messaging).
   subject: string | null; // conversation title (shown in the inbox lens)
   unread: boolean; // a guest reply landed and the conversation hasn't been opened since
+  last_inbound_at: string | null; // when the guest last replied (null = never engaged)
 
   // Autonomous conversation state.
   needs_attention: boolean;

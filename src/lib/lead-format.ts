@@ -1,6 +1,37 @@
 import { formatDate } from "@/lib/format";
 import type { BadgeTone } from "@/components/status";
+import { isWonStage } from "@/lib/types";
 import type { Lead, LeadDraftStatus, LeadTier } from "@/lib/types";
+
+// Days of silence before an unanswered intro reads as cold. Mirrors the
+// auto-archive window so "No response" lines up with what gets swept.
+const COLD_DAYS = 14;
+
+// Where the *guest* stands with our introduction — the real signal of what's
+// happening, distinct from leadAiStatus (what our AI last did). Surfaced next to
+// the AI status on the board and list.
+export function leadEngagement(
+  lead: Pick<
+    Lead,
+    "stage" | "last_inbound_at" | "portal_opened_at" | "sent_at" | "unread" | "last_activity_at"
+  >,
+): { label: string; tone: BadgeTone } {
+  if (isWonStage(lead.stage)) return { label: "Booked", tone: "success" };
+  if (lead.stage === "lost") return { label: "Lost", tone: "neutral" };
+  if (lead.last_inbound_at) {
+    return lead.unread
+      ? { label: "Replied · new", tone: "warm" }
+      : { label: "Replied", tone: "success" };
+  }
+  if (lead.portal_opened_at) return { label: "Opened portal", tone: "info" };
+  if (lead.sent_at) {
+    const silentMs = Date.now() - new Date(lead.last_activity_at).getTime();
+    if (silentMs > COLD_DAYS * 86_400_000)
+      return { label: "No response", tone: "neutral" };
+    return { label: "Awaiting reply", tone: "info" };
+  }
+  return { label: "Not contacted", tone: "neutral" };
+}
 
 // At-a-glance conversation status: what the AI last did, or that it needs the
 // operator. Shared by the pipeline card and the list view.
