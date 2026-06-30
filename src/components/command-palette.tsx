@@ -2,11 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { searchRecords } from "@/actions/search";
 
 // ⌘K / Ctrl+K command palette (Terra). Opens via the shortcut or the sidebar
-// Search button (which dispatches a "palette:open" event). Jump to any screen;
-// ↑/↓ move, Enter activates, Esc closes.
-type Item = { label: string; kind: string; glyph: string; href: string };
+// Search button (which dispatches a "palette:open" event). Jump to any screen or
+// search records (guests, properties, reservations); ↑/↓ move, Enter activates,
+// Esc closes.
+type Item = {
+  label: string;
+  kind: string;
+  glyph: string;
+  href: string;
+  sub?: string | null;
+};
 
 const SCREENS: Item[] = [
   { label: "Home", kind: "Grow", glyph: "⌂", href: "/" },
@@ -26,15 +34,44 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [records, setRecords] = useState<Item[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const q = query.trim().toLowerCase();
-  const results = q
+  const screenMatches = q
     ? SCREENS.filter(
         (s) =>
           s.label.toLowerCase().includes(q) || s.kind.toLowerCase().includes(q),
       )
     : SCREENS;
+  const results = q ? [...screenMatches, ...records] : SCREENS;
+
+  // Record search: find a guest / property / reservation by name. Debounced so we
+  // don't query on every keystroke; cancelled on change so stale hits can't land.
+  // All state updates happen inside the timeout (never synchronously in the effect
+  // body) to avoid cascading renders.
+  useEffect(() => {
+    const term = query.trim();
+    let cancelled = false;
+    const t = setTimeout(() => {
+      if (cancelled) return;
+      if (term.length < 2) {
+        setRecords([]);
+        return;
+      }
+      searchRecords(term)
+        .then((hits) => {
+          if (!cancelled) setRecords(hits);
+        })
+        .catch(() => {
+          if (!cancelled) setRecords([]);
+        });
+    }, 160);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -120,7 +157,7 @@ export function CommandPalette() {
               setQuery(e.target.value);
               setIndex(0);
             }}
-            placeholder="Jump to a screen…"
+            placeholder="Search guests, properties, reservations — or jump to a screen…"
             className="flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-faint"
           />
           <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-semibold text-faint">
@@ -141,11 +178,20 @@ export function CommandPalette() {
                 className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5"
                 style={{ background: i === index ? "#FAF6F2" : "transparent" }}
               >
-                <span className="w-[26px] text-center text-faint">{r.glyph}</span>
-                <span className="flex-1 text-[14.5px] font-medium text-ink">
-                  {r.label}
+                <span className="w-[26px] shrink-0 text-center text-faint">
+                  {r.glyph}
                 </span>
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-faint">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14.5px] font-medium text-ink">
+                    {r.label}
+                  </span>
+                  {r.sub && (
+                    <span className="block truncate text-[12px] text-faint">
+                      {r.sub}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-faint">
                   {r.kind}
                 </span>
               </div>

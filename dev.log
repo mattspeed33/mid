@@ -104,3 +104,19 @@ To learn more, including how to opt-out from the telemetry program, visit: https
 ✓ Compiled in 48ms
 ✓ Compiled in 37ms
 ✓ Compiled in 27ms
+✓ Compiled in 111ms
+✓ Compiled in 392ms
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 1562ms (next.js: 197ms, proxy.ts: 467ms, application-code: 898ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 498ms (next.js: 1949µs, proxy.ts: 7ms, application-code: 489ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 450ms (next.js: 1760µs, proxy.ts: 5ms, application-code: 443ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 571ms (next.js: 3ms, proxy.ts: 9ms, application-code: 559ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 392ms (next.js: 1677µs, proxy.ts: 6ms, application-code: 385ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 842ms (next.js: 692ms, proxy.ts: 12ms, application-code: 138ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 936ms (next.js: 1615µs, proxy.ts: 6ms, application-code: 928ms)
+ POST /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 91ms (next.js: 1864µs, proxy.ts: 6ms, application-code: 84ms)
+  └─ ƒ unreadConversationCount() in 76ms src/actions/inbox.ts
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 3.0s (next.js: 295ms, proxy.ts: 266ms, application-code: 2.4s)
+✓ Compiled in 45ms
+✓ Compiled in 34ms
+✓ Compiled in 59ms
+ GET /sign-in 200 in 155ms (next.js: 53ms, proxy.ts: 12ms, application-code: 89ms)
