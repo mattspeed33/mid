@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LeadCard } from "@/components/lead-card";
 import { Badge, GradePill } from "@/components/status";
-import { desiredRange, leadAiStatus, leadEngagement } from "@/lib/lead-format";
+import { desiredRange, leadAutonomy, leadEngagement } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import { gradeFromScore, type MatrixResult } from "@/lib/lead-matrix";
 import {
@@ -146,7 +146,7 @@ function PipelineList({
             <th className="px-4 py-2 font-medium">Property</th>
             <th className="px-4 py-2 font-medium">Dates</th>
             <th className="px-4 py-2 font-medium">Engagement</th>
-            <th className="px-4 py-2 font-medium">AI status</th>
+            <th className="px-4 py-2 font-medium">Driving</th>
           </tr>
         </thead>
         <tbody>
@@ -191,8 +191,8 @@ function PipelineList({
               </td>
               <td className="px-4 py-2">
                 {(() => {
-                  const s = leadAiStatus(l);
-                  return <Badge tone={s.tone}>{s.label}</Badge>;
+                  const a = leadAutonomy(l);
+                  return <Badge tone={a.tone}>{a.label}</Badge>;
                 })()}
               </td>
             </tr>

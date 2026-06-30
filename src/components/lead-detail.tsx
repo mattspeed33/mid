@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, GradePill } from "@/components/status";
-import { desiredRange } from "@/lib/lead-format";
+import { desiredRange, leadAiStatus, leadAutonomy } from "@/lib/lead-format";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { htmlToText } from "@/lib/email-text";
 import {
@@ -75,11 +75,20 @@ export function LeadDetail({
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       {/* conversation column */}
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[20px] font-semibold tracking-tight text-ink">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mr-1 text-[20px] font-semibold tracking-tight text-ink">
             {lead.guest_name || "Unknown guest"}
           </h1>
           {match && <GradePill grade={gradeFromScore(match.overall)} label="Fit" />}
+          {(() => {
+            const a = leadAutonomy(lead);
+            return <Badge tone={a.tone}>{a.label}</Badge>;
+          })()}
+          {(() => {
+            const s = leadAiStatus(lead);
+            // The richer "what the AI last did" lives here, at detail altitude.
+            return <Badge tone={s.tone}>{s.label}</Badge>;
+          })()}
         </div>
 
         {/* AI-idle banner (auto-outreach off for this lead) */}
