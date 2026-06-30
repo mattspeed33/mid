@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, GRADE_COLOR, GradePill, NO_GRADE } from "@/components/status";
-import { desiredRange, leadAiStatus, leadEngagement } from "@/lib/lead-format";
+import { desiredRange, leadAutonomy, leadEngagement } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import { engageLead } from "@/actions/conversation";
 import {
@@ -13,7 +13,12 @@ import {
   type Grade,
   type MatrixResult,
 } from "@/lib/lead-matrix";
-import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
+import {
+  LEAD_STAGES,
+  LEAD_STAGE_LABELS,
+  type Lead,
+  type LeadAutonomy,
+} from "@/lib/types";
 
 // One labelled grade cell in the on-card breakdown (Vacancy / Stay / Tenant).
 function GradeCell({ label, grade }: { label: string; grade: Grade | null }) {
@@ -43,15 +48,17 @@ export function LeadCard({
   lead,
   propertyName,
   match = null,
+  autonomy,
 }: {
   lead: Lead;
   propertyName: string | null;
   match?: MatrixResult | null;
+  autonomy?: LeadAutonomy;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
-  const status = leadAiStatus(lead);
+  const driving = leadAutonomy(lead, autonomy);
   const engagement = leadEngagement(lead);
   const grades = match ? cardGrades(match) : null;
   const overallGrade = match ? gradeFromScore(match.overall) : null;
@@ -115,8 +122,8 @@ export function LeadCard({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <Badge tone={driving.tone}>{driving.label}</Badge>
         <Badge tone={engagement.tone}>{engagement.label}</Badge>
-        <Badge tone={status.tone}>{status.label}</Badge>
       </div>
       {lead.needs_attention && lead.attention_reason && (
         <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-muted">

@@ -1,0 +1,25 @@
+▲ Next.js 16.2.9 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.196:3000
+- Environments: .env.local
+✓ Ready in 346ms
+⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/mattwetmore/Documents/Mid/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/mattwetmore/Documents/Mid/mid-2/package-lock.json
+
+- Experiments (use with caution):
+  · serverActions
+
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://sweet-pheasant-60.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:12:6133)
+Attention: Clerk collects telemetry data from its SDKs when connected to development instances.
+The data collected is used to inform Clerk's product roadmap.
+To learn more, including how to opt-out from the telemetry program, visit: https://clerk.com/docs/telemetry.
+
+ POST /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 315ms (next.js: 2ms, proxy.ts: 10ms, application-code: 303ms)
+  └─ ƒ unreadConversationCount() in 289ms src/actions/inbox.ts
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 1918ms (next.js: 194ms, proxy.ts: 353ms, application-code: 1371ms)
+ GET /sign-in 200 in 409ms (next.js: 358ms, proxy.ts: 5ms, application-code: 47ms)
+ GET /sign-in 200 in 55ms (next.js: 6ms, proxy.ts: 6ms, application-code: 42ms)

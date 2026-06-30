@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { addLeadNote, sendOperatorMessage } from "@/actions/conversation";
 import { deleteLead, updateLeadConversation } from "@/actions/leads";
 import { renderTemplateForLead } from "@/actions/email";
+import { Badge } from "@/components/status";
+import { leadAutonomy } from "@/lib/lead-format";
 import { formatRelative } from "@/lib/format";
 import {
   PLATFORMS,
@@ -377,11 +379,17 @@ function InboxConversation({
 
       {/* header */}
       <header className="relative z-[1] border-b border-line py-[18px] pl-12 pr-8">
-        <div className="eyebrow mb-3.5 flex items-center justify-between tracking-[0.08em]">
+        <div className="eyebrow mb-3.5 flex items-center justify-between gap-2 tracking-[0.08em]">
           <span>Plate · {lead.source}</span>
-          <span className="inline-flex items-center gap-[7px]" style={{ color: s.color }}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />
-            {s.label}
+          <span className="inline-flex items-center gap-2">
+            {(() => {
+              const a = leadAutonomy(lead);
+              return <Badge tone={a.tone}>{a.label}</Badge>;
+            })()}
+            <span className="inline-flex items-center gap-[7px]" style={{ color: s.color }}>
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />
+              {s.label}
+            </span>
           </span>
         </div>
         <div className="flex items-start justify-between gap-4">
@@ -410,6 +418,7 @@ function InboxConversation({
           <div className="flex shrink-0 gap-2">
             <Link
               href={`/leads/${lead.id}`}
+              title="Same conversation as the pipeline — replies, notes, and stage all sync"
               className="rounded-[9px] border border-line-strong bg-surface-2 px-3.5 py-2 text-[13px] font-semibold text-muted transition-colors hover:bg-line-strong hover:text-ink"
             >
               Open in pipeline

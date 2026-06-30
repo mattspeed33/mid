@@ -67,6 +67,7 @@ export default async function PipelinePage({
               view="list"
               propName={propName}
               matches={matches}
+              autonomy={settings.lead_autonomy}
             />
           )
         ) : leads.length === 0 ? (
@@ -77,6 +78,7 @@ export default async function PipelinePage({
             view={view}
             propName={propName}
             matches={matches}
+            autonomy={settings.lead_autonomy}
           />
         )}
       </div>

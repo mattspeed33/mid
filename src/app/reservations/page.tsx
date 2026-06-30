@@ -5,6 +5,7 @@ import {
 } from "@/actions/reservations";
 import { listPayments } from "@/actions/payments";
 import { AddReservation } from "@/components/add-reservation";
+import { CalendarView } from "@/components/calendar-view";
 import { PageHeader } from "@/components/page-header";
 import { ReservationFiltersBar } from "@/components/reservation-filters";
 import { ReservationTabs } from "@/components/reservation-tabs";
@@ -22,7 +23,12 @@ export default async function ReservationsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const view = sp.view === "payments" ? "payments" : "bookings";
+  const view =
+    sp.view === "payments"
+      ? "payments"
+      : sp.view === "calendar"
+        ? "calendar"
+        : "bookings";
   const filters: ReservationFilters = {
     propertyId: sp.propertyId || undefined,
     platform: (sp.platform as Platform) || undefined,
@@ -32,8 +38,13 @@ export default async function ReservationsPage({
   };
 
   const properties = await listProperties();
+  // Bookings = filtered list; Calendar = the whole booking set across properties.
   const reservations =
-    view === "bookings" ? await listReservations(filters) : [];
+    view === "bookings"
+      ? await listReservations(filters)
+      : view === "calendar"
+        ? await listReservations()
+        : [];
   const payments = view === "payments" ? await listPayments() : null;
 
   return (
@@ -44,7 +55,9 @@ export default async function ReservationsPage({
         meta={
           view === "payments"
             ? "Payments"
-            : `${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`
+            : view === "calendar"
+              ? "Calendar"
+              : `${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`
         }
         action={
           <>
@@ -71,6 +84,10 @@ export default async function ReservationsPage({
             />
           </div>
         </>
+      ) : view === "calendar" ? (
+        <div className="mt-5">
+          <CalendarView reservations={reservations} properties={properties} />
+        </div>
       ) : (
         payments && (
           <div className="mt-5">

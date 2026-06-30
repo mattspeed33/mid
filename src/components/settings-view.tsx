@@ -260,8 +260,8 @@ export function SettingsView({
                 </div>
 
                 <p className="mb-3 text-[12px] text-muted">
-                  How the AI handles new leads: enrich, score, and draft your
-                  first response. Pick how much it does on its own.
+                  How far the AI goes on every lead — first outreach and replies
+                  alike. It always enriches and scores; this sets what it does next.
                 </p>
                 <Card>
                   <FieldRow icon="status" label="Autonomy">
@@ -272,9 +272,9 @@ export function SettingsView({
                       }
                       className={SELECT}
                     >
-                      <option value="manual">Manual — score only, I draft</option>
+                      <option value="manual">Off — score only, I write</option>
                       <option value="review">Review — AI drafts, I approve</option>
-                      <option value="auto">Auto — AI sends on its own</option>
+                      <option value="auto">Autopilot — AI sends on its own</option>
                     </select>
                   </FieldRow>
                   <FieldRow icon="mail" label="Email me about new leads">
@@ -317,18 +317,22 @@ export function SettingsView({
                   />
                 </Card>
 
-                {/* Direct outreach to "New Tenant Lead" housing requests. */}
+                {/* Subordinate to Autopilot: send vs draft the FIRST cold touch. */}
                 <Card className="mt-3">
-                  <FieldRow icon="status" label="Auto-reach out to new leads">
+                  <FieldRow
+                    icon="status"
+                    label="Auto-send the first outreach to new leads"
+                  >
                     <Toggle
                       checked={s.auto_outreach}
+                      disabled={s.lead_autonomy !== "auto"}
                       onChange={(v) => save("auto_outreach", v)}
                     />
                   </FieldRow>
                   <p className="mt-1 mb-3 text-[12px] text-muted">
-                    When Furnished Finder sends a new tenant lead (a housing
-                    request), the AI emails them directly. Turn this off to have it
-                    draft the outreach for your review instead of sending.
+                    {s.lead_autonomy === "auto"
+                      ? "On Autopilot, a brand-new housing request gets the AI's first email automatically. Turn this off to draft just that first outreach for your review — replies still send on their own."
+                      : "Only applies on Autopilot. On Review the AI already drafts the first outreach for your approval."}
                   </p>
                   <div className="text-[13px] font-medium text-ink">
                     Outreach tone
@@ -1007,16 +1011,19 @@ function EntityStripe({
 function Toggle({
   checked,
   onChange,
+  disabled,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         checked ? "bg-accent" : "bg-line-strong"
       }`}
     >

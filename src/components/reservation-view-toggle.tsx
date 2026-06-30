@@ -2,10 +2,11 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-// Switches the Reservations page between the bookings list and the payments
-// view. Writes the `view` URL param (empty/bookings = the list).
+// Switches the Reservations page between the bookings list, the calendar, and
+// the payments view. Writes the `view` URL param (empty/bookings = the list).
 const VIEWS = [
   { value: "", label: "Bookings" },
+  { value: "calendar", label: "Calendar" },
   { value: "payments", label: "Payments" },
 ] as const;
 
@@ -13,7 +14,8 @@ export function ReservationViewToggle() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const current = params.get("view") === "payments" ? "payments" : "";
+  const v = params.get("view");
+  const current = v === "payments" || v === "calendar" ? v : "";
 
   function select(value: string) {
     const next = new URLSearchParams(params.toString());
