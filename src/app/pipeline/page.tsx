@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listLeads, listArchivedLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
+import { matchLeads } from "@/actions/lead-match";
 import { getSettings } from "@/actions/settings";
 import { PageHeader } from "@/components/page-header";
 import { PipelineBoard } from "@/components/pipeline-board";
@@ -29,9 +30,11 @@ export default async function PipelinePage({
     getSettings(),
   ]);
   const propName = Object.fromEntries(properties.map((p) => [p.id, p.name]));
+  // Best-fit match per lead (live, against the whole portfolio + current calendar).
+  const matches = await matchLeads(leads);
 
   const active = leads.filter((l) => l.stage !== "lost");
-  const aTier = active.filter((l) => l.score_tier === "A").length;
+  const aTier = active.filter((l) => matches[l.id]?.tier === "A").length;
 
   return (
     <div className="mx-auto max-w-[1400px] px-8 py-8">
@@ -56,12 +59,22 @@ export default async function PipelinePage({
               No archived leads.
             </div>
           ) : (
-            <PipelineBoard leads={leads} view="list" propName={propName} />
+            <PipelineBoard
+              leads={leads}
+              view="list"
+              propName={propName}
+              matches={matches}
+            />
           )
         ) : leads.length === 0 ? (
           <EmptyPipeline />
         ) : (
-          <PipelineBoard leads={leads} view={view} propName={propName} />
+          <PipelineBoard
+            leads={leads}
+            view={view}
+            propName={propName}
+            matches={matches}
+          />
         )}
       </div>
 

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getLead } from "@/actions/leads";
 import { listLeadMessages } from "@/actions/conversation";
 import { getProperty } from "@/actions/properties";
+import { matchLead } from "@/actions/lead-match";
 import { listEvents } from "@/actions/events";
 import { listTemplates } from "@/actions/templates";
 import { ActivityFeed } from "@/components/activity-feed";
@@ -19,11 +20,12 @@ export default async function LeadPage({
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [property, events, messages, templates] = await Promise.all([
+  const [property, events, messages, templates, matches] = await Promise.all([
     lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
     listEvents("lead", id),
     listLeadMessages(id),
     listTemplates(),
+    matchLead(id),
   ]);
 
   return (
@@ -50,6 +52,7 @@ export default async function LeadPage({
           propertyName={property?.name ?? null}
           messages={messages}
           templates={templates}
+          match={matches[0] ?? null}
         />
       </div>
 
