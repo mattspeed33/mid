@@ -14,7 +14,7 @@ const SCREENS: Item[] = [
   { label: "Replies", kind: "Grow", glyph: "✉", href: "/inbox" },
   { label: "Automations", kind: "Grow", glyph: "⚡", href: "/automations" },
   { label: "Reservations", kind: "Operate", glyph: "▣", href: "/reservations" },
-  { label: "Calendar", kind: "Operate", glyph: "▤", href: "/calendar" },
+  { label: "Calendar", kind: "Operate", glyph: "▤", href: "/reservations?view=calendar" },
   { label: "Properties", kind: "Operate", glyph: "⌂", href: "/properties" },
   { label: "Insights", kind: "Books", glyph: "◫", href: "/insights" },
   { label: "Transactions", kind: "Books", glyph: "⇄", href: "/transactions" },

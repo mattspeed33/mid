@@ -37,7 +37,6 @@ const NAV_GROUPS: {
     label: "Operate",
     items: [
       { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
-      { href: "/calendar", label: "Calendar", icon: CalendarIcon },
       { href: "/properties", label: "Properties", icon: PropertiesIcon },
     ],
   },
@@ -338,15 +337,6 @@ function AutomationsIcon({ className }: { className?: string }) {
         strokeWidth="1.3"
         strokeLinejoin="round"
       />
-    </svg>
-  );
-}
-
-function CalendarIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
-      <rect x="2.5" y="3" width="11" height="10.5" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M2.5 6h11M5.5 2v2.5M10.5 2v2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }

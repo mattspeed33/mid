@@ -1,27 +1,8 @@
-import { listProperties } from "@/actions/properties";
-import { listReservations } from "@/actions/reservations";
-import { CalendarView } from "@/components/calendar-view";
-import { PageHeader } from "@/components/page-header";
-import { SyncButton } from "@/components/sync-button";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function CalendarPage() {
-  const [reservations, properties] = await Promise.all([
-    listReservations(),
-    listProperties(),
-  ]);
-
-  return (
-    <div className="mx-auto max-w-6xl px-8 py-8">
-      <div className="mb-6">
-        <PageHeader
-          eyebrow="Nº 06 · Calendar"
-          title="Calendar"
-          action={<SyncButton />}
-        />
-      </div>
-      <CalendarView reservations={reservations} properties={properties} />
-    </div>
-  );
+// Calendar is now a view of Reservations (one home for "when is what booked"),
+// not a separate tab. Keep this route as a redirect so old links/bookmarks land
+// on the calendar view rather than 404.
+export default function CalendarPage() {
+  redirect("/reservations?view=calendar");
 }

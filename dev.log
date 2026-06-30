@@ -101,3 +101,6 @@ To learn more, including how to opt-out from the telemetry program, visit: https
   └─ ƒ refreshInbox() in 153ms src/actions/inbox.ts
 ✓ Compiled in 157ms
  GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 284ms (next.js: 5ms, proxy.ts: 7ms, application-code: 272ms)
+✓ Compiled in 48ms
+✓ Compiled in 37ms
+✓ Compiled in 27ms
