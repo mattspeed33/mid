@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { updateLeadConversation, startLeadConversation } from "@/actions/leads";
 import { renderTemplateForReservation } from "@/actions/email";
 import { Conversation, leadStatus } from "@/components/conversation";
+import { Badge } from "@/components/status";
+import { leadAutonomy } from "@/lib/lead-format";
 import {
   type EmailTemplate,
   type Lead,
@@ -147,9 +149,19 @@ export function InboxView({
                       {c.subject}
                     </div>
                   )}
-                  <div className="mt-2 text-[11.5px] font-semibold text-faint">
-                    {c.source}
-                    {c.property_id ? ` · ${propName.get(c.property_id) ?? "Unit"}` : ""}
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="truncate text-[11.5px] font-semibold text-faint">
+                      {c.source}
+                      {c.property_id ? ` · ${propName.get(c.property_id) ?? "Unit"}` : ""}
+                    </span>
+                    {(() => {
+                      const a = leadAutonomy(c);
+                      return (
+                        <span className="ml-auto shrink-0">
+                          <Badge tone={a.tone}>{a.label}</Badge>
+                        </span>
+                      );
+                    })()}
                   </div>
                 </Link>
               );

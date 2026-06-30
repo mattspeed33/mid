@@ -54,6 +54,18 @@ export function leadAiStatus(
   }
 }
 
+// Who's driving this conversation — the supervision signal, glanceable on every
+// surface. Distinct from leadAiStatus (what the AI last *did*): this answers the
+// one question the operator cares about — is the AI handling it, does it need me,
+// or am I on my own? "You're driving" = auto-engage is off for this lead.
+export function leadAutonomy(
+  lead: Pick<Lead, "needs_attention" | "auto_engage">,
+): { label: string; tone: BadgeTone } {
+  if (lead.needs_attention) return { label: "Needs you", tone: "warm" };
+  if (!lead.auto_engage) return { label: "You're driving", tone: "neutral" };
+  return { label: "AI driving", tone: "success" };
+}
+
 // Tier → badge tone: A reads green (strong), B warm, C neutral.
 export function tierTone(tier: LeadTier | null): BadgeTone {
   if (tier === "A") return "income";
