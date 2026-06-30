@@ -12,14 +12,17 @@ import {
 } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import { engageLead } from "@/actions/conversation";
+import type { MatrixResult } from "@/lib/lead-matrix";
 import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
 
 export function LeadCard({
   lead,
   propertyName,
+  match = null,
 }: {
   lead: Lead;
   propertyName: string | null;
+  match?: MatrixResult | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -55,16 +58,20 @@ export function LeadCard({
         >
           {lead.guest_name || "Unknown guest"}
         </Link>
-        {lead.score_tier && (
-          <Badge tone={tierTone(lead.score_tier)}>
-            {lead.score_tier}
-            {lead.score != null ? ` · ${lead.score}` : ""}
-          </Badge>
+        {match && (
+          <Badge tone={tierTone(match.tier)}>Fit {match.overall}</Badge>
         )}
       </div>
 
-      {propertyName && (
+      {propertyName ? (
         <div className="mt-1 truncate text-[12px] text-muted">{propertyName}</div>
+      ) : (
+        match?.propertyName && (
+          <div className="mt-1 truncate text-[12px] text-muted">
+            {match.propertyName}{" "}
+            <span className="text-faint">· suggested</span>
+          </div>
+        )
       )}
       {range && (
         <div className="mt-0.5 text-[12px] tabular-nums text-faint">{range}</div>

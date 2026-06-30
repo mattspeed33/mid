@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/status";
 import { desiredRange, tierTone } from "@/lib/lead-format";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { htmlToText } from "@/lib/email-text";
 import {
   convertLeadToReservation,
@@ -17,6 +17,7 @@ import {
   resolveAttention,
 } from "@/actions/conversation";
 import { Conversation } from "@/components/conversation";
+import type { MatrixResult } from "@/lib/lead-matrix";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -30,11 +31,13 @@ export function LeadDetail({
   propertyName,
   messages,
   templates = [],
+  match = null,
 }: {
   lead: Lead;
   propertyName: string | null;
   messages: LeadMessage[];
   templates?: EmailTemplate[];
+  match?: MatrixResult | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -76,10 +79,9 @@ export function LeadDetail({
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {lead.guest_name || "Unknown guest"}
           </h1>
-          {lead.score_tier && (
-            <Badge tone={tierTone(lead.score_tier)}>
-              Tier {lead.score_tier}
-              {lead.score != null ? ` · ${lead.score}/100` : ""}
+          {match && (
+            <Badge tone={tierTone(match.tier)}>
+              Fit {match.overall}/100 · {match.tier}
             </Badge>
           )}
         </div>
@@ -198,6 +200,9 @@ export function LeadDetail({
             )}
           </section>
         )}
+
+        {/* Fit matrix — the deterministic lead-quality breakdown (lead-matrix.ts) */}
+        {match && <FitMatrix match={match} />}
 
         {/* original email — the raw FF notification, for when the parse missed something */}
         {originalEmail && (
@@ -350,5 +355,54 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <dt className="shrink-0 text-muted">{label}</dt>
       <dd className="min-w-0 flex-1 text-right text-ink">{children}</dd>
     </div>
+  );
+}
+
+// The deterministic fit breakdown: best-fit property, its next vacancy, and each
+// scored factor as a 0–100 bar. Complements the AI tier with something auditable.
+function FitMatrix({ match }: { match: MatrixResult }) {
+  return (
+    <section className="card p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold text-ink">Fit matrix</h2>
+        <Badge tone={tierTone(match.tier)}>
+          Fit {match.overall}/100 · {match.tier}
+        </Badge>
+      </div>
+      {match.propertyName && (
+        <p className="mb-3 text-[12px] text-muted">
+          Best match: <span className="text-ink">{match.propertyName}</span>
+          {match.nextFree && (
+            <>
+              {" "}
+              · next vacancy{" "}
+              <span className="tabular-nums text-ink">
+                {formatDate(match.nextFree)}
+              </span>
+            </>
+          )}
+        </p>
+      )}
+      <div className="space-y-2.5">
+        {match.factors.map((f) => (
+          <div key={f.key}>
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-medium text-ink">{f.label}</span>
+              <span className="tabular-nums text-muted">{f.score}</span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-app">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${f.score}%`,
+                  background: f.score >= 75 ? "#4F6B4A" : f.score >= 50 ? "#C9A98E" : "#C24A20",
+                }}
+              />
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-faint">{f.detail}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

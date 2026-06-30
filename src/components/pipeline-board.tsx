@@ -12,6 +12,7 @@ import {
   tierTone,
 } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
+import type { MatrixResult } from "@/lib/lead-matrix";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -25,21 +26,26 @@ export function PipelineBoard({
   leads,
   view,
   propName,
+  matches,
 }: {
   leads: Lead[];
   view: "board" | "list";
   propName: Record<string, string>;
+  matches: Record<string, MatrixResult>;
 }) {
-  if (view === "list") return <PipelineList leads={leads} propName={propName} />;
-  return <KanbanBoard leads={leads} propName={propName} />;
+  if (view === "list")
+    return <PipelineList leads={leads} propName={propName} matches={matches} />;
+  return <KanbanBoard leads={leads} propName={propName} matches={matches} />;
 }
 
 function KanbanBoard({
   leads,
   propName,
+  matches,
 }: {
   leads: Lead[];
   propName: Record<string, string>;
+  matches: Record<string, MatrixResult>;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -112,6 +118,7 @@ function KanbanBoard({
                       propertyName={
                         l.property_id ? propName[l.property_id] ?? null : null
                       }
+                      match={matches[l.id] ?? null}
                     />
                   ))
                 )}
@@ -127,9 +134,11 @@ function KanbanBoard({
 function PipelineList({
   leads,
   propName,
+  matches,
 }: {
   leads: Lead[];
   propName: Record<string, string>;
+  matches: Record<string, MatrixResult>;
 }) {
   return (
     <section className="card overflow-hidden">
@@ -137,7 +146,7 @@ function PipelineList({
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-faint">
             <th className="px-4 py-2 font-medium">Guest</th>
-            <th className="px-4 py-2 font-medium">Tier</th>
+            <th className="px-4 py-2 font-medium">Fit</th>
             <th className="px-4 py-2 font-medium">Stage</th>
             <th className="px-4 py-2 font-medium">Property</th>
             <th className="px-4 py-2 font-medium">Dates</th>
@@ -160,10 +169,9 @@ function PipelineList({
                 </Link>
               </td>
               <td className="px-4 py-2">
-                {l.score_tier ? (
-                  <Badge tone={tierTone(l.score_tier)}>
-                    {l.score_tier}
-                    {l.score != null ? ` · ${l.score}` : ""}
+                {matches[l.id] ? (
+                  <Badge tone={tierTone(matches[l.id].tier)}>
+                    {matches[l.id].overall}
                   </Badge>
                 ) : (
                   <span className="text-faint">—</span>
@@ -173,7 +181,11 @@ function PipelineList({
                 {LEAD_STAGE_LABELS[l.stage]}
               </td>
               <td className="px-4 py-2 text-muted">
-                {l.property_id ? propName[l.property_id] ?? "—" : "—"}
+                {l.property_id
+                  ? propName[l.property_id] ?? "—"
+                  : matches[l.id]?.propertyName
+                    ? `${matches[l.id].propertyName} ?`
+                    : "—"}
               </td>
               <td className="px-4 py-2 tabular-nums text-muted">
                 {desiredRange(l.desired_check_in, l.desired_check_out) || "—"}

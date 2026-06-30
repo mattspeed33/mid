@@ -237,6 +237,12 @@ export interface EnrichResult {
   employer: string | null;
   profile_summary: string;
   signals: string[];
+  // Structured needs — feed the deterministic fit matrix (see lead-matrix.ts).
+  // null when the inquiry doesn't state them; never invented.
+  budget_monthly: number | null; // stated monthly budget, USD
+  occupants: number | null; // how many people will stay
+  has_pets: boolean | null; // true/false only when explicitly mentioned
+  flexible_dates: boolean | null; // true if they signal move-in flexibility
 }
 
 const ENRICH_SCHEMA = {
@@ -247,8 +253,21 @@ const ENRICH_SCHEMA = {
     employer: { type: ["string", "null"] },
     profile_summary: { type: "string" },
     signals: { type: "array", items: { type: "string" } },
+    budget_monthly: { type: ["integer", "null"] },
+    occupants: { type: ["integer", "null"] },
+    has_pets: { type: ["boolean", "null"] },
+    flexible_dates: { type: ["boolean", "null"] },
   },
-  required: ["profession", "employer", "profile_summary", "signals"],
+  required: [
+    "profession",
+    "employer",
+    "profile_summary",
+    "signals",
+    "budget_monthly",
+    "occupants",
+    "has_pets",
+    "flexible_dates",
+  ],
 };
 
 // Extract a lightweight tenant profile from the inquiry text. Phase 1 reads only
@@ -261,6 +280,10 @@ export async function enrichLeadAI(
     employer: null,
     profile_summary: "",
     signals: [],
+    budget_monthly: null,
+    occupants: null,
+    has_pets: null,
+    flexible_dates: null,
   };
   const c = client();
   if (!c || !input.message) return fallback;
@@ -273,6 +296,10 @@ export async function enrichLeadAI(
     "- employer: the hospital/company/assignment site if named, else null.",
     "- profile_summary: 1–2 sentences a busy landlord can skim.",
     "- signals: short factual phrases worth noting (assignment length, pets, # occupants, move date, budget).",
+    "- budget_monthly: their stated monthly budget as a number (USD), else null. Convert a weekly/nightly figure to monthly only if clearly stated.",
+    "- occupants: how many people will stay, as a number, else null.",
+    "- has_pets: true if they mention bringing a pet, false if they explicitly say no pets, else null.",
+    "- flexible_dates: true if they signal flexibility on move-in/length (e.g. 'around', 'flexible', 'give or take'), else null.",
     "Never invent facts. If something isn't in the text, leave it null / omit it.",
   ].join("\n");
 
