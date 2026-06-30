@@ -271,7 +271,10 @@ export async function moveLeadStage(
 export async function createLeadFromAgent(
   ownerId: string,
   payload: LeadIngestPayload,
-  opts?: { engage?: boolean }, // false = create + score but don't auto-reach-out
+  // engage:false = create + score but pause the AI (imported backlog).
+  // cold:true = this is an unsolicited first outreach (housing request), so the
+  // "auto-send first outreach" setting can downgrade an Autopilot send to a draft.
+  opts?: { engage?: boolean; cold?: boolean },
 ): Promise<{ leadId: string; portalUrl: string }> {
   const token = newToken();
   const now = new Date().toISOString();
@@ -348,8 +351,18 @@ export async function createLeadFromAgent(
     });
   }
   await enrichAndScoreLead(leadId);
-  if (opts?.engage === false) {
-    // Auto-outreach is off — hold the lead for the operator to review and reach out.
+
+  // First-turn disposition (one place). Hold for the operator when paused, in Off
+  // mode, or when we have no way to reach the guest; otherwise let the AI take the
+  // turn — which itself sends (Autopilot) or drafts (Review). A cold first touch
+  // under Autopilot is downgraded to a draft when "auto-send first outreach" is off.
+  const settings = await loadOwnerSettings(ownerId);
+  const reachable = !!(row.ff_reply_to || row.guest_email);
+  const hold =
+    opts?.engage === false ||
+    settings.lead_autonomy === "manual" ||
+    !reachable;
+  if (hold) {
     await supabase
       .from("leads")
       .update({
@@ -358,11 +371,14 @@ export async function createLeadFromAgent(
       })
       .eq("id", leadId);
   } else {
-    await advanceConversation(leadId);
+    const forceDraft =
+      !!opts?.cold &&
+      settings.lead_autonomy === "auto" &&
+      settings.auto_outreach === false;
+    await advanceConversation(leadId, { forceDraft });
   }
 
   // Notify the owner a new lead landed (unless muted, e.g. in full-auto mode).
-  const settings = await loadOwnerSettings(ownerId);
   if (settings.notify_new_leads !== false) {
     const propName = row.property_id
       ? (await loadProperty(ownerId, row.property_id))?.name ?? null
@@ -773,10 +789,9 @@ async function ingestHousingRequest(
     .maybeSingle();
   if (existing) return "skipped";
 
-  // Honor the auto-outreach setting; with no direct email we can't reach out at all.
-  const settings = await loadOwnerSettings(owner);
-  const engage = settings.auto_outreach !== false && !!email;
-
+  // A housing request is a cold first outreach: createLeadFromAgent decides whether
+  // to send, draft, or hold from the owner's autonomy settings (no reachable email
+  // → it holds for the operator).
   await createLeadFromAgent(
     owner,
     {
@@ -800,7 +815,7 @@ async function ingestHousingRequest(
         : "Your housing request",
       replyToken: newToken(),
     },
-    { engage },
+    { cold: true },
   );
   return "created";
 }

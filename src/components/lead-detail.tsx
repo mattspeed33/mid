@@ -14,6 +14,7 @@ import {
 import {
   approveQueuedReply,
   engageLead,
+  pauseLead,
   resolveAttention,
 } from "@/actions/conversation";
 import { Conversation } from "@/components/conversation";
@@ -341,6 +342,16 @@ export function LeadDetail({
             </button>
           )}
         </section>
+
+        {lead.auto_engage && (
+          <button
+            onClick={() => run(() => pauseLead(lead.id))}
+            disabled={pending}
+            className="self-start text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            ⏸ Pause AI on this lead
+          </button>
+        )}
 
         <button
           onClick={() => run(() => setLeadArchived(lead.id, !lead.archived))}

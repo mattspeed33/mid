@@ -12,6 +12,7 @@ import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
   type Lead,
+  type LeadAutonomy,
   type LeadStage,
 } from "@/lib/types";
 
@@ -22,25 +23,43 @@ export function PipelineBoard({
   view,
   propName,
   matches,
+  autonomy,
 }: {
   leads: Lead[];
   view: "board" | "list";
   propName: Record<string, string>;
   matches: Record<string, MatrixResult>;
+  autonomy: LeadAutonomy;
 }) {
   if (view === "list")
-    return <PipelineList leads={leads} propName={propName} matches={matches} />;
-  return <KanbanBoard leads={leads} propName={propName} matches={matches} />;
+    return (
+      <PipelineList
+        leads={leads}
+        propName={propName}
+        matches={matches}
+        autonomy={autonomy}
+      />
+    );
+  return (
+    <KanbanBoard
+      leads={leads}
+      propName={propName}
+      matches={matches}
+      autonomy={autonomy}
+    />
+  );
 }
 
 function KanbanBoard({
   leads,
   propName,
   matches,
+  autonomy,
 }: {
   leads: Lead[];
   propName: Record<string, string>;
   matches: Record<string, MatrixResult>;
+  autonomy: LeadAutonomy;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -114,6 +133,7 @@ function KanbanBoard({
                         l.property_id ? propName[l.property_id] ?? null : null
                       }
                       match={matches[l.id] ?? null}
+                      autonomy={autonomy}
                     />
                   ))
                 )}
@@ -130,10 +150,12 @@ function PipelineList({
   leads,
   propName,
   matches,
+  autonomy,
 }: {
   leads: Lead[];
   propName: Record<string, string>;
   matches: Record<string, MatrixResult>;
+  autonomy: LeadAutonomy;
 }) {
   return (
     <section className="card overflow-hidden">
@@ -191,7 +213,7 @@ function PipelineList({
               </td>
               <td className="px-4 py-2">
                 {(() => {
-                  const a = leadAutonomy(l);
+                  const a = leadAutonomy(l, autonomy);
                   return <Badge tone={a.tone}>{a.label}</Badge>;
                 })()}
               </td>

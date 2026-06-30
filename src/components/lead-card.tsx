@@ -13,7 +13,12 @@ import {
   type Grade,
   type MatrixResult,
 } from "@/lib/lead-matrix";
-import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
+import {
+  LEAD_STAGES,
+  LEAD_STAGE_LABELS,
+  type Lead,
+  type LeadAutonomy,
+} from "@/lib/types";
 
 // One labelled grade cell in the on-card breakdown (Vacancy / Stay / Tenant).
 function GradeCell({ label, grade }: { label: string; grade: Grade | null }) {
@@ -43,15 +48,17 @@ export function LeadCard({
   lead,
   propertyName,
   match = null,
+  autonomy,
 }: {
   lead: Lead;
   propertyName: string | null;
   match?: MatrixResult | null;
+  autonomy?: LeadAutonomy;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
-  const autonomy = leadAutonomy(lead);
+  const driving = leadAutonomy(lead, autonomy);
   const engagement = leadEngagement(lead);
   const grades = match ? cardGrades(match) : null;
   const overallGrade = match ? gradeFromScore(match.overall) : null;
@@ -115,7 +122,7 @@ export function LeadCard({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <Badge tone={autonomy.tone}>{autonomy.label}</Badge>
+        <Badge tone={driving.tone}>{driving.label}</Badge>
         <Badge tone={engagement.tone}>{engagement.label}</Badge>
       </div>
       {lead.needs_attention && lead.attention_reason && (

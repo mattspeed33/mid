@@ -68,7 +68,7 @@ export default async function HomePage() {
       activeCount={active.length}
       hasLeads={leads.length > 0}
       onboarding={onboarding}
-      autoOutreach={settings.auto_outreach}
+      autonomy={settings.lead_autonomy}
     />
   );
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatRelative } from "@/lib/format";
 import { StatusIcon, Badge } from "@/components/status";
 import { PageHeader } from "@/components/page-header";
-import type { Lead } from "@/lib/types";
+import type { Lead, LeadAutonomy } from "@/lib/types";
 import type { AgentMetrics, AiActivityItem } from "@/actions/agent-activity";
 import {
   OnboardingChecklist,
@@ -23,7 +23,7 @@ export function AgentHome({
   activeCount,
   hasLeads,
   onboarding,
-  autoOutreach,
+  autonomy,
 }: {
   companyName: string;
   metrics: AgentMetrics;
@@ -33,8 +33,15 @@ export function AgentHome({
   activeCount: number;
   hasLeads: boolean;
   onboarding: OnboardingStep[];
-  autoOutreach: boolean;
+  autonomy: LeadAutonomy;
 }) {
+  // The current AI mode, glanceable in the header (full control in Settings).
+  const mode =
+    autonomy === "auto"
+      ? { label: "Autopilot", color: "var(--color-income)" }
+      : autonomy === "review"
+        ? { label: "Review", color: "var(--color-warm)" }
+        : { label: "Off", color: "var(--color-faint)" };
   return (
     <div className="paper-surface min-h-full">
       <div className="mx-auto max-w-[1100px] px-8 py-8">
@@ -46,18 +53,14 @@ export function AgentHome({
             <div className="flex items-center gap-2.5">
               <Link
                 href="/settings"
-                title="Change in Settings → AI & Pipeline"
+                title="AI autonomy — change in Settings → AI & Pipeline"
                 className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-muted transition-colors hover:text-ink"
               >
                 <span
                   className="h-1.5 w-1.5 rounded-full"
-                  style={{
-                    background: autoOutreach
-                      ? "var(--color-income)"
-                      : "var(--color-warm)",
-                  }}
+                  style={{ background: mode.color }}
                 />
-                Auto-outreach {autoOutreach ? "on" : "off"}
+                AI: {mode.label}
               </Link>
               <Link
                 href="/pipeline"

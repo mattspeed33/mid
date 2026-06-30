@@ -1,7 +1,12 @@
 import { formatDate } from "@/lib/format";
 import type { BadgeTone } from "@/components/status";
 import { isWonStage } from "@/lib/types";
-import type { Lead, LeadDraftStatus, LeadTier } from "@/lib/types";
+import type {
+  Lead,
+  LeadAutonomy,
+  LeadDraftStatus,
+  LeadTier,
+} from "@/lib/types";
 
 // Days of silence before an unanswered intro reads as cold. Mirrors the
 // auto-archive window so "No response" lines up with what gets swept.
@@ -60,9 +65,12 @@ export function leadAiStatus(
 // or am I on my own? "You're driving" = auto-engage is off for this lead.
 export function leadAutonomy(
   lead: Pick<Lead, "needs_attention" | "auto_engage">,
+  globalAutonomy?: LeadAutonomy,
 ): { label: string; tone: BadgeTone } {
   if (lead.needs_attention) return { label: "Needs you", tone: "warm" };
-  if (!lead.auto_engage) return { label: "You're driving", tone: "neutral" };
+  // Paused on this lead, or the AI is globally Off → the operator is driving.
+  if (!lead.auto_engage || globalAutonomy === "manual")
+    return { label: "You're driving", tone: "neutral" };
   return { label: "AI driving", tone: "success" };
 }
 

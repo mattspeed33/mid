@@ -301,7 +301,10 @@ export async function enrichAndScoreLead(leadId: string): Promise<void> {
 // move, and act. Auto mode queues the reply for the agent; review mode stages it
 // for one-tap approval; escalation pauses for the operator. Resolves owner from
 // the lead row so it runs session-less (agent/webhook) and in-session alike.
-export async function advanceConversation(leadId: string): Promise<void> {
+export async function advanceConversation(
+  leadId: string,
+  opts?: { forceDraft?: boolean },
+): Promise<void> {
   const { data: leadRow } = await supabase
     .from("leads")
     .select("*")
@@ -312,6 +315,14 @@ export async function advanceConversation(leadId: string): Promise<void> {
   const owner = lead.owner_id;
 
   const settings = await loadOwnerSettings(owner);
+
+  // Autonomy gates, checked before the (paid) model call:
+  // - paused lead → the operator is driving this one, the AI stays out.
+  // - Off / "manual" mode → the AI only scores (at capture); it never drafts or
+  //   sends. The conversation surfaces in the Replies queue for the operator.
+  if (!lead.auto_engage) return;
+  if (settings.lead_autonomy === "manual") return;
+
   const property = await loadProperty(owner, lead.property_id);
 
   const { data: msgs } = await supabase
@@ -378,7 +389,11 @@ export async function advanceConversation(leadId: string): Promise<void> {
     patch.attention_reason = null;
     if (lead.stage === "new") patch.stage = "contacted";
 
-    if (settings.lead_autonomy === "auto") {
+    // Autopilot sends; Review (and a forced-draft first cold touch) stages it.
+    // "manual" already returned above, so the else branch is review/force-draft.
+    const shouldSend =
+      settings.lead_autonomy === "auto" && !opts?.forceDraft;
+    if (shouldSend) {
       await supabase.from("leads").update(patch).eq("id", leadId);
       // Send the reply into the FF thread via the owner's Gmail (no browser).
       const sent = await deliverLeadReply(owner, leadId, result.reply);
@@ -395,7 +410,7 @@ export async function advanceConversation(leadId: string): Promise<void> {
         ownerId: owner,
       });
     } else {
-      // review / manual: stage the proposed reply for one-tap approval.
+      // Review (or a forced-draft first cold touch): stage for one-tap approval.
       patch.needs_attention = true;
       patch.attention_reason = "Reply ready for your approval.";
       patch.draft_body = result.reply;
@@ -571,6 +586,34 @@ export async function engageLead(
     .eq("owner_id", owner)
     .eq("id", leadId);
   await advanceConversation(leadId);
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/");
+  return { ok: true };
+}
+
+// Operator takes the wheel on one lead: pause the AI (it won't draft or send on
+// this lead) and clear any pending draft/attention. engageLead is the inverse.
+export async function pauseLead(
+  leadId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const owner = await currentOwner();
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("owner_id", owner)
+    .eq("id", leadId)
+    .maybeSingle();
+  if (!lead) return { ok: false, error: "Lead not found." };
+  await supabase
+    .from("leads")
+    .update({
+      auto_engage: false,
+      needs_attention: false,
+      attention_reason: null,
+      draft_status: "none",
+    })
+    .eq("owner_id", owner)
+    .eq("id", leadId);
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
   return { ok: true };
