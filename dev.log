@@ -23,3 +23,43 @@ To learn more, including how to opt-out from the telemetry program, visit: https
  GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 1918ms (next.js: 194ms, proxy.ts: 353ms, application-code: 1371ms)
  GET /sign-in 200 in 409ms (next.js: 358ms, proxy.ts: 5ms, application-code: 47ms)
  GET /sign-in 200 in 55ms (next.js: 6ms, proxy.ts: 6ms, application-code: 42ms)
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://sweet-pheasant-60.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:12:6133)
+ POST /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 1003ms (next.js: 8ms, proxy.ts: 288ms, application-code: 707ms)
+  └─ ƒ refreshInbox() in 692ms src/actions/inbox.ts
+ POST / 200 in 249ms (next.js: 2ms, proxy.ts: 7ms, application-code: 240ms)
+  └─ ƒ unreadConversationCount() in 232ms src/actions/inbox.ts
+ GET / 200 in 547ms (next.js: 88ms, proxy.ts: 11ms, application-code: 448ms)
+ POST /pipeline 200 in 142ms (next.js: 1924µs, proxy.ts: 6ms, application-code: 134ms)
+  └─ ƒ unreadConversationCount() in 128ms src/actions/inbox.ts
+ GET /pipeline 200 in 470ms (next.js: 81ms, proxy.ts: 10ms, application-code: 378ms)
+ POST /inbox 200 in 161ms (next.js: 2ms, proxy.ts: 6ms, application-code: 153ms)
+  └─ ƒ unreadConversationCount() in 147ms src/actions/inbox.ts
+ GET /inbox 200 in 343ms (next.js: 8ms, proxy.ts: 11ms, application-code: 324ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 615ms (next.js: 4ms, proxy.ts: 10ms, application-code: 601ms)
+ GET /automations 200 in 1108ms (next.js: 880ms, proxy.ts: 11ms, application-code: 216ms)
+ POST /automations 200 in 165ms (next.js: 7ms, proxy.ts: 8ms, application-code: 150ms)
+  └─ ƒ unreadConversationCount() in 141ms src/actions/inbox.ts
+ POST /reservations 200 in 101ms (next.js: 2ms, proxy.ts: 6ms, application-code: 92ms)
+  └─ ƒ unreadConversationCount() in 85ms src/actions/inbox.ts
+ GET /reservations 200 in 615ms (next.js: 409ms, proxy.ts: 9ms, application-code: 198ms)
+ GET /reservations?view=calendar 200 in 200ms (next.js: 13ms, proxy.ts: 8ms, application-code: 179ms)
+ GET /reservations?view=payments 200 in 350ms (next.js: 4ms, proxy.ts: 10ms, application-code: 337ms)
+ GET /reservations?view=payments 200 in 337ms (next.js: 4ms, proxy.ts: 10ms, application-code: 323ms)
+ GET /reservations 200 in 204ms (next.js: 3ms, proxy.ts: 8ms, application-code: 193ms)
+ GET /properties 200 in 524ms (next.js: 336ms, proxy.ts: 8ms, application-code: 179ms)
+ POST /properties 200 in 155ms (next.js: 2ms, proxy.ts: 8ms, application-code: 145ms)
+  └─ ƒ unreadConversationCount() in 138ms src/actions/inbox.ts
+ POST /insights 200 in 161ms (next.js: 2ms, proxy.ts: 8ms, application-code: 151ms)
+  └─ ƒ unreadConversationCount() in 144ms src/actions/inbox.ts
+ GET /insights 200 in 719ms (next.js: 365ms, proxy.ts: 9ms, application-code: 345ms)
+ GET /transactions 200 in 472ms (next.js: 348ms, proxy.ts: 9ms, application-code: 115ms)
+ POST /transactions 200 in 167ms (next.js: 2ms, proxy.ts: 9ms, application-code: 156ms)
+  └─ ƒ unreadConversationCount() in 150ms src/actions/inbox.ts
+ GET /settings 200 in 1120ms (next.js: 853ms, proxy.ts: 10ms, application-code: 257ms)
+ POST /settings 200 in 172ms (next.js: 3ms, proxy.ts: 8ms, application-code: 161ms)
+  └─ ƒ unreadConversationCount() in 153ms src/actions/inbox.ts
+ POST /settings 200 in 97ms (next.js: 4ms, proxy.ts: 10ms, application-code: 83ms)
+  └─ ƒ refreshInbox() in 72ms src/actions/inbox.ts
+ POST /settings 200 in 509ms (next.js: 6ms, proxy.ts: 27ms, application-code: 476ms)
+  └─ ƒ refreshInbox() in 459ms src/actions/inbox.ts
+[?25h

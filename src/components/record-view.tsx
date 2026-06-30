@@ -269,20 +269,25 @@ export function RailSection({
 export function Tabs({
   tabs,
   idBase = "rec",
+  orientation = "horizontal",
 }: {
   tabs: { id: string; label: string; count?: number; content: ReactNode }[];
   idBase?: string;
+  orientation?: "horizontal" | "vertical";
 }) {
   const [active, setActive] = useState(tabs[0]?.id);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const vertical = orientation === "vertical";
 
   // Arrow / Home / End move selection and focus together (roving tabindex).
+  // Both axes are accepted so the control works in either orientation.
   function onKeyDown(e: React.KeyboardEvent) {
     const i = tabs.findIndex((t) => t.id === active);
     if (i === -1) return;
     let next = i;
-    if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      next = (i - 1 + tabs.length) % tabs.length;
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = tabs.length - 1;
     else return;
@@ -292,62 +297,85 @@ export function Tabs({
     btnRefs.current[id]?.focus();
   }
 
+  const tablist = (
+    <div
+      role="tablist"
+      aria-orientation={orientation}
+      onKeyDown={onKeyDown}
+      className={
+        vertical
+          ? "flex w-44 shrink-0 flex-col gap-0.5"
+          : "flex h-11 items-center gap-1 overflow-x-auto border-b border-line px-5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      }
+    >
+      {tabs.map((t) => {
+        const on = t.id === active;
+        return (
+          <button
+            key={t.id}
+            ref={(el) => {
+              btnRefs.current[t.id] = el;
+            }}
+            role="tab"
+            id={`${idBase}-tab-${t.id}`}
+            aria-selected={on}
+            aria-controls={`${idBase}-panel-${t.id}`}
+            tabIndex={on ? 0 : -1}
+            onClick={() => setActive(t.id)}
+            className={
+              vertical
+                ? `flex items-center justify-between gap-1.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors ${
+                    on
+                      ? "bg-surface-2 font-medium text-ink"
+                      : "text-muted hover:bg-hover hover:text-ink"
+                  }`
+                : `relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] transition-colors ${
+                    on ? "text-ink" : "text-muted hover:text-ink"
+                  }`
+            }
+          >
+            {t.label}
+            {t.count != null && (
+              <span
+                className={`tabular-nums rounded px-1 text-[11px] ${
+                  on ? "bg-selected text-accent-strong" : "bg-hover text-muted"
+                }`}
+              >
+                {t.count}
+              </span>
+            )}
+            {on && !vertical && (
+              <span className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-ink" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const panels = (
+    <div className={vertical ? "min-w-0 flex-1" : "px-6 py-6"}>
+      {tabs.map((t) => (
+        <div
+          key={t.id}
+          role="tabpanel"
+          id={`${idBase}-panel-${t.id}`}
+          aria-labelledby={`${idBase}-tab-${t.id}`}
+          hidden={t.id !== active}
+        >
+          {t.content}
+        </div>
+      ))}
+    </div>
+  );
+
+  if (vertical) {
+    return <div className="flex gap-6">{tablist}{panels}</div>;
+  }
   return (
     <>
-      <div
-        role="tablist"
-        aria-orientation="horizontal"
-        onKeyDown={onKeyDown}
-        className="flex h-11 items-center gap-1 overflow-x-auto border-b border-line px-5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {tabs.map((t) => {
-          const on = t.id === active;
-          return (
-            <button
-              key={t.id}
-              ref={(el) => {
-                btnRefs.current[t.id] = el;
-              }}
-              role="tab"
-              id={`${idBase}-tab-${t.id}`}
-              aria-selected={on}
-              aria-controls={`${idBase}-panel-${t.id}`}
-              tabIndex={on ? 0 : -1}
-              onClick={() => setActive(t.id)}
-              className={`relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] transition-colors ${
-                on ? "text-ink" : "text-muted hover:text-ink"
-              }`}
-            >
-              {t.label}
-              {t.count != null && (
-                <span
-                  className={`tabular-nums rounded px-1 text-[11px] ${
-                    on ? "bg-selected text-accent-strong" : "bg-hover text-muted"
-                  }`}
-                >
-                  {t.count}
-                </span>
-              )}
-              {on && (
-                <span className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-ink" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div className="px-6 py-6">
-        {tabs.map((t) => (
-          <div
-            key={t.id}
-            role="tabpanel"
-            id={`${idBase}-panel-${t.id}`}
-            aria-labelledby={`${idBase}-tab-${t.id}`}
-            hidden={t.id !== active}
-          >
-            {t.content}
-          </div>
-        ))}
-      </div>
+      {tablist}
+      {panels}
     </>
   );
 }

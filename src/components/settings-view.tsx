@@ -198,7 +198,7 @@ export function SettingsView({
   }
 
   return (
-    <div className="terra-fade mx-auto max-w-3xl px-10 pb-20 pt-9">
+    <div className="terra-fade mx-auto max-w-4xl px-10 pb-20 pt-9">
       <div className="eyebrow flex items-center justify-between">
         <span>Nº 10 · Settings</span>
         <span>Business defaults</span>
@@ -210,6 +210,7 @@ export function SettingsView({
 
       <Tabs
         idBase="settings"
+        orientation="vertical"
         tabs={[
           {
             id: "general",
