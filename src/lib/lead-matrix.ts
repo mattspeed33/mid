@@ -77,6 +77,35 @@ export function tierFromScore(score: number): LeadTier {
   return "C";
 }
 
+// A 4-level quality grade for the pipeline card — letters, not numbers. Used for
+// the overall fit and for each factor we surface on the tile.
+export type Grade = "A" | "B" | "C" | "D";
+
+export function gradeFromScore(score: number): Grade {
+  if (score >= 80) return "A";
+  if (score >= 65) return "B";
+  if (score >= 50) return "C";
+  return "D";
+}
+
+// The three factor grades shown on a lead card: vacancy fit, length of stay, and
+// tenant quality. null when that factor couldn't be scored (e.g. no dates yet).
+export function cardGrades(result: MatrixResult): {
+  vacancy: Grade | null;
+  stay: Grade | null;
+  tenant: Grade | null;
+} {
+  const grade = (key: MatrixFactorKey): Grade | null => {
+    const f = result.factors.find((x) => x.key === key);
+    return f ? gradeFromScore(f.score) : null;
+  };
+  return {
+    vacancy: grade("availability"),
+    stay: grade("stay"),
+    tenant: grade("tenant"),
+  };
+}
+
 // Pure port of nextFreeFrom (actions/reservations.ts): earliest date on/after
 // `fromDate` that this list of stays leaves the property free. Reservations need
 // not be pre-sorted. ISO YYYY-MM-DD compares lexicographically = chronologically.
