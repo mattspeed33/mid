@@ -11,7 +11,7 @@ type Item = { label: string; kind: string; glyph: string; href: string };
 const SCREENS: Item[] = [
   { label: "Home", kind: "Grow", glyph: "⌂", href: "/" },
   { label: "Pipeline", kind: "Grow", glyph: "▦", href: "/pipeline" },
-  { label: "Inbox", kind: "Grow", glyph: "✉", href: "/inbox" },
+  { label: "Replies", kind: "Grow", glyph: "✉", href: "/inbox" },
   { label: "Automations", kind: "Grow", glyph: "⚡", href: "/automations" },
   { label: "Reservations", kind: "Operate", glyph: "▣", href: "/reservations" },
   { label: "Calendar", kind: "Operate", glyph: "▤", href: "/calendar" },

@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { updateLeadConversation, startLeadConversation } from "@/actions/leads";
 import { renderTemplateForReservation } from "@/actions/email";
 import { Conversation, leadStatus } from "@/components/conversation";
-import { Badge } from "@/components/status";
+import { Badge, GradePill } from "@/components/status";
 import { leadAutonomy } from "@/lib/lead-format";
+import { gradeFromScore, type MatrixResult } from "@/lib/lead-matrix";
 import {
   type EmailTemplate,
   type Lead,
@@ -32,12 +33,14 @@ export function InboxView({
   reservations,
   templates,
   selected,
+  matches,
 }: {
   conversations: Lead[];
   properties: Property[];
   reservations: Reservation[];
   templates: EmailTemplate[];
   selected: { lead: Lead; messages: LeadMessage[] } | null;
+  matches: Record<string, MatrixResult>;
 }) {
   const router = useRouter();
   const [composing, setComposing] = useState(false);
@@ -85,20 +88,24 @@ export function InboxView({
       <section className="flex w-[380px] shrink-0 flex-col border-r border-line">
         <header className="px-[22px] pb-3.5 pt-[22px]">
           <div className="eyebrow flex items-center justify-between">
-            <span>Nº 03 · Inbox</span>
+            <span>Nº 03 · Replies</span>
             <span>{open} OPEN</span>
           </div>
           <div className="mt-2.5 flex items-center justify-between">
-            <h1 className="font-serif text-[27px] font-semibold">Inbox</h1>
+            <h1 className="font-serif text-[27px] font-semibold">Replies</h1>
             <button onClick={() => setComposing(true)} className="btn btn-primary">
               New email
             </button>
           </div>
+          <p className="mt-1.5 text-[12px] leading-snug text-faint">
+            Your pipeline leads as a reply queue — unread first. Same conversations,
+            the reply-now lens.
+          </p>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-[5px] overflow-y-auto px-3 pb-4">
           {conversations.length === 0 ? (
             <p className="px-4 py-8 text-center text-[13px] text-muted">
-              No conversations yet.
+              Nothing waiting on you — the AI has the replies handled.
             </p>
           ) : (
             conversations.map((c) => {
@@ -156,8 +163,10 @@ export function InboxView({
                     </span>
                     {(() => {
                       const a = leadAutonomy(c);
+                      const m = matches[c.id];
                       return (
-                        <span className="ml-auto shrink-0">
+                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                          {m && <GradePill grade={gradeFromScore(m.overall)} label="Fit" />}
                           <Badge tone={a.tone}>{a.label}</Badge>
                         </span>
                       );
@@ -198,7 +207,7 @@ export function InboxView({
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[14px] text-muted">
             <p className="font-serif text-[19px] text-ink/80">
-              Select a conversation.
+              Pick a reply to handle.
             </p>
             <button onClick={() => setComposing(true)} className="btn btn-secondary">
               Compose a new email

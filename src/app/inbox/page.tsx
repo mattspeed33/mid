@@ -6,6 +6,7 @@ import {
 import { listProperties } from "@/actions/properties";
 import { listReservations } from "@/actions/reservations";
 import { listTemplates } from "@/actions/templates";
+import { matchLeads } from "@/actions/lead-match";
 import { InboxView } from "@/components/inbox-view";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,10 @@ export default async function InboxPage({
   // Opening a conversation clears its unread flag (and refreshes the sidebar badge).
   if (selected) await markLeadRead(c!);
 
+  // Same fit signal as the pipeline — Replies is a lens over those leads, so the
+  // rows carry the same grade, not a different vocabulary.
+  const matches = await matchLeads(conversations);
+
   return (
     <InboxView
       conversations={conversations}
@@ -34,6 +39,7 @@ export default async function InboxPage({
       reservations={reservations}
       templates={templates}
       selected={selected}
+      matches={matches}
     />
   );
 }

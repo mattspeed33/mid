@@ -49,3 +49,24 @@ To learn more, including how to opt-out from the telemetry program, visit: https
 ✓ Compiled in 28ms
 ✓ Compiled in 77ms
  GET /sign-in 200 in 83ms (next.js: 13ms, proxy.ts: 11ms, application-code: 59ms)
+✓ Compiled in 80ms
+✓ Compiled in 29ms
+✓ Compiled in 26ms
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 1504ms (next.js: 15ms, proxy.ts: 838ms, application-code: 652ms)
+✓ Compiled in 110ms
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 875ms (next.js: 166ms, proxy.ts: 180ms, application-code: 530ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 462ms (next.js: 2ms, proxy.ts: 125ms, application-code: 334ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 215ms (next.js: 3ms, proxy.ts: 8ms, application-code: 204ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 373ms (next.js: 3ms, proxy.ts: 10ms, application-code: 360ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 275ms (next.js: 2ms, proxy.ts: 6ms, application-code: 268ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 241ms (next.js: 4ms, proxy.ts: 7ms, application-code: 230ms)
+✓ Compiled in 26ms
+✓ Compiled in 26ms
+✓ Compiled in 23ms
+✓ Compiled in 45ms
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 731ms (next.js: 138ms, proxy.ts: 155ms, application-code: 437ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 303ms (next.js: 1708µs, proxy.ts: 6ms, application-code: 296ms)
+✓ Compiled in 22ms
+✓ Compiled in 24ms
+✓ Compiled in 24ms
+ GET /sign-in 200 in 216ms (next.js: 24ms, proxy.ts: 5ms, application-code: 187ms)

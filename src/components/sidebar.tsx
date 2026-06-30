@@ -29,7 +29,7 @@ const NAV_GROUPS: {
     items: [
       { href: "/", label: "Home", icon: HomeIcon, exact: true },
       { href: "/pipeline", label: "Pipeline", icon: PipelineIcon },
-      { href: "/inbox", label: "Inbox", icon: InboxIcon },
+      { href: "/inbox", label: "Replies", icon: InboxIcon },
       { href: "/automations", label: "Automations", icon: AutomationsIcon },
     ],
   },
