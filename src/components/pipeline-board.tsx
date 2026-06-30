@@ -4,15 +4,10 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LeadCard } from "@/components/lead-card";
-import { Badge } from "@/components/status";
-import {
-  desiredRange,
-  leadAiStatus,
-  leadEngagement,
-  tierTone,
-} from "@/lib/lead-format";
+import { Badge, GradePill } from "@/components/status";
+import { desiredRange, leadAiStatus, leadEngagement } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
-import type { MatrixResult } from "@/lib/lead-matrix";
+import { gradeFromScore, type MatrixResult } from "@/lib/lead-matrix";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -170,9 +165,7 @@ function PipelineList({
               </td>
               <td className="px-4 py-2">
                 {matches[l.id] ? (
-                  <Badge tone={tierTone(matches[l.id].tier)}>
-                    {matches[l.id].overall}
-                  </Badge>
+                  <GradePill grade={gradeFromScore(matches[l.id].overall)} />
                 ) : (
                   <span className="text-faint">—</span>
                 )}

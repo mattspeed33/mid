@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listLeads, listArchivedLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { matchLeads } from "@/actions/lead-match";
+import { gradeFromScore } from "@/lib/lead-matrix";
 import { getSettings } from "@/actions/settings";
 import { PageHeader } from "@/components/page-header";
 import { PipelineBoard } from "@/components/pipeline-board";
@@ -34,7 +35,9 @@ export default async function PipelinePage({
   const matches = await matchLeads(leads);
 
   const active = leads.filter((l) => l.stage !== "lost");
-  const aTier = active.filter((l) => matches[l.id]?.tier === "A").length;
+  const aTier = active.filter(
+    (l) => matches[l.id] && gradeFromScore(matches[l.id].overall) === "A",
+  ).length;
 
   return (
     <div className="mx-auto max-w-[1400px] px-8 py-8">

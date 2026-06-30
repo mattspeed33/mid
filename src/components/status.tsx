@@ -114,3 +114,34 @@ export function Badge({
     </span>
   );
 }
+
+/* ---------- A–D quality grade ---------- */
+
+// Warm-palette tints for the lead-fit grades (green = A → terracotta = D), plus a
+// muted "not scored" swatch. Shared by the pipeline card, list, and lead detail.
+export const GRADE_COLOR: Record<"A" | "B" | "C" | "D", { bg: string; fg: string }> = {
+  A: { bg: "#E4EFDF", fg: "#4F6B4A" },
+  B: { bg: "#EEF0DF", fg: "#6F7A3F" },
+  C: { bg: "#F6E7D3", fg: "#9C6B22" },
+  D: { bg: "#FBE0D6", fg: "#C24A20" },
+};
+export const NO_GRADE = { bg: "#EEECE6", fg: "#9B9A95" };
+
+// An inline "label grade" pill, e.g. "Fit A" / "Vacancy B".
+export function GradePill({
+  grade,
+  label,
+}: {
+  grade: "A" | "B" | "C" | "D" | null;
+  label?: string;
+}) {
+  const c = grade ? GRADE_COLOR[grade] : NO_GRADE;
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold"
+      style={{ backgroundColor: c.bg, color: c.fg }}
+    >
+      {label ? `${label} ${grade ?? "—"}` : (grade ?? "—")}
+    </span>
+  );
+}

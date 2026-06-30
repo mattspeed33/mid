@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/status";
-import { desiredRange, tierTone } from "@/lib/lead-format";
+import { Badge, GradePill } from "@/components/status";
+import { desiredRange } from "@/lib/lead-format";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { htmlToText } from "@/lib/email-text";
 import {
@@ -17,7 +17,7 @@ import {
   resolveAttention,
 } from "@/actions/conversation";
 import { Conversation } from "@/components/conversation";
-import type { MatrixResult } from "@/lib/lead-matrix";
+import { gradeFromScore, type MatrixResult } from "@/lib/lead-matrix";
 import {
   LEAD_STAGES,
   LEAD_STAGE_LABELS,
@@ -79,11 +79,7 @@ export function LeadDetail({
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {lead.guest_name || "Unknown guest"}
           </h1>
-          {match && (
-            <Badge tone={tierTone(match.tier)}>
-              Fit {match.overall}/100 · {match.tier}
-            </Badge>
-          )}
+          {match && <GradePill grade={gradeFromScore(match.overall)} label="Fit" />}
         </div>
 
         {/* AI-idle banner (auto-outreach off for this lead) */}
@@ -365,9 +361,7 @@ function FitMatrix({ match }: { match: MatrixResult }) {
     <section className="card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-[13px] font-semibold text-ink">Fit matrix</h2>
-        <Badge tone={tierTone(match.tier)}>
-          Fit {match.overall}/100 · {match.tier}
-        </Badge>
+        <GradePill grade={gradeFromScore(match.overall)} label="Fit" />
       </div>
       {match.propertyName && (
         <p className="mb-3 text-[12px] text-muted">
@@ -388,7 +382,7 @@ function FitMatrix({ match }: { match: MatrixResult }) {
           <div key={f.key}>
             <div className="flex items-center justify-between text-[12px]">
               <span className="font-medium text-ink">{f.label}</span>
-              <span className="tabular-nums text-muted">{f.score}</span>
+              <GradePill grade={gradeFromScore(f.score)} />
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-app">
               <div

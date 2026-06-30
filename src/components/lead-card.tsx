@@ -3,17 +3,41 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/status";
-import {
-  desiredRange,
-  leadAiStatus,
-  leadEngagement,
-  tierTone,
-} from "@/lib/lead-format";
+import { Badge, GRADE_COLOR, GradePill, NO_GRADE } from "@/components/status";
+import { desiredRange, leadAiStatus, leadEngagement } from "@/lib/lead-format";
 import { moveLeadStage } from "@/actions/leads";
 import { engageLead } from "@/actions/conversation";
-import type { MatrixResult } from "@/lib/lead-matrix";
+import {
+  cardGrades,
+  gradeFromScore,
+  type Grade,
+  type MatrixResult,
+} from "@/lib/lead-matrix";
 import { LEAD_STAGES, LEAD_STAGE_LABELS, type Lead } from "@/lib/types";
+
+// One labelled grade cell in the on-card breakdown (Vacancy / Stay / Tenant).
+function GradeCell({ label, grade }: { label: string; grade: Grade | null }) {
+  const c = grade ? GRADE_COLOR[grade] : NO_GRADE;
+  return (
+    <div
+      className="flex flex-col items-center gap-0.5 rounded-md py-1"
+      style={{ background: c.bg }}
+    >
+      <span
+        className="text-[9px] font-semibold uppercase tracking-wide"
+        style={{ color: c.fg, opacity: 0.85 }}
+      >
+        {label}
+      </span>
+      <span
+        className="text-[15px] font-bold leading-none"
+        style={{ color: c.fg }}
+      >
+        {grade ?? "—"}
+      </span>
+    </div>
+  );
+}
 
 export function LeadCard({
   lead,
@@ -29,6 +53,8 @@ export function LeadCard({
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
   const status = leadAiStatus(lead);
   const engagement = leadEngagement(lead);
+  const grades = match ? cardGrades(match) : null;
+  const overallGrade = match ? gradeFromScore(match.overall) : null;
 
   function changeStage(stage: string) {
     start(async () => {
@@ -58,8 +84,10 @@ export function LeadCard({
         >
           {lead.guest_name || "Unknown guest"}
         </Link>
-        {match && (
-          <Badge tone={tierTone(match.tier)}>Fit {match.overall}</Badge>
+        {overallGrade && (
+          <span className="shrink-0">
+            <GradePill grade={overallGrade} label="Fit" />
+          </span>
         )}
       </div>
 
@@ -75,6 +103,15 @@ export function LeadCard({
       )}
       {range && (
         <div className="mt-0.5 text-[12px] tabular-nums text-faint">{range}</div>
+      )}
+
+      {/* The three tracked elements, graded A–D, at a glance. */}
+      {grades && (
+        <div className="mt-2 grid grid-cols-3 gap-1">
+          <GradeCell label="Vacancy" grade={grades.vacancy} />
+          <GradeCell label="Stay" grade={grades.stay} />
+          <GradeCell label="Tenant" grade={grades.tenant} />
+        </div>
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
