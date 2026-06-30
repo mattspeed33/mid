@@ -70,3 +70,34 @@ To learn more, including how to opt-out from the telemetry program, visit: https
 ✓ Compiled in 24ms
 ✓ Compiled in 24ms
  GET /sign-in 200 in 216ms (next.js: 24ms, proxy.ts: 5ms, application-code: 187ms)
+ POST /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 301ms (next.js: 13ms, proxy.ts: 28ms, application-code: 260ms)
+  └─ ƒ refreshInbox() in 227ms src/actions/inbox.ts
+[browser] Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview (https://sweet-pheasant-60.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js:12:6092)
+ POST /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 153ms (next.js: 3ms, proxy.ts: 7ms, application-code: 143ms)
+  └─ ƒ unreadConversationCount() in 137ms src/actions/inbox.ts
+ POST /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 118ms (next.js: 7ms, proxy.ts: 21ms, application-code: 89ms)
+  └─ ƒ refreshInbox() in 81ms src/actions/inbox.ts
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 979ms (next.js: 4ms, proxy.ts: 13ms, application-code: 962ms)
+ POST /pipeline 200 in 159ms (next.js: 1709µs, proxy.ts: 5ms, application-code: 152ms)
+  └─ ƒ unreadConversationCount() in 146ms src/actions/inbox.ts
+ GET /pipeline 200 in 473ms (next.js: 58ms, proxy.ts: 11ms, application-code: 404ms)
+ POST /leads/28bfe89d-640d-4671-8337-6d3421de3121 200 in 174ms (next.js: 6ms, proxy.ts: 10ms, application-code: 158ms)
+  └─ ƒ unreadConversationCount() in 149ms src/actions/inbox.ts
+ GET /leads/28bfe89d-640d-4671-8337-6d3421de3121 200 in 1841ms (next.js: 1328ms, proxy.ts: 10ms, application-code: 504ms)
+ POST /inbox 200 in 167ms (next.js: 1770µs, proxy.ts: 7ms, application-code: 158ms)
+  └─ ƒ unreadConversationCount() in 152ms src/actions/inbox.ts
+ GET /inbox 200 in 487ms (next.js: 4ms, proxy.ts: 16ms, application-code: 467ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 1074ms (next.js: 4ms, proxy.ts: 9ms, application-code: 1061ms)
+ GET /inbox?c=28bfe89d-640d-4671-8337-6d3421de3121 200 in 591ms (next.js: 3ms, proxy.ts: 8ms, application-code: 580ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 631ms (next.js: 2ms, proxy.ts: 6ms, application-code: 622ms)
+ GET /inbox?c=0a630aa7-196c-4da4-a9de-cddc3138b44e 200 in 539ms (next.js: 1769µs, proxy.ts: 5ms, application-code: 532ms)
+ GET /inbox?c=28bfe89d-640d-4671-8337-6d3421de3121 200 in 549ms (next.js: 4ms, proxy.ts: 8ms, application-code: 537ms)
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 531ms (next.js: 3ms, proxy.ts: 7ms, application-code: 521ms)
+✓ Compiled in 45ms
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 801ms (next.js: 7ms, proxy.ts: 320ms, application-code: 473ms)
+✓ Compiled in 24ms
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 245ms (next.js: 3ms, proxy.ts: 7ms, application-code: 235ms)
+ POST /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 176ms (next.js: 4ms, proxy.ts: 7ms, application-code: 164ms)
+  └─ ƒ refreshInbox() in 153ms src/actions/inbox.ts
+✓ Compiled in 157ms
+ GET /inbox?c=aebac3d8-3116-4a94-9089-a87acc8ac490 200 in 284ms (next.js: 5ms, proxy.ts: 7ms, application-code: 272ms)

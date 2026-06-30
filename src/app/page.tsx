@@ -23,8 +23,14 @@ export default async function HomePage() {
 
   const active = leads.filter((l) => l.stage !== "lost");
   const attention = active.filter((l) => l.needs_attention);
-  const stageCounts: Record<string, number> = {};
-  for (const l of active) stageCounts[l.stage] = (stageCounts[l.stage] ?? 0) + 1;
+  // The one money figure above the fold: monthly rent in play across the active
+  // pipeline (each active lead's matched property). Derived from data already
+  // loaded — no extra query. Unassigned leads contribute nothing.
+  const propRent = new Map(properties.map((p) => [p.id, p.monthly_rent ?? 0]));
+  const pipelineValue = active.reduce(
+    (sum, l) => sum + (l.property_id ? propRent.get(l.property_id) ?? 0 : 0),
+    0,
+  );
 
   // First-run activation — real account state drives each step.
   const onboarding: OnboardingStep[] = [
@@ -58,7 +64,7 @@ export default async function HomePage() {
       metrics={metrics}
       activity={activity}
       attention={attention}
-      stageCounts={stageCounts}
+      pipelineValue={pipelineValue}
       activeCount={active.length}
       hasLeads={leads.length > 0}
       onboarding={onboarding}
