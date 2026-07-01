@@ -9,6 +9,7 @@ import {
 } from "@/actions/leases";
 import { EMAIL_VARIABLES, SAMPLE_CONTEXT, renderTemplate } from "@/lib/email-vars";
 import { RecordToast } from "@/components/record-view";
+import { MedianBar, MedianDivider } from "@/components/median-bar";
 
 const EMPTY_INTAKE: LeaseIntake = {
   state: null,
@@ -28,7 +29,7 @@ const EMPTY_INTAKE: LeaseIntake = {
 };
 
 const INPUT =
-  "w-full rounded-md border border-line bg-app px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-accent";
+  "w-full rounded-[10px] border border-line-strong bg-app px-3 py-2 text-[13px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:shadow-[0_0_0_3px_rgba(255,106,61,0.10)]";
 
 export function LeaseComposer({
   leaseBody,
@@ -53,6 +54,7 @@ export function LeaseComposer({
   const [fileName, setFileName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const editorTextRef = useRef<HTMLTextAreaElement>(null);
 
   function set<K extends keyof LeaseIntake>(key: K, value: LeaseIntake[K]) {
     setIntake((s) => ({ ...s, [key]: value }));
@@ -64,6 +66,27 @@ export function LeaseComposer({
     requestAnimationFrame(() =>
       editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
     );
+  }
+
+  // Insert a {token} at the editor cursor (recognition over recall).
+  function insertToken(token: string) {
+    const tag = `{${token}}`;
+    const ta = editorTextRef.current;
+    if (!ta) {
+      setDraft((d) => d + tag);
+      setSaved(false);
+      return;
+    }
+    const s = ta.selectionStart ?? draft.length;
+    const e = ta.selectionEnd ?? draft.length;
+    const next = draft.slice(0, s) + tag + draft.slice(e);
+    setDraft(next);
+    setSaved(false);
+    requestAnimationFrame(() => {
+      ta.focus();
+      const pos = s + tag.length;
+      ta.setSelectionRange(pos, pos);
+    });
   }
 
   function generate() {
@@ -114,16 +137,23 @@ export function LeaseComposer({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Disclaimer */}
-      <div className="rounded-md border border-line bg-app px-3 py-2.5 text-[12px] leading-relaxed text-muted">
-        <span className="font-semibold text-ink">A starting point, not legal advice.</span>{" "}
-        AI drafts a lease from your answers (or your uploaded lease). Review it, edit
-        anything, and check your state and local laws before using it.
+    <div className="max-w-2xl space-y-6">
+      {/* Disclaimer — quiet but legible, tied to the brand with a median bar */}
+      <div className="flex items-start gap-2.5 rounded-[10px] bg-surface-2 px-3.5 py-3 text-[12.5px] leading-relaxed">
+        <MedianBar variant="marker" className="mt-0.5" />
+        <p className="text-muted">
+          <span className="font-semibold text-ink">A starting point, not legal advice.</span>{" "}
+          AI drafts a lease from your answers — or your own uploaded one. Review it, edit
+          anything, and check your state and local laws before you use it.
+        </p>
       </div>
 
-      {/* On-ramp switch */}
-      <div className="flex gap-1 rounded-md border border-line bg-app p-1 text-[13px]">
+      {/* On-ramp switch — segmented rail on the chip surface */}
+      <div
+        role="tablist"
+        aria-label="Lease source"
+        className="flex gap-1 rounded-[10px] border border-line bg-surface-2 p-1"
+      >
         {[
           { id: "generate" as const, label: "Generate with AI" },
           { id: "upload" as const, label: "Upload your own" },
@@ -132,8 +162,10 @@ export function LeaseComposer({
           return (
             <button
               key={t.id}
+              role="tab"
+              aria-selected={on}
               onClick={() => setMode(t.id)}
-              className="flex-1 rounded px-3 py-1.5 font-medium transition-colors"
+              className="flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors"
               style={{
                 background: on ? "var(--color-surface)" : "transparent",
                 color: on ? "var(--color-ink)" : "var(--color-muted)",
@@ -147,228 +179,272 @@ export function LeaseComposer({
       </div>
 
       {mode === "generate" ? (
-        <div className="card space-y-3 p-4">
-          <p className="text-[12px] text-muted">
+        <div className="card space-y-7 p-5">
+          <p className="text-[12.5px] leading-relaxed text-muted">
             Answer what applies — your company name and each reservation&apos;s details fill
-            in automatically. Blank fields are skipped.
+            in automatically. Blank fields are skipped. You&apos;ll review and edit the draft
+            before it&apos;s saved.
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="State of operation">
-              <select
-                value={intake.state ?? ""}
-                onChange={(e) => set("state", e.target.value || null)}
-                className={INPUT}
-              >
-                <option value="">Select a state…</option>
-                {US_STATES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Occupancy / guest limit">
-              <input
-                value={intake.occupancyLimit ?? ""}
-                onChange={(e) => set("occupancyLimit", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. Max 4 occupants; no overnight guests over 14 days"
-              />
-            </Field>
-          </div>
 
-          <Field label="Furnishings included">
-            <textarea
-              value={intake.furnishings ?? ""}
-              onChange={(e) => set("furnishings", e.target.value || null)}
-              rows={2}
-              className={`${INPUT} resize-y`}
-              placeholder="Fully furnished — beds & linens, sofa, dining set, fully equipped kitchen, washer/dryer, smart TV…"
-            />
-          </Field>
+          {/* ---- Property & furnishings ---- */}
+          <Group label="Property & furnishings">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="State of operation">
+                <select
+                  value={intake.state ?? ""}
+                  onChange={(e) => set("state", e.target.value || null)}
+                  className={INPUT}
+                >
+                  <option value="">Select a state…</option>
+                  {US_STATES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Occupancy / guest limit">
+                <input
+                  value={intake.occupancyLimit ?? ""}
+                  onChange={(e) => set("occupancyLimit", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="Max 4 guests; no overnight visitors 14+ days"
+                />
+              </Field>
+            </div>
+            <Field label="Furnishings included">
+              <textarea
+                value={intake.furnishings ?? ""}
+                onChange={(e) => set("furnishings", e.target.value || null)}
+                rows={2}
+                className={`${INPUT} resize-y`}
+                placeholder="Beds & linens, sofa, dining set, fully equipped kitchen, washer/dryer, smart TV…"
+              />
+            </Field>
+          </Group>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <YesNo
-              label="Pets allowed?"
-              value={intake.petsAllowed}
-              onChange={(v) => set("petsAllowed", v)}
-            />
-            <YesNo
-              label="Smoking allowed?"
-              value={intake.smokingAllowed}
-              onChange={(v) => set("smokingAllowed", v)}
-            />
-          </div>
+          <MedianDivider />
 
-          {intake.petsAllowed && (
-            <Field label="Pet policy">
-              <input
-                value={intake.petPolicy ?? ""}
-                onChange={(e) => set("petPolicy", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. Up to 2 dogs under 40lb; pet fee applies; no cats"
+          {/* ---- House rules ---- */}
+          <Group label="House rules">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <YesNo
+                label="Pets?"
+                value={intake.petsAllowed}
+                onChange={(v) => set("petsAllowed", v)}
+              />
+              <YesNo
+                label="Smoking?"
+                value={intake.smokingAllowed}
+                onChange={(v) => set("smokingAllowed", v)}
+              />
+              <YesNo
+                label="Subletting?"
+                value={intake.subletting}
+                onChange={(v) => set("subletting", v)}
+              />
+            </div>
+            {intake.petsAllowed && (
+              <Field label="Pet policy">
+                <input
+                  value={intake.petPolicy ?? ""}
+                  onChange={(e) => set("petPolicy", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="Up to 2 dogs under 40lb; pet fee applies; no cats"
+                />
+              </Field>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Quiet hours">
+                <input
+                  value={intake.quietHours ?? ""}
+                  onChange={(e) => set("quietHours", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="10pm–8am"
+                />
+              </Field>
+              <Field label="Noise / nuisance rules">
+                <input
+                  value={intake.noiseRules ?? ""}
+                  onChange={(e) => set("noiseRules", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="No parties or amplified music"
+                />
+              </Field>
+            </div>
+            <Field label="Additional house rules">
+              <textarea
+                value={intake.additionalRules ?? ""}
+                onChange={(e) => set("additionalRules", e.target.value || null)}
+                rows={2}
+                className={`${INPUT} resize-y`}
+                placeholder="Anything else guests must follow — parking, trash, keys…"
               />
             </Field>
-          )}
+          </Group>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Quiet hours">
-              <input
-                value={intake.quietHours ?? ""}
-                onChange={(e) => set("quietHours", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. 10pm–8am"
-              />
-            </Field>
-            <Field label="Noise / nuisance rules">
-              <input
-                value={intake.noiseRules ?? ""}
-                onChange={(e) => set("noiseRules", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. No parties or amplified music"
-              />
-            </Field>
-            <Field label="Security deposit">
-              <input
-                value={intake.securityDeposit ?? ""}
-                onChange={(e) => set("securityDeposit", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. One month's rent, refundable within 30 days"
-              />
-            </Field>
-            <Field label="Late-payment fee">
-              <input
-                value={intake.lateFee ?? ""}
-                onChange={(e) => set("lateFee", e.target.value || null)}
-                className={INPUT}
-                placeholder="e.g. $50 after a 3-day grace period"
-              />
-            </Field>
+          <MedianDivider />
+
+          {/* ---- Deposit & terms ---- */}
+          <Group label="Deposit & terms">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Security deposit">
+                <input
+                  value={intake.securityDeposit ?? ""}
+                  onChange={(e) => set("securityDeposit", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="One month's rent, refundable in 30 days"
+                />
+              </Field>
+              <Field label="Late-payment fee">
+                <input
+                  value={intake.lateFee ?? ""}
+                  onChange={(e) => set("lateFee", e.target.value || null)}
+                  className={INPUT}
+                  placeholder="$50 after a 3-day grace period"
+                />
+              </Field>
+            </div>
             <Field label="Cancellation / early termination">
               <input
                 value={intake.cancellation ?? ""}
                 onChange={(e) => set("cancellation", e.target.value || null)}
                 className={INPUT}
-                placeholder="e.g. 30 days' notice; deposit forfeited"
+                placeholder="30 days' notice; deposit forfeited"
               />
             </Field>
-            <YesNo
-              label="Subletting allowed?"
-              value={intake.subletting}
-              onChange={(v) => set("subletting", v)}
-            />
+            <Field label="Extra legal stipulations" optional>
+              <textarea
+                value={intake.legalStipulations ?? ""}
+                onChange={(e) => set("legalStipulations", e.target.value || null)}
+                rows={2}
+                className={`${INPUT} resize-y`}
+                placeholder="Specific clauses or notices you want included."
+              />
+            </Field>
+          </Group>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-4">
+            <button
+              onClick={generate}
+              disabled={pending}
+              className="btn btn-accent disabled:opacity-50"
+            >
+              {busy === "generate" ? "Drafting…" : "Generate lease template"}
+            </button>
+            <span className="text-[12px] text-faint">Fills the editor below — nothing saves yet.</span>
           </div>
-
-          <Field label="Additional house rules">
-            <textarea
-              value={intake.additionalRules ?? ""}
-              onChange={(e) => set("additionalRules", e.target.value || null)}
-              rows={2}
-              className={`${INPUT} resize-y`}
-              placeholder="Anything else guests must follow — parking, trash, keys, etc."
-            />
-          </Field>
-          <Field label="Extra legal stipulations (optional)">
-            <textarea
-              value={intake.legalStipulations ?? ""}
-              onChange={(e) => set("legalStipulations", e.target.value || null)}
-              rows={2}
-              className={`${INPUT} resize-y`}
-              placeholder="Specific clauses or notices you want included."
-            />
-          </Field>
-
-          <button
-            onClick={generate}
-            disabled={pending}
-            className="btn btn-accent disabled:opacity-50"
-          >
-            {busy === "generate" ? "Drafting…" : "Generate lease template"}
-          </button>
         </div>
       ) : (
-        <div className="card space-y-3 p-4">
-          <p className="text-[12px] text-muted">
-            Upload your existing lease (PDF) or paste its text. AI keeps your wording and
-            inserts the <code className="text-ink">{"{variables}"}</code> where the tenant,
-            dates, rent, and address belong.
+        <div className="card space-y-4 p-5">
+          <p className="text-[12.5px] leading-relaxed text-muted">
+            Upload your existing lease (PDF) or paste its text. AI keeps your exact wording
+            and inserts the <Token>{"{variables}"}</Token> where the tenant, dates, rent, and
+            address belong.
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <Group label="Your lease">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="btn btn-secondary"
+              >
+                Choose PDF
+              </button>
+              <span className="text-[12.5px] text-muted">
+                {fileName ?? "No file chosen"}
+              </span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/pdf"
+                className="hidden"
+                onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
+              />
+            </div>
+            <Field label="…or paste your lease text">
+              <textarea
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                rows={7}
+                className={`${INPUT} resize-y font-mono leading-relaxed`}
+                placeholder="Paste the full text of your lease here…"
+              />
+            </Field>
+          </Group>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-4">
             <button
-              onClick={() => fileRef.current?.click()}
-              className="btn btn-secondary"
+              onClick={convert}
+              disabled={pending}
+              className="btn btn-accent disabled:opacity-50"
             >
-              Choose PDF
+              {busy === "convert" ? "Converting…" : "Convert to template"}
             </button>
-            <span className="text-[12px] text-muted">
-              {fileName ?? "No file chosen"}
-            </span>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/pdf"
-              className="hidden"
-              onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
-            />
+            <span className="text-[12px] text-faint">Fills the editor below — nothing saves yet.</span>
           </div>
-          <Field label="…or paste your lease text">
-            <textarea
-              value={pasted}
-              onChange={(e) => setPasted(e.target.value)}
-              rows={6}
-              className={`${INPUT} resize-y font-mono`}
-              placeholder="Paste the full text of your lease here…"
-            />
-          </Field>
-          <button
-            onClick={convert}
-            disabled={pending}
-            className="btn btn-accent disabled:opacity-50"
-          >
-            {busy === "convert" ? "Converting…" : "Convert to template"}
-          </button>
         </div>
       )}
 
+      <MedianDivider className="!my-2" />
+
       {/* Canonical template editor */}
-      <div ref={editorRef} className="card space-y-2 p-4">
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] font-semibold text-ink">Lease template</span>
-          {!saved && <span className="text-[12px] text-faint">Unsaved changes</span>}
+      <div ref={editorRef} className="card space-y-4 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <MedianBar variant="marker" />
+            <span className="eyebrow">Lease template</span>
+          </div>
+          {!saved && (
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-expense">
+              Unsaved
+            </span>
+          )}
         </div>
-        <p className="text-[12px] text-muted">
-          The agreement guests sign. Edit freely — <code className="text-ink">{"{variables}"}</code>{" "}
-          fill from each reservation when you generate its lease.
+        <p className="text-[12.5px] leading-relaxed text-muted">
+          The agreement guests sign. Edit freely — <Token>{"{variables}"}</Token> fill from
+          each reservation when you generate its lease.
         </p>
         <textarea
+          ref={editorTextRef}
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
             setSaved(false);
           }}
           rows={16}
-          className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 font-mono text-[12px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
+          spellCheck={false}
+          className="w-full resize-y rounded-[10px] border border-line-strong bg-app px-3.5 py-3 font-mono text-[12.5px] leading-relaxed text-ink outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_3px_rgba(255,106,61,0.10)]"
         />
-        <div className="flex items-center gap-2">
+
+        {/* Variables — scannable, click-to-insert chips (no more comma wall) */}
+        <div>
+          <span className="eyebrow">Insert a variable</span>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {EMAIL_VARIABLES.map((v) => (
+              <button
+                key={v.token}
+                type="button"
+                title={`Insert {${v.token}} — ${v.label}`}
+                onClick={() => insertToken(v.token)}
+                className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-ink"
+                style={{ fontFamily: "var(--font-mono-label)" }}
+              >
+                {`{${v.token}}`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 border-t border-line pt-4">
           <button
             onClick={save}
             disabled={saved || pending}
             className="btn btn-primary disabled:opacity-50"
           >
-            {busy === "save" ? "Saving…" : "Save template"}
+            {busy === "save" ? "Saving…" : saved ? "Saved" : "Save template"}
           </button>
         </div>
-        <p className="text-[12px] text-muted">
-          Variables: {EMAIL_VARIABLES.map((v) => `{${v.token}}`).join(", ")}
-        </p>
-        <details className="[&_summary]:cursor-pointer">
-          <summary className="text-[12px] text-muted hover:text-ink">
-            Preview with sample data
-          </summary>
-          <pre className="card mt-2 max-h-80 overflow-auto whitespace-pre-wrap p-4 font-sans text-[12px] leading-relaxed text-ink">
-            {renderTemplate(draft, SAMPLE_CONTEXT)}
-          </pre>
-        </details>
+
+        <PreviewInset text={renderTemplate(draft, SAMPLE_CONTEXT)} />
       </div>
 
       <RecordToast message={toast} onDismiss={() => setToast(null)} />
@@ -376,7 +452,10 @@ export function LeaseComposer({
   );
 }
 
-function Field({
+/* ---------- small building blocks ---------- */
+
+// A labelled questionnaire group: median-bar eyebrow header + fields.
+function Group({
   label,
   children,
 }: {
@@ -384,10 +463,45 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-2">
+        <MedianBar variant="marker" />
+        <span className="eyebrow">{label}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Field({
+  label,
+  optional,
+  children,
+}: {
+  label: string;
+  optional?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
     <label className="block">
-      <span className="mb-1 block text-[12px] font-medium text-muted">{label}</span>
+      <span className="mb-1.5 block text-[12.5px] font-medium text-ink">
+        {label}
+        {optional && <span className="ml-1 font-normal text-faint">optional</span>}
+      </span>
       {children}
     </label>
+  );
+}
+
+// Inline {token} styling — matches the variable chips' mono treatment.
+function Token({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      className="rounded bg-surface-2 px-1 py-px text-[0.92em] text-ink"
+      style={{ fontFamily: "var(--font-mono-label)" }}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -401,22 +515,26 @@ function YesNo({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div>
-      <span className="mb-1 block text-[12px] font-medium text-muted">{label}</span>
-      <div className="flex overflow-hidden rounded-md border border-line-strong text-[13px]">
+    <div role="group" aria-label={label}>
+      <span className="mb-1.5 block text-[12.5px] font-medium text-ink">{label}</span>
+      <div className="flex overflow-hidden rounded-[10px] border border-line-strong text-[13px]">
         {[
           { label: "Yes", v: true },
           { label: "No", v: false },
-        ].map((opt) => {
+        ].map((opt, i) => {
           const on = value === opt.v;
           return (
             <button
               key={opt.label}
               type="button"
+              aria-pressed={on}
               onClick={() => onChange(opt.v)}
-              className="flex-1 px-3 py-1.5 font-medium transition-colors"
+              className={`flex-1 px-3 py-2 font-medium transition-colors ${
+                i === 0 ? "border-r border-line-strong" : ""
+              }`}
               style={{
-                background: on ? "var(--color-accent)" : "var(--color-surface)",
+                // Ink-filled selection keeps median-orange reserved for the primary action.
+                background: on ? "var(--color-ink)" : "var(--color-surface)",
                 color: on ? "#fff" : "var(--color-muted)",
               }}
             >
@@ -425,6 +543,27 @@ function YesNo({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+// Sample-data preview, revealed inline. Inset paper surface — never a nested card.
+function PreviewInset({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="text-[12px] text-muted transition-colors hover:text-ink"
+      >
+        {open ? "Hide preview" : "Preview with sample data"}
+      </button>
+      {open && (
+        <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-[10px] border border-line bg-work p-4 font-sans text-[12.5px] leading-relaxed text-ink">
+          {text}
+        </pre>
+      )}
     </div>
   );
 }
