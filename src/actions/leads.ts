@@ -777,7 +777,15 @@ async function ingestHousingRequest(
   // Regex fallback when the AI is down — the parser can still recover the lead's
   // direct (non-FF) email, name, and message so the lead isn't blank/unreachable.
   const fb = lead ? null : parseFurnishedFinderEmail(msg.body, msg.subject);
-  const email = (lead?.email ?? fb?.guestEmail)?.trim().toLowerCase() || null;
+  const rawEmail = (lead?.email ?? fb?.guestEmail)?.trim().toLowerCase() || null;
+  // Validate the LLM/regex-extracted email is a syntactically valid address before
+  // using it as an autonomous send target. A malformed or injected value (e.g. a
+  // value containing CRLF or no @-sign) is dropped; the lead lands in the operator's
+  // review queue instead of being sent to an unverified address.
+  const email =
+    rawEmail && /^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/.test(rawEmail)
+      ? rawEmail
+      : null;
   const externalId = email ? `housing-request:${email}` : msg.threadId;
 
   // Housing requests don't thread; one lead per request. Skip if we already have it.
@@ -808,7 +816,7 @@ async function ingestHousingRequest(
       ),
       externalId,
       rawEmail: msg.body,
-      needsReview: !email, // no direct email → the operator handles it
+      needsReview: !email, // no valid direct email → the operator handles it
       ffReplyTo: email, // we reply straight to the lead
       ffSubject: lead?.location
         ? `Your housing request in ${lead.location}`
