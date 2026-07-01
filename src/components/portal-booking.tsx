@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { markPortalOpened } from "@/actions/leads";
 import {
   submitBookingRequest,
@@ -8,6 +9,31 @@ import {
   type PortalProperty,
 } from "@/actions/portal";
 import { formatDate, formatMoney } from "@/lib/format";
+import type { MapPoint } from "./portal-map";
+
+// Leaflet touches `window`, so load the map only on the client (this component is
+// already "use client", so ssr:false is allowed here).
+const PortalMap = dynamic(() => import("./portal-map").then((m) => m.PortalMap), {
+  ssr: false,
+  loading: () => <div className="skeleton h-full w-full" aria-hidden />,
+});
+
+// Compact price for map pins / chips: "$2,400" (no cents).
+function priceLabel(rent: number | null): string {
+  return rent != null ? `$${Math.round(rent).toLocaleString()}` : "View";
+}
+
+// Approximate map pins for properties that have been geocoded.
+function mapPoints(properties: PortalProperty[]): MapPoint[] {
+  return properties
+    .filter((p) => p.lat != null && p.lng != null)
+    .map((p) => ({
+      id: p.id,
+      lat: p.lat as number,
+      lng: p.lng as number,
+      label: priceLabel(p.monthlyRent),
+    }));
+}
 
 export function PortalBooking({
   data,
@@ -130,51 +156,169 @@ function Index({
   firstName: string;
   onOpen: (id: string) => void;
 }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [showMapMobile, setShowMapMobile] = useState(false);
+  const points = mapPoints(properties);
+  const hasMap = points.length > 0;
+  const count = properties.length;
+
   return (
     <div className="terra-fade">
-      <h1 className="font-sans text-[28px] font-semibold tracking-[-0.01em] text-ink">
-        Hi {firstName} — here&apos;s what&apos;s available
-      </h1>
-      <p className="mt-2 text-[14px] text-muted">
-        Tap a place to see photos, details, and request your dates.
-      </p>
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {properties.map((p) => (
-          <button key={p.id} onClick={() => onOpen(p.id)} className="group text-left">
-            <div className="aspect-[4/3] overflow-hidden rounded-[14px] border border-line bg-surface-2">
-              {p.photos[0] ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={p.photos[0]}
-                  alt={p.name}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              ) : (
-                <Placeholder name={p.name} />
-              )}
-            </div>
-            <div className="mt-2.5 font-sans text-[16px] font-semibold text-ink">
-              {p.name}
-            </div>
-            {p.location && (
-              <div className="truncate text-[13px] text-muted">{areaOf(p.location)}</div>
-            )}
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12.5px] text-muted">
-              {p.bedrooms != null && <span>{p.bedrooms} bd</span>}
-              {p.bathrooms != null && <span>· {p.bathrooms} ba</span>}
-              {p.maxGuests != null && <span>· sleeps {p.maxGuests}</span>}
-            </div>
-            {p.monthlyRent != null && (
-              <div className="mt-1 text-[14px] font-semibold text-ink">
-                {formatMoney(p.monthlyRent)}
-                <span className="text-[12px] font-normal text-muted"> / mo</span>
-              </div>
-            )}
-          </button>
-        ))}
+      <div className="mb-5">
+        <h1 className="text-[26px] font-bold tracking-[-0.02em] text-ink sm:text-[30px]">
+          Hi {firstName} — find your stay
+        </h1>
+        <p className="mt-1.5 text-[15px] text-muted">
+          {count} {count === 1 ? "place" : "places"} available · tap one for photos,
+          details, and to request your dates.
+        </p>
       </div>
+
+      <div
+        className={
+          hasMap
+            ? "lg:grid lg:grid-cols-[1fr_minmax(360px,40%)] lg:gap-8"
+            : undefined
+        }
+      >
+        {/* listings column */}
+        <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2">
+          {properties.map((p) => (
+            <ListingCard
+              key={p.id}
+              property={p}
+              active={hovered === p.id}
+              onOpen={() => onOpen(p.id)}
+              onHover={(on) => setHovered(on ? p.id : null)}
+            />
+          ))}
+        </div>
+
+        {/* sticky desktop map */}
+        {hasMap && (
+          <div className="hidden lg:block">
+            <div className="sticky top-[84px] h-[calc(100vh-108px)] overflow-hidden rounded-[18px] border border-line shadow-[var(--shadow-card)]">
+              <PortalMap
+                mode="browse"
+                points={points}
+                activeId={hovered}
+                onOpen={onOpen}
+                onHover={setHovered}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* mobile: floating Map toggle + full-screen map */}
+      {hasMap && (
+        <div className="lg:hidden">
+          {!showMapMobile && (
+            <button
+              onClick={() => setShowMapMobile(true)}
+              className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-ink px-5 py-3 text-[14px] font-semibold text-white shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
+              style={{ zIndex: "var(--z-sticky)" }}
+            >
+              Map ◳
+            </button>
+          )}
+          {showMapMobile && (
+            <div className="fixed inset-0 bg-surface" style={{ zIndex: "var(--z-toast)" }}>
+              <PortalMap
+                mode="browse"
+                points={points}
+                onOpen={(id) => {
+                  setShowMapMobile(false);
+                  onOpen(id);
+                }}
+              />
+              <button
+                onClick={() => setShowMapMobile(false)}
+                className="absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-ink px-5 py-2.5 text-[13px] font-semibold text-white shadow-[0_6px_20px_rgba(0,0,0,0.28)]"
+                style={{ zIndex: "var(--z-tooltip)" }}
+              >
+                ☰ List
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+function ListingCard({
+  property: p,
+  active,
+  onOpen,
+  onHover,
+}: {
+  property: PortalProperty;
+  active: boolean;
+  onOpen: () => void;
+  onHover: (on: boolean) => void;
+}) {
+  const [liked, setLiked] = useState(false);
+  return (
+    <button
+      onClick={onOpen}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onFocus={() => onHover(true)}
+      onBlur={() => onHover(false)}
+      className="group text-left"
+    >
+      <div
+        className={`relative aspect-[20/19] overflow-hidden rounded-[16px] bg-surface-2 ${
+          active ? "ring-2 ring-ink/10" : ""
+        }`}
+      >
+        {p.photos[0] ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={p.photos[0]}
+            alt={p.name}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : (
+          <Placeholder name={p.name} />
+        )}
+        {/* cosmetic favorite — an Airbnb hallmark, no persistence */}
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label={liked ? "Saved" : "Save"}
+          onClick={(e) => {
+            e.stopPropagation();
+            setLiked((v) => !v);
+          }}
+          className="absolute right-3 top-3 text-[22px] leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] transition-transform hover:scale-110"
+          style={{ color: liked ? "var(--color-accent)" : "rgba(255,255,255,0.92)" }}
+        >
+          {liked ? "♥" : "♡"}
+        </span>
+      </div>
+      <div className="mt-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-semibold text-ink">{p.name}</div>
+          {p.location && (
+            <div className="truncate text-[14px] text-muted">{areaOf(p.location)}</div>
+          )}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+            {p.bedrooms != null && <span>{p.bedrooms} bd</span>}
+            {p.bathrooms != null && <span>· {p.bathrooms} ba</span>}
+            {p.maxGuests != null && <span>· sleeps {p.maxGuests}</span>}
+          </div>
+        </div>
+      </div>
+      {p.monthlyRent != null && (
+        <div className="mt-1 text-[15px] text-ink">
+          <span className="font-semibold">{formatMoney(p.monthlyRent)}</span>
+          <span className="text-[14px] text-muted"> / month</span>
+        </div>
+      )}
+    </button>
   );
 }
 
@@ -294,7 +438,7 @@ function Listing({
 
           {property.amenities.length > 0 && (
             <div className="mt-6">
-              <h2 className="mb-2 font-serif text-[17px] font-semibold text-ink">
+              <h2 className="mb-2 text-[18px] font-bold text-ink">
                 What this place offers
               </h2>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -312,10 +456,24 @@ function Listing({
 
           {property.location && (
             <div className="mt-6">
-              <h2 className="mb-2 font-serif text-[17px] font-semibold text-ink">
-                Where you&apos;ll be
-              </h2>
-              <AreaMap area={areaOf(property.location)} name={property.name} />
+              <h2 className="mb-2 text-[18px] font-bold text-ink">Where you&apos;ll be</h2>
+              {property.lat != null && property.lng != null ? (
+                <div className="h-64 overflow-hidden rounded-[16px] border border-line">
+                  <PortalMap
+                    mode="detail"
+                    points={[
+                      {
+                        id: property.id,
+                        lat: property.lat,
+                        lng: property.lng,
+                        label: priceLabel(property.monthlyRent),
+                      },
+                    ]}
+                  />
+                </div>
+              ) : (
+                <AreaMap area={areaOf(property.location)} name={property.name} />
+              )}
               <div className="mt-1.5 text-[12.5px] text-muted">
                 Approximate area · exact address shared after booking.
               </div>
@@ -339,8 +497,8 @@ function Listing({
         </div>
 
         {/* right: sticky booking card (scrolls internally if taller than the viewport) */}
-        <div ref={bookingRef} className="lg:sticky lg:top-6 lg:self-start">
-          <div className="card p-5 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
+        <div ref={bookingRef} className="lg:sticky lg:top-[84px] lg:self-start">
+          <div className="card p-5 lg:max-h-[calc(100dvh-108px)] lg:overflow-y-auto">
             {property.monthlyRent != null && (
               <div className="mb-3 text-[18px] font-semibold text-ink">
                 {formatMoney(property.monthlyRent)}
@@ -733,20 +891,22 @@ function Shell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-line bg-surface/80 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-6 py-4">
+    <div className="min-h-screen bg-surface">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center gap-2.5 px-6 py-4">
           <span
-            className="h-4 w-[3px] rounded-full"
+            className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] font-bold text-white"
             style={{ background: "var(--color-accent)" }}
             aria-hidden
-          />
-          <span className="font-sans text-[15px] font-semibold tracking-tight text-ink">
+          >
+            {(company[0] || "•").toUpperCase()}
+          </span>
+          <span className="text-[17px] font-bold tracking-[-0.02em] text-ink">
             {company}
           </span>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
     </div>
   );
 }

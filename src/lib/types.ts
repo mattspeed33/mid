@@ -68,6 +68,10 @@ export interface Property {
   description: string | null; // marketing description (AI-generated or written)
   amenities: string[]; // curated amenity list
   furnishedfinder_url: string | null; // source FF listing, for best-effort import
+  // Approximate (area-level) map coordinates for the guest portal map. Lazily
+  // geocoded from the address — never an exact street pin.
+  latitude: number | null;
+  longitude: number | null;
   created_at: string;
   updated_at: string;
 }
