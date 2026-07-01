@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { US_STATES, type LeaseIntake } from "@/lib/types";
 import {
   generateLeaseFromIntake,
@@ -30,6 +30,29 @@ const EMPTY_INTAKE: LeaseIntake = {
 
 const INPUT =
   "w-full rounded-[10px] border border-line-strong bg-app px-3 py-2 text-[13px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:shadow-[0_0_0_3px_rgba(255,106,61,0.10)]";
+
+// Common furnishings for a furnished mid-term rental — the checkbox menu options.
+const FURNISHINGS = [
+  "Beds & linens",
+  "Sofa & living-room seating",
+  "Dining table & chairs",
+  "Fully equipped kitchen",
+  "Cookware & dishware",
+  "Coffee maker",
+  "Microwave",
+  "Dishwasher",
+  "Washer & dryer",
+  "Smart TV",
+  "High-speed Wi-Fi",
+  "Desk / workspace",
+  "Air conditioning",
+  "Heating",
+  "Towels & bath essentials",
+  "Iron & ironing board",
+  "Hair dryer",
+  "Blackout curtains",
+  "Cleaning supplies",
+];
 
 export function LeaseComposer({
   leaseBody,
@@ -212,15 +235,15 @@ export function LeaseComposer({
                 />
               </Field>
             </div>
-            <Field label="Furnishings included">
-              <textarea
-                value={intake.furnishings ?? ""}
-                onChange={(e) => set("furnishings", e.target.value || null)}
-                rows={2}
-                className={`${INPUT} resize-y`}
-                placeholder="Beds & linens, sofa, dining set, fully equipped kitchen, washer/dryer, smart TV…"
+            <div>
+              <span className="mb-1.5 block text-[12.5px] font-medium text-ink">
+                Furnishings included
+              </span>
+              <FurnishingsSelect
+                value={intake.furnishings}
+                onChange={(v) => set("furnishings", v)}
               />
-            </Field>
+            </div>
           </Group>
 
           <MedianDivider />
@@ -544,6 +567,165 @@ function YesNo({
         })}
       </div>
     </div>
+  );
+}
+
+// Multi-select furnishings: a text-input-styled trigger that drops a checkbox menu.
+// Stored as the comma-joined string the AI prompt + DB already expect; any tokens
+// not in the option list (e.g. previously-typed extras) are preserved.
+function FurnishingsSelect({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const tokens = (value ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const selected = new Set(tokens);
+  const count = selected.size;
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function commit(next: Set<string>) {
+    onChange(next.size ? Array.from(next).join(", ") : null);
+  }
+  function toggle(opt: string) {
+    const next = new Set(selected);
+    if (next.has(opt)) next.delete(opt);
+    else next.add(opt);
+    commit(next);
+  }
+  function selectAll() {
+    commit(new Set([...selected, ...FURNISHINGS]));
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`${INPUT} flex items-center gap-2 text-left`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${count ? "text-ink" : "text-faint"}`}>
+          {count ? tokens.join(", ") : "Select furnishings…"}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {count > 0 && (
+            <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
+              {count}
+            </span>
+          )}
+          <Chevron open={open} />
+        </span>
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable
+          className="absolute inset-x-0 top-[calc(100%+4px)] max-h-72 overflow-auto rounded-[10px] border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-pop)]"
+          style={{ zIndex: "var(--z-dropdown)" }}
+        >
+          <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
+            <span className="eyebrow">Furnishings</span>
+            <div className="flex items-center gap-2 text-[11px] font-medium">
+              <button type="button" onClick={selectAll} className="text-muted transition-colors hover:text-ink">
+                All
+              </button>
+              <span className="text-line-strong">·</span>
+              <button type="button" onClick={() => onChange(null)} className="text-muted transition-colors hover:text-ink">
+                Clear
+              </button>
+            </div>
+          </div>
+          {FURNISHINGS.map((opt) => {
+            const on = selected.has(opt);
+            return (
+              <label
+                key={opt}
+                className="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-[13px] text-ink transition-colors hover:bg-hover"
+              >
+                <Check on={on} />
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => toggle(opt)}
+                  className="sr-only"
+                />
+                {opt}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Ink-filled check to match the form's selection language (keeps orange reserved).
+function Check({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors"
+      style={{
+        background: on ? "var(--color-ink)" : "var(--color-surface)",
+        borderColor: on ? "var(--color-ink)" : "var(--color-line-strong)",
+      }}
+    >
+      {on && (
+        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden>
+          <path
+            d="M2.5 6.2 4.7 8.4 9.4 3.6"
+            stroke="#fff"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 12 12"
+      className={`h-3 w-3 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+      fill="none"
+      aria-hidden
+    >
+      <path
+        d="M3 4.5 6 7.5 9 4.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
