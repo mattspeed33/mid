@@ -20,13 +20,7 @@ import {
 } from "@/actions/settings";
 import { sendTest } from "@/actions/email";
 import { disconnectGmailAction, startGmailConnect } from "@/actions/gmail";
-import { updateLeaseTemplate } from "@/actions/leases";
 import { previewFirstResponse } from "@/actions/leads";
-import {
-  EMAIL_VARIABLES,
-  SAMPLE_CONTEXT,
-  renderTemplate,
-} from "@/lib/email-vars";
 import {
   FieldRow,
   MoneyField,
@@ -35,6 +29,7 @@ import {
   Tabs,
   TextField,
 } from "@/components/record-view";
+import { LeaseComposer } from "@/components/lease-composer";
 
 const MONTHS = [
   "January",
@@ -84,8 +79,6 @@ export function SettingsView({
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
-  const [leaseDraft, setLeaseDraft] = useState(leaseBody);
-  const [leaseSaved, setLeaseSaved] = useState(true);
   const [voice, setVoice] = useState(settings.ai_voice_sample ?? "");
   const [signoff, setSignoff] = useState(settings.ai_signoff ?? "");
   const [outreachTone, setOutreachTone] = useState(settings.outreach_tone ?? "");
@@ -874,54 +867,7 @@ export function SettingsView({
             id: "lease",
             label: "Lease",
             content: (
-              <>
-                <p className="mb-3 text-[12px] text-muted">
-                  The lease agreement guests sign. Use{" "}
-                  <code className="text-ink">{"{variables}"}</code> — they fill
-                  from each reservation when you generate its lease.
-                </p>
-                <textarea
-                  value={leaseDraft}
-                  onChange={(e) => {
-                    setLeaseDraft(e.target.value);
-                    setLeaseSaved(false);
-                  }}
-                  rows={16}
-                  className="w-full resize-y rounded-md border border-line bg-app px-3 py-2 font-mono text-[12px] leading-relaxed text-ink outline-none transition-colors focus:border-accent"
-                />
-                <div className="mt-2 flex items-center gap-2">
-                  <button
-                    onClick={async () => {
-                      try {
-                        await updateLeaseTemplate(leaseDraft);
-                        setLeaseSaved(true);
-                        setToast("Lease template saved.");
-                      } catch {
-                        setToast("Couldn't save the lease template.");
-                      }
-                    }}
-                    disabled={leaseSaved}
-                    className="btn btn-primary disabled:opacity-50"
-                  >
-                    Save template
-                  </button>
-                  {!leaseSaved && (
-                    <span className="text-[12px] text-faint">Unsaved changes</span>
-                  )}
-                </div>
-                <p className="mt-3 text-[12px] text-muted">
-                  Variables:{" "}
-                  {EMAIL_VARIABLES.map((v) => `{${v.token}}`).join(", ")}
-                </p>
-                <details className="mt-3 [&_summary]:cursor-pointer">
-                  <summary className="text-[12px] text-muted hover:text-ink">
-                    Preview with sample data
-                  </summary>
-                  <pre className="card mt-2 max-h-80 overflow-auto whitespace-pre-wrap p-4 font-sans text-[12px] leading-relaxed text-ink">
-                    {renderTemplate(leaseDraft, SAMPLE_CONTEXT)}
-                  </pre>
-                </details>
-              </>
+              <LeaseComposer leaseBody={leaseBody} leaseIntake={s.lease_intake} />
             ),
           },
         ]}
