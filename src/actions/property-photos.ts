@@ -81,28 +81,6 @@ export async function uploadPropertyPhoto(
   }
 }
 
-// Insert a photo by external URL (used by the FF import, which links FF's CDN
-// images directly rather than re-uploading them).
-export async function addPhotoUrl(
-  ownerId: string,
-  propertyId: string,
-  url: string,
-): Promise<void> {
-  const { data: last } = await supabase
-    .from("property_photos")
-    .select("sort_order")
-    .eq("property_id", propertyId)
-    .order("sort_order", { ascending: false })
-    .limit(1);
-  const nextOrder = ((last?.[0]?.sort_order as number) ?? -1) + 1;
-  await supabase.from("property_photos").insert({
-    owner_id: ownerId,
-    property_id: propertyId,
-    url,
-    sort_order: nextOrder,
-  });
-}
-
 export async function deletePropertyPhoto(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { syncAllFeeds } from "@/actions/reservations";
+import { cronAuthorized } from "@/lib/agent-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,9 +10,7 @@ export const dynamic = "force-dynamic";
 // (Vercel Cron sends Authorization: Bearer <CRON_SECRET>.) Until enabled, the
 // in-app "Sync feeds" buttons cover syncing on demand.
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization");
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!cronAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const result = await syncAllFeeds();
