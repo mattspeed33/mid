@@ -12,7 +12,8 @@ import {
   extractFfListingAI,
   type ListingImage,
 } from "@/lib/property-ai";
-import { listPropertyPhotos, addPhotoUrl } from "@/actions/property-photos";
+import { listPropertyPhotos } from "@/actions/property-photos";
+import { addPhotoUrl } from "@/lib/photo-helpers";
 import type { Property, PropertyInput } from "@/lib/types";
 
 export async function listProperties(): Promise<Property[]> {

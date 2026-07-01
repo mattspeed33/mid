@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { listMessages, getMessage } from "@/lib/gmail";
 import { ingestFfFromGmail, autoArchiveStaleLeads } from "@/actions/leads";
 import { retryUnsentReplies } from "@/actions/conversation";
+import { cronAuthorized } from "@/lib/agent-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,7 @@ export const dynamic = "force-dynamic";
 // via Gmail. No browser. Guarded by CRON_SECRET (Vercel Cron sends it as a bearer);
 // an external pinger can hit it the same way if Vercel's plan caps cron frequency.
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization");
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!cronAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

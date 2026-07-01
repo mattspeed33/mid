@@ -268,7 +268,7 @@ export async function moveLeadStage(
 
 /* ---------- capture (session-less, called by the FF agent ingest route) ---------- */
 
-export async function createLeadFromAgent(
+async function createLeadFromAgent(
   ownerId: string,
   payload: LeadIngestPayload,
   // engage:false = create + score but pause the AI (imported backlog).
