@@ -1,6 +1,7 @@
 import "server-only";
 import Stripe from "stripe";
 import { supabase } from "@/lib/supabase";
+import { decryptSecret } from "@/lib/crypto";
 import type { Entity } from "@/lib/types";
 
 // Thin Stripe adapter. Each entity (LLC) can have its own Stripe account; the
@@ -27,8 +28,10 @@ export async function resolveEntityStripe(
       .eq("entity", entity)
       .maybeSingle();
     if (data?.stripe_secret_key) {
-      secretKey = data.stripe_secret_key as string;
-      webhookSecret = (data.stripe_webhook_secret as string) ?? webhookSecret;
+      secretKey = decryptSecret(data.stripe_secret_key as string);
+      webhookSecret = data.stripe_webhook_secret
+        ? decryptSecret(data.stripe_webhook_secret as string)
+        : webhookSecret;
     }
   }
   if (!secretKey) return null;
@@ -54,7 +57,14 @@ export async function listStripeContexts(): Promise<
       .from("entity_prefs")
       .select("stripe_secret_key, stripe_webhook_secret");
     for (const row of data ?? [])
-      add(row.stripe_secret_key as string, row.stripe_webhook_secret as string);
+      add(
+        row.stripe_secret_key
+          ? decryptSecret(row.stripe_secret_key as string)
+          : null,
+        row.stripe_webhook_secret
+          ? decryptSecret(row.stripe_webhook_secret as string)
+          : null,
+      );
   } catch (err) {
     console.warn("listStripeContexts failed:", err);
   }

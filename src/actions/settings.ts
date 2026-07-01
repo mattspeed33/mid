@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { encryptSecret } from "@/lib/crypto";
 import {
   DEFAULT_SETTINGS,
   ENTITIES,
@@ -112,11 +113,14 @@ export async function updateEntityStripe(
   patch: { stripe_secret_key?: string | null; stripe_webhook_secret?: string | null },
 ): Promise<void> {
   // Treat empty strings as "leave unchanged" so a blank field doesn't wipe a key.
+  // Secrets are encrypted at rest (AES-256-GCM) via encryptSecret — the same
+  // treatment Gmail tokens get. In production a missing TOKEN_ENC_KEY makes this
+  // throw rather than persist a plaintext key (fail closed).
   const clean: Record<string, string | null> = {};
   if (patch.stripe_secret_key && patch.stripe_secret_key.trim())
-    clean.stripe_secret_key = patch.stripe_secret_key.trim();
+    clean.stripe_secret_key = encryptSecret(patch.stripe_secret_key.trim());
   if (patch.stripe_webhook_secret && patch.stripe_webhook_secret.trim())
-    clean.stripe_webhook_secret = patch.stripe_webhook_secret.trim();
+    clean.stripe_webhook_secret = encryptSecret(patch.stripe_webhook_secret.trim());
   if (Object.keys(clean).length === 0) return;
   const owner = await currentOwner();
   const { error } = await supabase
