@@ -144,6 +144,11 @@ function wrap76(b64: string): string {
   return (b64.match(/.{1,76}/g) ?? []).join("\r\n");
 }
 
+// Strip CR and LF from a MIME header value to prevent header injection.
+function hdr(value: string): string {
+  return value.replace(/[\r\n]/g, "");
+}
+
 function buildMime(args: {
   from: string;
   to: string;
@@ -155,10 +160,10 @@ function buildMime(args: {
   references?: string; // References chain for threading
   attachments?: MimeAttachment[];
 }): string {
-  const head = [`From: ${args.from}`, `To: ${args.to}`, `Subject: ${args.subject}`];
-  if (args.replyTo) head.push(`Reply-To: ${args.replyTo}`);
-  if (args.inReplyTo) head.push(`In-Reply-To: ${args.inReplyTo}`);
-  if (args.references) head.push(`References: ${args.references}`);
+  const head = [`From: ${hdr(args.from)}`, `To: ${hdr(args.to)}`, `Subject: ${hdr(args.subject)}`];
+  if (args.replyTo) head.push(`Reply-To: ${hdr(args.replyTo)}`);
+  if (args.inReplyTo) head.push(`In-Reply-To: ${hdr(args.inReplyTo)}`);
+  if (args.references) head.push(`References: ${hdr(args.references)}`);
   head.push("MIME-Version: 1.0");
 
   if (!args.attachments?.length) {
