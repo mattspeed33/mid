@@ -33,9 +33,13 @@ export async function getConnection(
     .eq("owner_id", owner)
     .maybeSingle();
   if (!data) return null;
+  const row = data as GmailConnection;
   return {
-    ...(data as GmailConnection),
-    refresh_token: decryptSecret((data as GmailConnection).refresh_token),
+    ...row,
+    // Both tokens are encrypted at rest; decrypt in-memory for use. decryptSecret
+    // passes legacy plaintext through unchanged, so pre-encryption rows still work.
+    access_token: row.access_token ? decryptSecret(row.access_token) : null,
+    refresh_token: decryptSecret(row.refresh_token),
   };
 }
 
@@ -79,7 +83,7 @@ export async function saveConnectionFromCode(
     {
       owner_id: owner,
       email,
-      access_token: tok.access_token,
+      access_token: encryptSecret(tok.access_token),
       refresh_token: encryptSecret(tok.refresh_token),
       expiry,
       scopes: tok.scope ?? null,
@@ -117,7 +121,7 @@ async function getAccessToken(conn: GmailConnection): Promise<string> {
   const expiry = new Date(Date.now() + refreshed.expires_in * 1000).toISOString();
   await supabase
     .from("gmail_connections")
-    .update({ access_token: refreshed.access_token, expiry })
+    .update({ access_token: encryptSecret(refreshed.access_token), expiry })
     .eq("owner_id", conn.owner_id);
   return refreshed.access_token;
 }
