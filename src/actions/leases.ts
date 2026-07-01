@@ -9,7 +9,8 @@ import { startLeadConversation } from "@/actions/leads";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import { renderLeasePdf } from "@/lib/lease-pdf";
-import type { Lease, Property, Reservation } from "@/lib/types";
+import { generateLeaseTemplateAI, tokenizeLeaseAI } from "@/lib/lease-ai";
+import type { Lease, LeaseIntake, Property, Reservation } from "@/lib/types";
 
 // Default lease body — a plain month-to-month furnished-rental agreement using
 // the {token} variable engine. Owners edit this in Settings → Lease.
@@ -103,6 +104,65 @@ export async function updateLeaseTemplate(body: string): Promise<void> {
     .upsert({ owner_id: owner, body }, { onConflict: "owner_id" });
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
+}
+
+/* ---------- AI lease composer (Settings → Lease) ---------- */
+
+// Persist the questionnaire answers on the owner's settings row. Best-effort: a
+// missing lease_intake column (pre-migration) shouldn't fail the generate flow.
+async function saveLeaseIntake(owner: string, intake: LeaseIntake): Promise<void> {
+  const { error } = await supabase
+    .from("settings")
+    .upsert({ owner_id: owner, lease_intake: intake }, { onConflict: "owner_id" });
+  if (error) console.warn("saveLeaseIntake skipped:", error.message);
+}
+
+// Questionnaire → AI-drafted, state-aware lease template. Saves the answers and
+// returns the draft body for the operator to review before saving as the template
+// (does NOT auto-save the template). Fail-soft when AI is unavailable.
+export async function generateLeaseFromIntake(
+  intake: LeaseIntake,
+): Promise<{ ok: boolean; body?: string; error?: string }> {
+  const owner = await currentOwner();
+  const settings = await getSettings();
+  await saveLeaseIntake(owner, intake);
+  const result = await generateLeaseTemplateAI({
+    intake,
+    companyName: settings.company_name,
+  });
+  if (!result) {
+    return { ok: false, error: "Couldn't generate a lease (AI unavailable)." };
+  }
+  return { ok: true, body: result.body };
+}
+
+// Upload/paste an existing lease → AI inserts the {tokens} in the right places.
+// Returns the tokenized body for review. Accepts a PDF file and/or pasted text.
+export async function tokenizeUploadedLease(
+  form: FormData,
+): Promise<{ ok: boolean; body?: string; error?: string }> {
+  await currentOwner(); // gate to a signed-in operator
+  const file = form.get("file");
+  const pastedText = (form.get("pastedText") as string) ?? "";
+
+  let pdfBase64: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    if (file.type !== "application/pdf") {
+      return { ok: false, error: "Please upload a PDF (or paste the text)." };
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    pdfBase64 = bytes.toString("base64"); // no newlines — required by the API
+  }
+
+  if (!pdfBase64 && !pastedText.trim()) {
+    return { ok: false, error: "Add a PDF or paste your lease text first." };
+  }
+
+  const result = await tokenizeLeaseAI({ pdfBase64, pastedText });
+  if (!result) {
+    return { ok: false, error: "Couldn't convert the lease (AI unavailable)." };
+  }
+  return { ok: true, body: result.body };
 }
 
 /* ---------- per-reservation lease ---------- */

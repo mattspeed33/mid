@@ -334,6 +334,9 @@ export interface Settings {
   kb_faqs: KbFaq[] | null;
   direct_phone: string | null;
   direct_email: string | null;
+  // Lease questionnaire answers, saved so the operator can tweak and regenerate
+  // the AI lease. The generated template itself lives in lease_templates.body.
+  lease_intake: LeaseIntake | null;
   updated_at: string;
 }
 
@@ -341,6 +344,38 @@ export interface KbFaq {
   q: string;
   a: string;
 }
+
+// The lease questionnaire an operator fills out so AI can draft a state-aware
+// lease template. All fields optional — the AI works with whatever is provided.
+export interface LeaseIntake {
+  state: string | null; // US state of operation (governing law)
+  furnishings: string | null; // what's furnished / included in the unit
+  petsAllowed: boolean | null;
+  petPolicy: string | null; // deposit/fee/breed rules when pets allowed
+  smokingAllowed: boolean | null;
+  quietHours: string | null; // e.g. "10pm–8am"
+  noiseRules: string | null;
+  occupancyLimit: string | null; // max occupants / overnight-guest policy
+  subletting: boolean | null; // allowed?
+  securityDeposit: string | null; // deposit amount + handling terms
+  lateFee: string | null; // late-payment terms
+  cancellation: string | null; // cancellation / early-termination policy
+  additionalRules: string | null; // any other house rules
+  legalStipulations: string | null; // extra clauses / legal notes to include
+}
+
+// US states + DC for the questionnaire's "state of operation" dropdown.
+export const US_STATES = [
+  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
+  "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia",
+  "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",
+  "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
+  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire",
+  "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota",
+  "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island",
+  "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont",
+  "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
+] as const;
 
 // Sensible defaults used before the settings row is read (fail-soft).
 export const DEFAULT_SETTINGS: Settings = {
@@ -375,6 +410,7 @@ export const DEFAULT_SETTINGS: Settings = {
   kb_faqs: null,
   direct_phone: null,
   direct_email: null,
+  lease_intake: null,
   updated_at: "",
 };
 
