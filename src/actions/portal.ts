@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { appOrigin, loadOwnerSettings, propertyAvailable } from "@/lib/lead-context";
 import { logEvent } from "@/actions/events";
+import { geocodeArea, jitter } from "@/lib/geocode";
 
 // The public tenant booking portal (token-scoped, no login). Owner is resolved
 // from the lead row — same session-less pattern as signLease/markPortalOpened.
@@ -30,6 +31,8 @@ export interface PortalProperty {
   photos: string[]; // public image URLs, in display order
   amenities: string[];
   bookedRanges: { start: string; end: string }[]; // occupied [start, end) — exclusive end
+  lat: number | null; // approximate (area-level, jittered) map pin — null if ungeocodable
+  lng: number | null;
 }
 
 export interface PortalData {
@@ -45,6 +48,15 @@ export interface PortalData {
     checkOut: string;
   } | null;
   properties: PortalProperty[];
+}
+
+// City/area from a freeform address — drop the leading street segment so we
+// geocode (and show) the neighborhood, not the exact pin. Mirrors the client
+// helper of the same name in portal-booking.tsx.
+function areaOf(address: string): string {
+  const parts = address.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length <= 1) return address.trim();
+  return parts.slice(1).join(", ");
 }
 
 export async function getPortalData(token: string): Promise<PortalData | null> {
@@ -68,6 +80,46 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
     .eq("status", "Active")
     .order("name");
   const ids = (props ?? []).map((p) => p.id as string);
+
+  // Approximate map pins for the browse map. Coordinates live in latitude/longitude
+  // on properties (added by 20260730000000_property_geo.sql). Read them in a
+  // separate, best-effort query so the portal still works before that migration is
+  // applied (the whole listings query would otherwise fail on the unknown columns).
+  const coords: Record<string, { lat: number; lng: number }> = {};
+  let geoAvailable = false;
+  if (ids.length) {
+    const { data: geo, error } = await supabase
+      .from("properties")
+      .select("id, latitude, longitude")
+      .in("id", ids);
+    geoAvailable = !error;
+    for (const g of geo ?? []) {
+      const lat = g.latitude as number | null;
+      const lng = g.longitude as number | null;
+      if (lat != null && lng != null)
+        coords[g.id as string] = { lat, lng };
+    }
+  }
+
+  // Geocode any property still missing coords (AREA-level, not the exact street),
+  // then persist so it's a one-time cost. A per-id jitter separates listings that
+  // share a city centroid; ungeocodable properties simply render without a pin.
+  if (geoAvailable) {
+    await Promise.all(
+      (props ?? []).map(async (p) => {
+        const id = p.id as string;
+        const address = (p.address as string | null) ?? null;
+        if (coords[id] || !address) return;
+        const hit = await geocodeArea(areaOf(address));
+        if (!hit) return;
+        coords[id] = hit;
+        await supabase
+          .from("properties")
+          .update({ latitude: hit.lat, longitude: hit.lng })
+          .eq("id", id);
+      }),
+    );
+  }
 
   // Amenities fall back to the binder (appliance names) only when a property has no
   // curated amenities list set on the Listing tab.
@@ -118,6 +170,11 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
   }
 
   const properties: PortalProperty[] = (props ?? []).map((p) => {
+    // Jitter the stored centroid deterministically per-id at render time so
+    // same-city pins don't stack (the stored value stays the clean centroid).
+    const pin = coords[p.id as string]
+      ? jitter(coords[p.id as string], p.id as string)
+      : null;
     // Curated amenities (else binder fallback). Always surface "All utilities
     // included" up front, and defensively strip any pest-control mention.
     const base = (
@@ -149,6 +206,8 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
       photos: photos[p.id as string] ?? [],
       amenities,
       bookedRanges: ranges[p.id as string] ?? [],
+      lat: pin?.lat ?? null,
+      lng: pin?.lng ?? null,
     };
   });
 
