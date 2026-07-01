@@ -1,5 +1,6 @@
 import "server-only";
 import ical, { type VEvent } from "node-ical";
+import { assertSafeFetchUrl } from "@/lib/ssrf";
 
 // Parses an iCal (.ics) feed from Airbnb / Furnished Finder / VRBO into
 // normalized date blocks. These feeds carry only dates + an opaque SUMMARY and
@@ -23,16 +24,35 @@ function toIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-export async function fetchFeed(url: string): Promise<IcalEvent[]> {
-  let text: string;
-  try {
-    const res = await fetch(url, {
+// Fetch the feed body with SSRF protection: the URL is validated before the
+// request, redirects are followed manually so each hop is re-validated (a public
+// URL can't 302 into an internal host), and non-2xx responses fail closed.
+async function fetchIcalText(initialUrl: string): Promise<string> {
+  let target = await assertSafeFetchUrl(initialUrl);
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await fetch(target, {
       headers: { "User-Agent": "Modernova/1.0 (+ical-sync)" },
       // feeds change; never serve a stale cached copy
       cache: "no-store",
+      // follow redirects ourselves so each Location is SSRF-checked
+      redirect: "manual",
     });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location) throw new Error(`HTTP ${res.status}`);
+      target = await assertSafeFetchUrl(new URL(location, target).toString());
+      continue;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    text = await res.text();
+    return res.text();
+  }
+  throw new Error("Too many redirects");
+}
+
+export async function fetchFeed(url: string): Promise<IcalEvent[]> {
+  let text: string;
+  try {
+    text = await fetchIcalText(url);
   } catch (e) {
     throw new Error(
       `Could not fetch iCal feed: ${e instanceof Error ? e.message : String(e)}`,

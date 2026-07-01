@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { assertSafeFetchUrl } from "@/lib/ssrf";
 import type { IcalFeed, Platform } from "@/lib/types";
 
 export async function listFeeds(propertyId: string): Promise<IcalFeed[]> {
@@ -23,9 +24,12 @@ export async function addFeed(
   url: string,
 ): Promise<IcalFeed> {
   const owner = await currentOwner();
+  // Reject SSRF-unsafe URLs (internal/metadata hosts, non-http schemes) before
+  // persisting, so a bad feed never lands in the table and the operator is told why.
+  const safe = await assertSafeFetchUrl(url);
   const { data, error } = await supabase
     .from("ical_feeds")
-    .insert({ owner_id: owner, property_id: propertyId, platform, url: url.trim() })
+    .insert({ owner_id: owner, property_id: propertyId, platform, url: safe.toString() })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
