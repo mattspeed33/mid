@@ -337,6 +337,10 @@ export interface Settings {
   // Lease questionnaire answers, saved so the operator can tweak and regenerate
   // the AI lease. The generated template itself lives in lease_templates.body.
   lease_intake: LeaseIntake | null;
+  // Set when the owner finishes (or explicitly skips) the onboarding wizard.
+  // Null distinguishes "brand new, never configured" from "returning owner
+  // who just hasn't connected Gmail yet" — both look like DEFAULT_SETTINGS.
+  onboarded_at: string | null;
   updated_at: string;
 }
 
@@ -411,6 +415,7 @@ export const DEFAULT_SETTINGS: Settings = {
   direct_phone: null,
   direct_email: null,
   lease_intake: null,
+  onboarded_at: null,
   updated_at: "",
 };
 

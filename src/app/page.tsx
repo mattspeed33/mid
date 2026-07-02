@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { listLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
@@ -20,6 +21,10 @@ export default async function HomePage() {
       computeAgentMetrics(),
       listAiActivity(12),
     ]);
+
+  // Brand-new (or never-finished) owners go through the setup wizard first.
+  // The wizard itself sets onboarded_at on Finish or Skip, so this never traps.
+  if (!settings.onboarded_at) redirect("/onboarding");
 
   const active = leads.filter((l) => l.stage !== "lost");
   const attention = active.filter((l) => l.needs_attention);

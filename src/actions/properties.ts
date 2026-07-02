@@ -70,6 +70,17 @@ export async function createProperty(): Promise<Property> {
   return data as Property;
 }
 
+// One-shot create-with-fields for the onboarding wizard, which collects a few
+// fields up front instead of creating a stub and editing inline afterward.
+// Composes the two existing actions — no new database logic.
+export async function createOnboardingProperty(
+  input: Partial<PropertyInput>,
+): Promise<Property> {
+  const created = await createProperty();
+  if (Object.keys(input).length === 0) return created;
+  return updateProperty(created.id, input);
+}
+
 // Patches one or more fields. Used by inline editing on the detail page.
 export async function updateProperty(
   id: string,

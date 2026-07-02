@@ -26,8 +26,10 @@ export async function gmailStatus(): Promise<{
 }
 
 // Build the Google consent URL + stash a CSRF state cookie. The client redirects
-// the browser to the returned URL.
-export async function startGmailConnect(): Promise<{
+// the browser to the returned URL. `returnTo` (e.g. "/onboarding?step=2") tells
+// the callback route where to land after Google redirects back — defaults to
+// /settings so the existing Settings-page flow is unchanged.
+export async function startGmailConnect(returnTo?: string): Promise<{
   url?: string;
   error?: string;
 }> {
@@ -36,14 +38,24 @@ export async function startGmailConnect(): Promise<{
     return { error: "Google sign-in isn't configured yet." };
   const redirectUri = `${await originFromHeaders()}/api/oauth/google/callback`;
   const state = crypto.randomBytes(16).toString("hex");
+  const secure = redirectUri.startsWith("https");
   const c = await cookies();
   c.set("g_oauth_state", state, {
     httpOnly: true,
-    secure: redirectUri.startsWith("https"),
+    secure,
     sameSite: "lax",
     maxAge: 600,
     path: "/",
   });
+  if (returnTo) {
+    c.set("g_oauth_return", returnTo, {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      maxAge: 600,
+      path: "/",
+    });
+  }
   return { url: buildAuthUrl(redirectUri, state) };
 }
 

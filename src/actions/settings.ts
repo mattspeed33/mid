@@ -53,6 +53,20 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   revalidatePath("/settings");
 }
 
+// Marks the onboarding wizard done (Finish or Skip both call this). Idempotent —
+// safe to call again on an already-onboarded owner.
+export async function completeOnboarding(): Promise<void> {
+  const owner = await currentOwner();
+  const { error } = await supabase
+    .from("settings")
+    .upsert(
+      { owner_id: owner, onboarded_at: new Date().toISOString() },
+      { onConflict: "owner_id" },
+    );
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}
+
 export async function getEntityPrefs(): Promise<EntityPref[]> {
   try {
     const owner = await currentOwner();
