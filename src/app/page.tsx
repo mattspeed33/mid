@@ -1,17 +1,24 @@
-import { redirect } from "next/navigation";
 import { listLeads } from "@/actions/leads";
 import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
 import { gmailStatus } from "@/actions/gmail";
 import { computeAgentMetrics, listAiActivity } from "@/actions/agent-activity";
 import { AgentHome } from "@/components/agent-home";
+import { OnboardingWizard } from "@/components/onboarding-wizard";
 import type { OnboardingStep } from "@/components/onboarding-checklist";
 
 export const dynamic = "force-dynamic";
 
+const LAST_STEP = 3;
+
 // The home screen is the AI activity dashboard — it proves the AI earned its keep
 // and hands off to the full pipeline board at /pipeline.
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const sp = await searchParams;
   const [leads, properties, settings, gmail, metrics, activity] =
     await Promise.all([
       listLeads(),
@@ -22,9 +29,16 @@ export default async function HomePage() {
       listAiActivity(12),
     ]);
 
-  // Brand-new (or never-finished) owners go through the setup wizard first.
-  // The wizard itself sets onboarded_at on Finish or Skip, so this never traps.
-  if (!settings.onboarded_at) redirect("/onboarding");
+  // Brand-new (or never-finished) owners see the dashboard blurred behind a
+  // floating setup wizard instead of a separate page. The wizard sets
+  // onboarded_at on Finish or Skip, so this never traps them here.
+  const showOnboarding = !settings.onboarded_at;
+  const stepParam = Number(sp.step);
+  const initialStep = Number.isFinite(stepParam)
+    ? Math.max(0, Math.min(LAST_STEP, stepParam))
+    : 0;
+  const gmailFlag =
+    sp.gmail === "connected" || sp.gmail === "error" ? sp.gmail : null;
 
   const active = leads.filter((l) => l.stage !== "lost");
   const attention = active.filter((l) => l.needs_attention);
@@ -64,16 +78,26 @@ export default async function HomePage() {
   ];
 
   return (
-    <AgentHome
-      companyName={settings.company_name}
-      metrics={metrics}
-      activity={activity}
-      attention={attention}
-      pipelineValue={pipelineValue}
-      activeCount={active.length}
-      hasLeads={leads.length > 0}
-      onboarding={onboarding}
-      autonomy={settings.lead_autonomy}
-    />
+    <>
+      <AgentHome
+        companyName={settings.company_name}
+        metrics={metrics}
+        activity={activity}
+        attention={attention}
+        pipelineValue={pipelineValue}
+        activeCount={active.length}
+        hasLeads={leads.length > 0}
+        onboarding={onboarding}
+        autonomy={settings.lead_autonomy}
+      />
+      {showOnboarding && (
+        <OnboardingWizard
+          settings={settings}
+          gmail={gmail}
+          initialStep={initialStep}
+          gmailFlag={gmailFlag}
+        />
+      )}
+    </>
   );
 }

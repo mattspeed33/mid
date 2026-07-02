@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   ENTITIES,
@@ -81,6 +81,16 @@ export function OnboardingWizard({
   const [propEntity, setPropEntity] = useState<Entity>(ENTITIES[0]);
   const [propStrategy, setPropStrategy] = useState<Strategy>("MTR");
 
+  // Lock background scroll while the modal is up — the dashboard behind it is
+  // inert (blurred, not meant to be interacted with) until Finish or Skip.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
   const last = step === STEPS.length - 1;
 
   function goTo(next: number) {
@@ -103,7 +113,7 @@ export function OnboardingWizard({
 
   async function connectGmail() {
     setGmailBusy(true);
-    const res = await startGmailConnect("/onboarding?step=1");
+    const res = await startGmailConnect("/?step=1");
     if (res.url) {
       window.location.href = res.url; // off to Google consent
     } else {
@@ -186,26 +196,45 @@ export function OnboardingWizard({
   }
 
   return (
-    <div className="terra-fade mx-auto w-full max-w-2xl px-6 pb-20 pt-12">
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <span className="eyebrow">
-            Step {step + 1} of {STEPS.length} · Setup
-          </span>
-          <h1 className="mt-2 font-serif text-[28px] font-semibold">
-            {STEPS[step].label}
-          </h1>
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 80,
+        background: "rgba(20,19,18,0.38)",
+        backdropFilter: "blur(3px)",
+      }}
+      className="flex items-center justify-center overflow-y-auto p-4"
+    >
+      <div
+        style={{
+          background: "#FAFAF8",
+          border: "1px solid #D8D4CB",
+          borderRadius: 18,
+          boxShadow: "0 30px 70px -20px rgba(20,19,18,0.45)",
+          animation: "terraPalette .22s var(--ease-out-quint)",
+        }}
+        className="my-8 w-full max-w-2xl px-6 pb-8 pt-8"
+      >
+        <div className="mb-6 flex items-start justify-between">
+          <div>
+            <span className="eyebrow">
+              Step {step + 1} of {STEPS.length} · Setup
+            </span>
+            <h1 className="mt-2 font-serif text-[28px] font-semibold">
+              {STEPS[step].label}
+            </h1>
+          </div>
+          <button
+            onClick={skipAll}
+            disabled={pending}
+            className="mt-1 text-[12.5px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            Skip setup
+          </button>
         </div>
-        <button
-          onClick={skipAll}
-          disabled={pending}
-          className="mt-1 text-[12.5px] text-muted transition-colors hover:text-ink disabled:opacity-50"
-        >
-          Skip setup
-        </button>
-      </div>
 
-      <ProgressBar step={step} />
+        <ProgressBar step={step} />
 
       <div className="card mt-6 p-6">
         {step === 0 && (
@@ -470,7 +499,8 @@ export function OnboardingWizard({
         )}
       </div>
 
-      <RecordToast message={toast} onDismiss={() => setToast(null)} />
+        <RecordToast message={toast} onDismiss={() => setToast(null)} />
+      </div>
     </div>
   );
 }
