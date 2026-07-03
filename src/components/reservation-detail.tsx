@@ -15,7 +15,11 @@ import {
   type Reservation,
   type ReservationConflict,
   type Transaction,
+  type Turnover,
 } from "@/lib/types";
+import { Badge } from "@/components/status";
+import { TURNOVER_STATUS_META } from "@/components/turnover-list";
+import Link from "next/link";
 import { reservationPhase } from "@/lib/reservation-phase";
 import { ConflictNotice } from "@/components/conflict-notice";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -64,6 +68,7 @@ export function ReservationDetail({
   linkedPayouts,
   candidates,
   lease,
+  turnover,
   activitySlot,
   basis,
 }: {
@@ -73,6 +78,7 @@ export function ReservationDetail({
   linkedPayouts: Transaction[];
   candidates: Transaction[];
   lease: Lease | null;
+  turnover: Turnover | null;
   activitySlot: ReactNode;
   basis: number;
 }) {
@@ -283,6 +289,18 @@ export function ReservationDetail({
             onSave={(v) => saveDate("check_out", v)}
           />
         </FieldRow>
+        {turnover && (
+          <FieldRow icon="status" label="Turnover">
+            <Link
+              href="/turnovers"
+              className="inline-flex items-center gap-2 px-1.5 py-1 hover:opacity-80"
+            >
+              <Badge tone={TURNOVER_STATUS_META[turnover.status].tone}>
+                {TURNOVER_STATUS_META[turnover.status].label}
+              </Badge>
+            </Link>
+          </FieldRow>
+        )}
         {conflict && (
           <div className="px-1 pt-1">
             <ConflictNotice

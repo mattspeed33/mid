@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { refreshInbox, unreadConversationCount } from "@/actions/inbox";
+import { pendingTurnoverCount } from "@/actions/turnovers";
 import { MedianBar } from "@/components/median-bar";
 import { MedianMark, MedianWordmark } from "@/components/median-logo";
 
@@ -37,6 +38,7 @@ const NAV_GROUPS: {
     label: "Operate",
     items: [
       { href: "/reservations", label: "Reservations", icon: ReservationsIcon },
+      { href: "/turnovers", label: "Turnovers", icon: TurnoversIcon },
       { href: "/properties", label: "Properties", icon: PropertiesIcon },
     ],
   },
@@ -52,9 +54,11 @@ const NAV_GROUPS: {
 export function Sidebar({
   brand,
   inboxUnread = 0,
+  pendingTurnovers = 0,
 }: {
   brand: { name: string; subtitle: string };
   inboxUnread?: number;
+  pendingTurnovers?: number;
 }) {
   const pathname = usePathname();
   const settingsActive =
@@ -67,12 +71,16 @@ export function Sidebar({
   //  - "inbox:refresh" (dispatched when a thread is opened/sent) → recount fast,
   //    so reading clears the badge near-instantly.
   const [unread, setUnread] = useState(inboxUnread);
+  const [turnoversDue, setTurnoversDue] = useState(pendingTurnovers);
 
   // Recount on each navigation.
   useEffect(() => {
     let cancelled = false;
     unreadConversationCount()
       .then((n) => !cancelled && setUnread(n))
+      .catch(() => {});
+    pendingTurnoverCount()
+      .then((n) => !cancelled && setTurnoversDue(n))
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -191,6 +199,7 @@ export function Sidebar({
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   {label}
                   {href === "/inbox" && <NavBadge count={unread} />}
+                  {href === "/turnovers" && <NavBadge count={turnoversDue} />}
                 </Link>
               );
             })}
@@ -287,6 +296,20 @@ function DashboardIcon({ className }: { className?: string }) {
       <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
       <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
       <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function TurnoversIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M3 6.5A5 5 0 0 1 12.5 5M13 6.5v-3M13 9.5A5 5 0 0 1 3.5 11M3 9.5v3"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

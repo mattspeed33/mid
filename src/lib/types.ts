@@ -176,6 +176,24 @@ export interface ReservationConflict {
   next_free: string; // earliest date the unit is free on/after the attempted check-in
 }
 
+export type TurnoverStatus = "needed" | "scheduled" | "done" | "skipped";
+
+// One row per departing reservation — the cleaning/turnover event between that
+// checkout and the next guest's check-in. Lazily created on first read of
+// listTurnovers(), so most reservations never get a row until they're near.
+export interface Turnover {
+  id: string;
+  reservation_id: string;
+  property_id: string;
+  status: TurnoverStatus;
+  scheduled_at: string | null;
+  cleaner_name: string | null;
+  cleaner_phone: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface IcalFeed {
   id: string;
   owner_id: string;
