@@ -73,7 +73,11 @@ async function withContext(
 }
 
 // The queue. Pending first (that's the work), then most recently decided.
-// Requests on archived leads are hidden — archiving a lead retires its requests.
+//
+// A pending request shows even when its lead is archived: a guest is waiting on
+// an answer, and the daily stale-lead cron archives on inactivity alone, so
+// hiding it would silently drop a live request. Only already-answered requests
+// are hidden once their lead is archived.
 export async function listBookingRequests(): Promise<
   BookingRequestWithContext[]
 > {
@@ -85,7 +89,7 @@ export async function listBookingRequests(): Promise<
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   const rows = ((data ?? []) as unknown as RequestRow[]).filter(
-    (r) => !r.leads?.archived,
+    (r) => r.status === "pending" || !r.leads?.archived,
   );
   const pending = rows.filter((r) => r.status === "pending");
   const rest = rows.filter((r) => r.status !== "pending");
@@ -107,19 +111,18 @@ export async function listRequestsForLead(
   return withContext(owner, (data ?? []) as unknown as RequestRow[]);
 }
 
-// Sidebar nav badge. Counts with the same two predicates the queue filters on
-// (pending, lead not archived) but as a head-only count — this runs on every
-// page load from the layout, and listBookingRequests() would do a pricing
-// lookup per property just to produce a number. Fail-soft to 0.
+// Sidebar nav badge. Matches what the queue shows for pending — including on
+// archived leads — as a head-only count, since this runs on every page load
+// from the layout and listBookingRequests() would do a pricing lookup per
+// property just to produce a number. Fail-soft to 0.
 export async function pendingRequestCount(): Promise<number> {
   try {
     const owner = await currentOwner();
     const { count, error } = await supabase
       .from("booking_requests")
-      .select("id, leads!inner(archived)", { count: "exact", head: true })
+      .select("id", { count: "exact", head: true })
       .eq("owner_id", owner)
-      .eq("status", "pending")
-      .eq("leads.archived", false);
+      .eq("status", "pending");
     if (error) return 0;
     return count ?? 0;
   } catch {

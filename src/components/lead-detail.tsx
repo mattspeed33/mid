@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, GradePill } from "@/components/status";
 import { desiredRange, leadAiStatus, leadAutonomy } from "@/lib/lead-format";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { htmlToText } from "@/lib/email-text";
 import {
   convertLeadToReservation,
@@ -96,7 +96,35 @@ export function LeadDetail({
             // The richer "what the AI last did" lives here, at detail altitude.
             return <Badge tone={s.tone}>{s.label}</Badge>;
           })()}
+          {lead.archived && <Badge tone="neutral">Archived</Badge>}
         </div>
+
+        {/* Archived is a separate axis from stage — the lead keeps whatever
+            stage it reached. Say so plainly and make it one click to undo:
+            an archived lead is invisible on the board, in the inbox badge and
+            (unless it has a pending request) in the requests queue, so the
+            state has to be obvious wherever you land. */}
+        {lead.archived && (
+          <section className="card flex flex-wrap items-center justify-between gap-3 border-line bg-surface-2 p-4">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-ink">
+                Archived{lead.archived_at ? ` ${formatRelative(lead.archived_at)}` : ""}
+              </div>
+              <p className="mt-1 text-[13px] text-muted">
+                Hidden from the pipeline board and the inbox. Still{" "}
+                {LEAD_STAGE_LABELS[lead.stage].toLowerCase()} — unarchiving puts
+                it back exactly where it was.
+              </p>
+            </div>
+            <button
+              onClick={() => run(() => setLeadArchived(lead.id, false))}
+              disabled={pending}
+              className="btn btn-primary shrink-0 disabled:opacity-50"
+            >
+              {pending ? "Unarchiving…" : "Unarchive"}
+            </button>
+          </section>
+        )}
 
         {/* AI-idle banner (auto-outreach off for this lead) */}
         {!lead.auto_engage && (
@@ -380,13 +408,17 @@ export function LeadDetail({
           </button>
         )}
 
-        <button
-          onClick={() => run(() => setLeadArchived(lead.id, !lead.archived))}
-          disabled={pending}
-          className="self-start text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:opacity-50"
-        >
-          {lead.archived ? "↩ Unarchive lead" : "✦ Archive lead"}
-        </button>
+        {/* Only the archive direction lives down here; unarchiving is the
+            banner's job, where the state is actually visible. */}
+        {!lead.archived && (
+          <button
+            onClick={() => run(() => setLeadArchived(lead.id, true))}
+            disabled={pending}
+            className="self-start text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            ✦ Archive lead
+          </button>
+        )}
       </aside>
     </div>
   );

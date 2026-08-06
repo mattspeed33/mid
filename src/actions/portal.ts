@@ -418,6 +418,12 @@ export async function submitBookingRequest(
       attention_reason: reason,
       last_ai_action: "booking_request",
       last_activity_at: now,
+      // Un-archive. The daily cron archives leads quiet for >14 days, and a
+      // guest asking to book is the strongest possible signal they're live —
+      // leaving them archived hides the request from the queue, the pipeline
+      // and the inbox badge, which is exactly how one went unnoticed.
+      archived: false,
+      archived_at: null,
     })
     .eq("id", lead.id);
   // Non-fatal: the request itself is saved and will show in the queue. Log
