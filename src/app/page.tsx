@@ -3,6 +3,7 @@ import { listProperties } from "@/actions/properties";
 import { getSettings } from "@/actions/settings";
 import { gmailStatus } from "@/actions/gmail";
 import { computeAgentMetrics, listAiActivity } from "@/actions/agent-activity";
+import { listBookingRequests } from "@/actions/booking-requests";
 import { AgentHome } from "@/components/agent-home";
 import { OnboardingWizard } from "@/components/onboarding-wizard";
 import type { OnboardingStep } from "@/components/onboarding-checklist";
@@ -19,7 +20,7 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [leads, properties, settings, gmail, metrics, activity] =
+  const [leads, properties, settings, gmail, metrics, activity, requests] =
     await Promise.all([
       listLeads(),
       listProperties(),
@@ -27,6 +28,7 @@ export default async function HomePage({
       gmailStatus(),
       computeAgentMetrics(),
       listAiActivity(12),
+      listBookingRequests(),
     ]);
 
   // Brand-new (or never-finished) owners see the dashboard blurred behind a
@@ -41,7 +43,13 @@ export default async function HomePage({
     sp.gmail === "connected" || sp.gmail === "error" ? sp.gmail : null;
 
   const active = leads.filter((l) => l.stage !== "lost");
-  const attention = active.filter((l) => l.needs_attention);
+  // Pending requests get their own panel, so keep them out of "Needs you" —
+  // one item shouldn't ask for your attention in two places.
+  const pendingRequests = requests.filter((r) => r.status === "pending");
+  const requestLeadIds = new Set(pendingRequests.map((r) => r.lead_id));
+  const attention = active.filter(
+    (l) => l.needs_attention && !requestLeadIds.has(l.id),
+  );
   // The one money figure above the fold: monthly rent in play across the active
   // pipeline (each active lead's matched property). Derived from data already
   // loaded — no extra query. Unassigned leads contribute nothing.
@@ -84,6 +92,7 @@ export default async function HomePage({
         metrics={metrics}
         activity={activity}
         attention={attention}
+        requests={pendingRequests}
         pipelineValue={pipelineValue}
         activeCount={active.length}
         hasLeads={leads.length > 0}

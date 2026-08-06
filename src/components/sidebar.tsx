@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { refreshInbox, unreadConversationCount } from "@/actions/inbox";
 import { pendingTurnoverCount } from "@/actions/turnovers";
+import { pendingRequestCount } from "@/actions/booking-requests";
 import { MedianBar } from "@/components/median-bar";
 import { MedianMark, MedianWordmark } from "@/components/median-logo";
 
@@ -30,6 +31,9 @@ const NAV_GROUPS: {
     items: [
       { href: "/", label: "Home", icon: HomeIcon, exact: true },
       { href: "/pipeline", label: "Pipeline", icon: PipelineIcon },
+      // Requests sit in Grow, not Operate: answering one is the conversion
+      // moment, the end of the lead loop rather than back-office upkeep.
+      { href: "/requests", label: "Requests", icon: RequestsIcon },
       { href: "/inbox", label: "Replies", icon: InboxIcon },
       { href: "/automations", label: "Automations", icon: AutomationsIcon },
     ],
@@ -55,10 +59,12 @@ export function Sidebar({
   brand,
   inboxUnread = 0,
   pendingTurnovers = 0,
+  pendingRequests = 0,
 }: {
   brand: { name: string; subtitle: string };
   inboxUnread?: number;
   pendingTurnovers?: number;
+  pendingRequests?: number;
 }) {
   const pathname = usePathname();
   const settingsActive =
@@ -72,6 +78,7 @@ export function Sidebar({
   //    so reading clears the badge near-instantly.
   const [unread, setUnread] = useState(inboxUnread);
   const [turnoversDue, setTurnoversDue] = useState(pendingTurnovers);
+  const [requestsDue, setRequestsDue] = useState(pendingRequests);
 
   // Recount on each navigation.
   useEffect(() => {
@@ -81,6 +88,9 @@ export function Sidebar({
       .catch(() => {});
     pendingTurnoverCount()
       .then((n) => !cancelled && setTurnoversDue(n))
+      .catch(() => {});
+    pendingRequestCount()
+      .then((n) => !cancelled && setRequestsDue(n))
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -198,8 +208,13 @@ export function Sidebar({
                   <MedianBar variant="marker" active={active} />
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   {label}
-                  {href === "/inbox" && <NavBadge count={unread} />}
-                  {href === "/turnovers" && <NavBadge count={turnoversDue} />}
+                  {href === "/inbox" && <NavBadge count={unread} noun="unread" />}
+                  {href === "/requests" && (
+                    <NavBadge count={requestsDue} noun="awaiting your answer" />
+                  )}
+                  {href === "/turnovers" && (
+                    <NavBadge count={turnoversDue} noun="needing scheduling" />
+                  )}
                 </Link>
               );
             })}
@@ -237,12 +252,13 @@ export function Sidebar({
   );
 }
 
-// Unread count pill, right-aligned in a nav row (light pill on the dark nav).
-function NavBadge({ count }: { count: number }) {
+// Count pill, right-aligned in a nav row (light pill on the dark nav). `noun`
+// names what's being counted so the label isn't "unread" on every badge.
+function NavBadge({ count, noun }: { count: number; noun: string }) {
   if (count <= 0) return null;
   return (
     <span
-      aria-label={`${count} unread`}
+      aria-label={`${count} ${noun}`}
       className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums"
       style={{ background: "rgba(255,255,255,0.12)", color: "#e8e4dc" }}
     >
@@ -296,6 +312,25 @@ function DashboardIcon({ className }: { className?: string }) {
       <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
       <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
       <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function RequestsIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M2.5 3.5h11v9h-11z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M2.5 6.5h11M6 9.5h4"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { clerkClient } from "@clerk/nextjs/server";
 import { supabase } from "@/lib/supabase";
-import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { appOrigin, loadOwnerSettings, propertyAvailable } from "@/lib/lead-context";
 import { logEvent } from "@/actions/events";
 import { geocodeArea, jitter } from "@/lib/geocode";
+import { basisForOwner, propertyPricing } from "@/lib/availability";
+import { computeReservationTotal, RENT_DAYS_BASIS } from "@/lib/pricing";
+import { operatorEmail, sendAudited } from "@/lib/notify";
 
 // The public tenant booking portal (token-scoped, no login). Owner is resolved
 // from the lead row — same session-less pattern as signLease/markPortalOpened.
@@ -38,14 +39,18 @@ export interface PortalProperty {
 export interface PortalData {
   companyName: string;
   minStayNights: number | null; // shown as a hint on the booking calendar
+  // The owner's rent_days_basis, so the quote the guest sees is computed with
+  // the same engine (and the same basis) that prices the reservation.
+  rentDaysBasis: number;
   guest: { name: string | null; email: string | null; phone: string | null };
   selectedPropertyId: string | null;
   desired: { checkIn: string | null; checkOut: string | null };
   request: {
-    status: string;
+    status: "Requested" | "Confirmed" | "Declined";
     propertyName: string | null;
     checkIn: string;
     checkOut: string;
+    declineReason: string | null;
   } | null;
   properties: PortalProperty[];
 }
@@ -215,13 +220,31 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
   // confirms it into a real reservation. "Requested" while pending; "Confirmed"
   // once a reservation is linked — then the reservation's dates are authoritative.
   let request: PortalData["request"] = null;
+  // The most recent request is what the guest is waiting on. Falls back to the
+  // lead's own flags for requests submitted before booking_requests existed.
+  const { data: latest } = await supabase
+    .from("booking_requests")
+    .select("status, property_id, check_in, check_out, decline_reason")
+    .eq("lead_id", lead.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const requested =
-    lead.last_ai_action === "booking_request" || !!lead.reservation_id;
-  if (requested && lead.desired_check_in && lead.desired_check_out) {
+    !!latest ||
+    lead.last_ai_action === "booking_request" ||
+    !!lead.reservation_id;
+
+  if (requested) {
     let propertyName =
-      properties.find((p) => p.id === lead.property_id)?.name ?? null;
-    let checkIn = lead.desired_check_in as string;
-    let checkOut = lead.desired_check_out as string;
+      properties.find(
+        (p) => p.id === (latest?.property_id ?? lead.property_id),
+      )?.name ?? null;
+    let checkIn = (latest?.check_in ?? lead.desired_check_in) as string | null;
+    let checkOut = (latest?.check_out ?? lead.desired_check_out) as string | null;
+
+    // Once booked, the reservation's dates are authoritative — the operator may
+    // have adjusted them while approving.
     if (lead.reservation_id) {
       const { data: rv } = await supabase
         .from("reservations")
@@ -235,17 +258,32 @@ export async function getPortalData(token: string): Promise<PortalData | null> {
         checkOut = rv.check_out as string;
       }
     }
-    request = {
-      status: lead.reservation_id ? "Confirmed" : "Requested",
-      propertyName,
-      checkIn,
-      checkOut,
-    };
+
+    const status: "Requested" | "Confirmed" | "Declined" =
+      lead.reservation_id || latest?.status === "approved"
+        ? "Confirmed"
+        : latest?.status === "declined"
+          ? "Declined"
+          : "Requested";
+
+    if (checkIn && checkOut) {
+      request = {
+        status,
+        propertyName,
+        checkIn,
+        checkOut,
+        declineReason:
+          status === "Declined"
+            ? ((latest?.decline_reason as string | null) ?? null)
+            : null,
+      };
+    }
   }
 
   return {
     companyName: settings.company_name,
     minStayNights: settings.min_stay_nights ?? null,
+    rentDaysBasis: settings.rent_days_basis ?? RENT_DAYS_BASIS,
     guest: {
       name: (lead.guest_name as string) ?? null,
       email: (lead.guest_email as string) ?? null,
@@ -320,23 +358,54 @@ export async function submitBookingRequest(
       error: "Those dates are no longer available — please pick different dates.",
     };
 
-  // Soft hold: record the request on the lead WITHOUT creating a reservation, so
-  // the dates aren't blocked until the operator confirms (via
-  // convertLeadToReservation). The pet declaration + message ride along on the
-  // attention reason so the operator sees them at a glance.
-  const note = [
-    guests && guests > 0 ? `👥 ${guests} guest${guests > 1 ? "s" : ""}` : null,
-    bringingPet ? "🐾 Bringing a pet" : null,
-    message.trim() || null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const reason =
-    `Booking request — ${prop.name}, ${checkIn} → ${checkOut}` +
-    (note ? `\n${note}` : "");
-
+  // Soft hold: the request is recorded but no reservation exists, so the dates
+  // stay bookable until the operator approves (approveBookingRequest). The
+  // structured fields live on booking_requests; the lead is stamped too so the
+  // request still surfaces in the pipeline and the "Needs you" panel.
+  const reason = `Booking request — ${prop.name}, ${checkIn} → ${checkOut}`;
   const now = new Date().toISOString();
-  await supabase
+
+  // Quote with the same engine that will price the reservation, so the number
+  // the guest is shown is the number they'll be billed. Pet fee only applies if
+  // they actually declared a pet.
+  const pricing = await propertyPricing(owner, propertyId);
+  const basis = await basisForOwner(owner);
+  const quotedTotal = computeReservationTotal(
+    {
+      monthly_rent: pricing.monthly_rent,
+      check_in: checkIn,
+      check_out: checkOut,
+      cleaning_fee: pricing.cleaning_fee,
+      pet_fee: bringingPet ? pricing.pet_fee : 0,
+    },
+    basis,
+  );
+
+  const { error: reqErr } = await supabase
+    .from("booking_requests")
+    .insert({
+      owner_id: owner,
+      lead_id: lead.id,
+      property_id: propertyId,
+      status: "pending",
+      check_in: checkIn,
+      check_out: checkOut,
+      guests: guests && guests > 0 ? guests : null,
+      bringing_pet: !!bringingPet,
+      message: message.trim() || null,
+      guest_name: name.trim() || null,
+      guest_email: email.trim() || null,
+      guest_phone: phone.trim() || null,
+      quoted_total: quotedTotal,
+    });
+  // The request row IS the submission — if it didn't land, telling the guest
+  // "request received" would be a lie.
+  if (reqErr) {
+    console.error("submitBookingRequest: insert failed:", reqErr.message);
+    return { ok: false, error: "Couldn't submit your request. Please try again." };
+  }
+
+  const { error: leadErr } = await supabase
     .from("leads")
     .update({
       guest_name: name.trim() || null,
@@ -351,6 +420,10 @@ export async function submitBookingRequest(
       last_activity_at: now,
     })
     .eq("id", lead.id);
+  // Non-fatal: the request itself is saved and will show in the queue. Log
+  // loudly rather than swallowing, since the lead's flags are now stale.
+  if (leadErr)
+    console.error("submitBookingRequest: lead update failed:", leadErr.message);
 
   await emailOperator(owner, lead.id as string, prop.name as string, checkIn, checkOut, name, free);
 
@@ -369,6 +442,11 @@ export async function submitBookingRequest(
 }
 
 // Email the operator (their Clerk login address) that a request came in.
+//
+// Routed through sendAudited so a failure leaves an email_sends row instead of
+// disappearing: this notification silently no-op'd for a long time because
+// deliverEmail() returns its error rather than throwing, and the old code threw
+// the result away. The in-app queue is the reliable signal; this is the nudge.
 async function emailOperator(
   owner: string,
   leadId: string,
@@ -379,11 +457,7 @@ async function emailOperator(
   free: boolean | null,
 ): Promise<void> {
   try {
-    const client = await clerkClient();
-    const user = await client.users.getUser(owner);
-    const to =
-      user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)
-        ?.emailAddress ?? user.emailAddresses[0]?.emailAddress;
+    const to = await operatorEmail(owner);
     if (!to) return;
     const settings = await loadOwnerSettings(owner);
     const origin = await appOrigin();
@@ -391,19 +465,14 @@ async function emailOperator(
       free === false
         ? "\n\n⚠ These dates overlap an existing booking — review before confirming."
         : "";
-    const text = `New booking request from ${name || "a guest"}:\n\n${propName}\n${checkIn} → ${checkOut}${conflict}\n\nReview the lead:\n${origin}/leads/${leadId}\n\n— ${settings.company_name}`;
-    await deliverEmail(owner, {
+    const text = `New booking request from ${name || "a guest"}:\n\n${propName}\n${checkIn} → ${checkOut}${conflict}\n\nReview it:\n${origin}/requests\n\nOr open the lead:\n${origin}/leads/${leadId}\n\n— ${settings.company_name}`;
+    await sendAudited({
+      ownerId: owner,
       to,
       subject: `New booking request — ${name || "guest"}`,
-      html: bodyToHtml(text, settings.company_name),
-      settings: {
-        from_email: settings.from_email,
-        from_name: settings.from_name,
-        company_name: settings.company_name,
-        inbound_domain: settings.inbound_domain,
-        reply_to: settings.reply_to,
-      },
-      replyToToken: null,
+      body: text,
+      settings,
+      leadId,
     });
   } catch (e) {
     console.warn("emailOperator failed:", e instanceof Error ? e.message : e);

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { formatRelative } from "@/lib/format";
+import { formatDate, formatMoney, formatRelative } from "@/lib/format";
+import type { BookingRequestWithContext } from "@/actions/booking-requests";
 import { StatusIcon, Badge } from "@/components/status";
 import { PageHeader } from "@/components/page-header";
 import type { Lead, LeadAutonomy } from "@/lib/types";
@@ -19,6 +20,7 @@ export function AgentHome({
   metrics,
   activity,
   attention,
+  requests = [],
   pipelineValue,
   activeCount,
   hasLeads,
@@ -29,6 +31,7 @@ export function AgentHome({
   metrics: AgentMetrics;
   activity: AiActivityItem[];
   attention: Lead[];
+  requests?: BookingRequestWithContext[];
   pipelineValue: number;
   activeCount: number;
   hasLeads: boolean;
@@ -73,6 +76,10 @@ export function AgentHome({
         />
 
         <OnboardingChecklist steps={onboarding} />
+
+        {/* Booking requests outrank everything else: a guest is waiting on a
+            yes or no, and the dates stay bookable until you answer. */}
+        <PendingRequests requests={requests} />
 
         {/* Needs you — the action list leads, because that's why you're here. */}
         <NeedsYou attention={attention} />
@@ -146,6 +153,64 @@ export function AgentHome({
         )}
       </div>
     </div>
+  );
+}
+
+// Guests waiting on a yes/no. Rendered only when there are any — unlike
+// "Needs you" there's no reassuring empty state, because an empty queue is the
+// normal condition and doesn't need saying twice.
+function PendingRequests({
+  requests,
+}: {
+  requests: BookingRequestWithContext[];
+}) {
+  if (requests.length === 0) return null;
+  return (
+    <section
+      className="mt-6 card p-0"
+      style={{ boxShadow: "0 0 0 1px var(--color-accent), var(--shadow-card)" }}
+    >
+      <h2 className="flex items-center justify-between px-5 py-3.5 font-serif text-[17px] font-semibold text-ink">
+        <span>Booking requests</span>
+        <Badge tone="warm">{requests.length}</Badge>
+      </h2>
+      <ul className="border-t border-line">
+        {requests.slice(0, 6).map((r) => (
+          <li key={r.id} className="border-b border-line last:border-0">
+            <Link
+              href="/requests"
+              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-hover"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-[14px] font-semibold text-ink">
+                  {r.guest_name ?? "Guest"} · {r.property_name}
+                </span>
+                <span className="mt-0.5 block truncate text-[12.5px] text-muted">
+                  {formatDate(r.check_in)} → {formatDate(r.check_out)} ·{" "}
+                  {r.nights} {r.nights === 1 ? "night" : "nights"}
+                  {r.guests ? ` · ${r.guests} guests` : ""}
+                  {r.bringing_pet ? " · pet" : ""}
+                  {r.quoted_total != null
+                    ? ` · ${formatMoney(r.quoted_total)}`
+                    : ""}
+                </span>
+              </span>
+              <span className="shrink-0 text-[12.5px] font-semibold text-accent">
+                Answer →
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {requests.length > 6 && (
+        <Link
+          href="/requests"
+          className="block border-t border-line px-5 py-2.5 text-[12.5px] font-semibold text-accent hover:bg-hover"
+        >
+          {requests.length - 6} more waiting → Open requests
+        </Link>
+      )}
+    </section>
   );
 }
 

@@ -157,6 +157,9 @@ export interface Reservation {
   lease_url: string | null;
   checkout_url: string | null; // manual Stripe Payment Link for now
   notes: string | null;
+  // Carried over from the booking request when one is approved.
+  guests: number | null;
+  bringing_pet: boolean;
   external_uid: string | null; // iCal UID; null for manual rows
   feed_id: string | null;
   payment_status: PaymentStatus; // Stripe-driven; "failed" raises the dashboard alert
@@ -174,6 +177,41 @@ export interface ReservationConflict {
   check_in: string;
   check_out: string;
   next_free: string; // earliest date the unit is free on/after the attempted check-in
+}
+
+export const BOOKING_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "declined",
+  "withdrawn",
+] as const;
+export type BookingRequestStatus = (typeof BOOKING_REQUEST_STATUSES)[number];
+
+// A guest's booking request from the portal. A soft hold: the dates stay
+// bookable until the operator approves, at which point a reservation is created
+// and linked back here. One row per submission, so a lead that requests again
+// after a decline keeps both records.
+export interface BookingRequest {
+  id: string;
+  lead_id: string;
+  property_id: string;
+  status: BookingRequestStatus;
+  check_in: string; // ISO date
+  check_out: string; // ISO date, exclusive
+  guests: number | null;
+  bringing_pet: boolean;
+  message: string | null;
+  // Contact details as submitted — copied, not joined, so the request still
+  // reads correctly after the lead's own details are edited later.
+  guest_name: string | null;
+  guest_email: string | null;
+  guest_phone: string | null;
+  quoted_total: number | null; // what the guest was shown at submit time
+  decline_reason: string | null;
+  reservation_id: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type TurnoverStatus = "needed" | "scheduled" | "done" | "skipped";

@@ -5,7 +5,13 @@ import { logEvent, logPatch } from "@/actions/events";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { fetchFeed } from "@/lib/ical";
-import { computeReservationTotal, RENT_DAYS_BASIS } from "@/lib/pricing";
+import { computeReservationTotal } from "@/lib/pricing";
+import {
+  basisForOwner,
+  conflictPayload,
+  findConflict,
+  propertyPricing,
+} from "@/lib/availability";
 import { getSettings } from "@/actions/settings";
 import type {
   IcalFeed,
@@ -23,99 +29,8 @@ const PRICING_INPUTS = [
   "pet_fee",
 ] as const;
 
-async function propertyPricing(owner: string, propertyId: string) {
-  const { data } = await supabase
-    .from("properties")
-    .select("monthly_rent, cleaning_fee, pet_fee")
-    .eq("owner_id", owner)
-    .eq("id", propertyId)
-    .maybeSingle();
-  return {
-    monthly_rent: (data?.monthly_rent as number | null) ?? null,
-    cleaning_fee: (data?.cleaning_fee as number | null) ?? null,
-    pet_fee: (data?.pet_fee as number | null) ?? null,
-  };
-}
-
-// rent_days_basis for an owner without a session (used by the cron sync, which
-// can't call getSettings()/currentOwner()). Falls back to the default.
-async function basisForOwner(owner: string): Promise<number> {
-  const { data } = await supabase
-    .from("settings")
-    .select("rent_days_basis")
-    .eq("owner_id", owner)
-    .maybeSingle();
-  return (data?.rent_days_basis as number | null) ?? RENT_DAYS_BASIS;
-}
-
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-interface ConflictRow {
-  id: string;
-  guest_name: string | null;
-  check_in: string;
-  check_out: string;
-}
-
-// First existing reservation on this property whose stay overlaps [checkIn,
-// checkOut), or null. check_out is exclusive, so back-to-back stays (one's
-// checkout == the other's check-in) do NOT overlap. excludeId skips the row
-// being edited / re-synced so it never conflicts with itself.
-async function findConflict(
-  owner: string,
-  propertyId: string,
-  checkIn: string,
-  checkOut: string,
-  excludeId?: string,
-): Promise<ConflictRow | null> {
-  let q = supabase
-    .from("reservations")
-    .select("id, guest_name, check_in, check_out")
-    .eq("owner_id", owner)
-    .eq("property_id", propertyId)
-    .lt("check_in", checkOut) // existing starts before the new stay ends
-    .gt("check_out", checkIn) // existing ends after the new stay starts
-    .limit(1);
-  if (excludeId) q = q.neq("id", excludeId);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data?.[0] as ConflictRow) ?? null;
-}
-
-// Earliest date on/after `fromDate` that this property is NOT occupied. Walks the
-// contiguous block of bookings covering fromDate and returns where it opens up.
-// ISO YYYY-MM-DD compares lexicographically, so string ordering is chronological.
-async function nextFreeFrom(
-  owner: string,
-  propertyId: string,
-  fromDate: string,
-): Promise<string> {
-  const { data } = await supabase
-    .from("reservations")
-    .select("check_in, check_out")
-    .eq("owner_id", owner)
-    .eq("property_id", propertyId)
-    .gt("check_out", fromDate) // only stays still active on/after fromDate matter
-    .order("check_in", { ascending: true });
-  let cursor = fromDate;
-  for (const b of (data ?? []) as { check_in: string; check_out: string }[]) {
-    if (b.check_in > cursor) break; // gap before this booking — cursor is free
-    if (b.check_out > cursor) cursor = b.check_out; // covered — jump past it
-  }
-  return cursor;
-}
-
-// Build the client-facing conflict payload (the overlapping stay + next free date).
-async function conflictPayload(
-  owner: string,
-  propertyId: string,
-  hit: ConflictRow,
-  fromDate: string,
-): Promise<ReservationConflict> {
-  const next_free = await nextFreeFrom(owner, propertyId, fromDate);
-  return { ...hit, next_free };
 }
 
 export interface ReservationFilters {

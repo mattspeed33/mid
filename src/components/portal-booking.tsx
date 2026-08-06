@@ -9,6 +9,11 @@ import {
   type PortalProperty,
 } from "@/actions/portal";
 import { formatDate, formatMoney } from "@/lib/format";
+import {
+  buildMonthlyPlan,
+  computeReservationTotal,
+  nightsBetween,
+} from "@/lib/pricing";
 import type { MapPoint } from "./portal-map";
 
 // Leaflet touches `window`, so load the map only on the client (this component is
@@ -45,6 +50,8 @@ export function PortalBooking({
   initialPropertyId?: string | null;
 }) {
   const [done, setDone] = useState(false);
+  // Set when a guest whose request was declined chooses to try other dates.
+  const [pickingAgain, setPickingAgain] = useState(false);
   // Which listing is open; null = browse all. The open listing is reflected in the
   // URL (?p=, resolved server-side into initialPropertyId) so Back and refresh
   // behave. Otherwise jump straight in when the lead is tied to a property or
@@ -81,34 +88,63 @@ export function PortalBooking({
   }
 
   const firstName = (data.guest.name ?? "").split(" ")[0] || "there";
-  const submitted = !!data.request || done;
+  // A declined guest isn't finished with us — they can pick different dates,
+  // so the status screen offers a way back into browsing instead of dead-ending.
+  const submitted = (!!data.request && !pickingAgain) || done;
+  // `data` is the server snapshot from page load. Once they've submitted in
+  // this session it's stale, and trusting it would show a guest who just
+  // re-requested after a decline the "not available" screen again.
+  const status = done ? "Requested" : (data.request?.status ?? null);
+  const summary = done ? null : data.request;
 
   if (submitted) {
+    const declined = status === "Declined";
+    const confirmed = status === "Confirmed";
+    const mark = declined ? { bg: "#FBE7DE", fg: "#C24A20", glyph: "—" }
+      : { bg: "#EAF1E7", fg: "#4F6B4A", glyph: "✓" };
+    const heading = declined
+      ? "Dates not available"
+      : confirmed
+        ? "You're booked"
+        : "Request received";
+    const blurb = declined
+      ? `Sorry${firstName !== "there" ? `, ${firstName}` : ""} — your host can't take these dates.${summary?.declineReason ? ` ${summary.declineReason}` : ""} You're welcome to try a different window.`
+      : confirmed
+        ? `You're all set${firstName !== "there" ? `, ${firstName}` : ""} — your host will follow up with the lease and payment details.`
+        : `Thanks${firstName !== "there" ? `, ${firstName}` : ""} — your host has your request and will confirm your dates shortly.`;
+
     return (
       <Shell company={data.companyName}>
         <div className="mx-auto max-w-md py-10 text-center">
           <div
             className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full text-[26px]"
-            style={{ background: "#EAF1E7", color: "#4F6B4A" }}
+            style={{ background: mark.bg, color: mark.fg }}
           >
-            ✓
+            {mark.glyph}
           </div>
           <h1 className="font-sans text-[30px] font-semibold tracking-[-0.01em]">
-            Request received
+            {heading}
           </h1>
           <p className="mx-auto mt-3 text-[15px] leading-relaxed text-muted">
-            Thanks{firstName !== "there" ? `, ${firstName}` : ""} — your host has your
-            request and will confirm your dates shortly.
+            {blurb}
           </p>
-          {data.request && (
+          {summary && (
             <div className="mx-auto mt-6 max-w-sm rounded-[14px] border border-line bg-surface-2 px-5 py-4 text-left text-[14px]">
               <div className="font-semibold text-ink">
-                {data.request.propertyName ?? "Your stay"}
+                {summary.propertyName ?? "Your stay"}
               </div>
               <div className="mt-1 tabular-nums text-muted">
-                {formatDate(data.request.checkIn)} → {formatDate(data.request.checkOut)}
+                {formatDate(summary.checkIn)} → {formatDate(summary.checkOut)}
               </div>
             </div>
+          )}
+          {declined && data.properties.length > 0 && (
+            <button
+              onClick={() => setPickingAgain(true)}
+              className="btn btn-primary mt-6"
+            >
+              Choose different dates
+            </button>
           )}
         </div>
       </Shell>
@@ -361,7 +397,13 @@ function Listing({
     checkIn && checkOut && Date.parse(checkOut) > Date.parse(checkIn)
       ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000)
       : 0;
-  const total = estimateTotal(property, nights, hasPet);
+  const total = estimateTotal(
+    property,
+    checkIn,
+    checkOut,
+    hasPet,
+    data.rentDaysBasis,
+  );
 
   function scrollTo(ref: React.RefObject<HTMLElement | null>) {
     ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -577,7 +619,14 @@ function Listing({
             )}
             {nights > 0 && (
               <div className="mt-3">
-                <PriceBreakdown selected={property} nights={nights} pet={hasPet} />
+                <PriceBreakdown
+                  selected={property}
+                  checkIn={checkIn}
+                  checkOut={checkOut}
+                  nights={nights}
+                  pet={hasPet}
+                  basis={data.rentDaysBasis}
+                />
               </div>
             )}
 
@@ -921,16 +970,29 @@ function areaOf(address: string): string {
   return parts.slice(1).join(", ");
 }
 
+// Quote with the same engine the reservation is priced by (whole calendar
+// months, then one prorated remainder) so the guest is shown what they'll
+// actually be billed. This used to prorate every night at /30.44, which
+// under-quoted any stay shorter than a full month.
 function estimateTotal(
   p: PortalProperty,
-  nights: number,
+  checkIn: string,
+  checkOut: string,
   pet: boolean,
+  basis: number,
 ): number | null {
-  if (p.monthlyRent == null || nights <= 0) return null;
-  const rent = (nights * p.monthlyRent) / 30.44;
-  const cleaning = p.cleaningFee ?? 0;
-  const petFee = pet ? (p.petFee ?? 0) : 0;
-  return Math.round((rent + cleaning + petFee) * 100) / 100;
+  if (p.monthlyRent == null || !checkIn || !checkOut) return null;
+  if (nightsBetween(checkIn, checkOut) <= 0) return null;
+  return computeReservationTotal(
+    {
+      monthly_rent: p.monthlyRent,
+      check_in: checkIn,
+      check_out: checkOut,
+      cleaning_fee: p.cleaningFee,
+      pet_fee: pet ? p.petFee : 0,
+    },
+    basis,
+  );
 }
 
 // One-line blurb when the host hasn't generated a description yet.
@@ -1074,14 +1136,20 @@ function BookingCalendar({
 
 function PriceBreakdown({
   selected,
+  checkIn,
+  checkOut,
   nights,
   pet,
+  basis,
 }: {
   selected: PortalProperty | null;
+  checkIn: string;
+  checkOut: string;
   nights: number;
   pet: boolean;
+  basis: number;
 }) {
-  if (!selected || nights <= 0) return null;
+  if (!selected || nights <= 0 || !checkIn || !checkOut) return null;
   if (selected.monthlyRent == null) {
     return (
       <div className="rounded-[12px] border border-line bg-surface-2 p-3 text-[13px] text-muted">
@@ -1089,19 +1157,36 @@ function PriceBreakdown({
       </div>
     );
   }
-  const rent = Math.round(nights * (selected.monthlyRent / 30.44) * 100) / 100;
+  // Rent is billed as whole months plus one prorated remainder, so show it that
+  // way rather than as a nightly figure the guest will never see on an invoice.
+  const plan = buildMonthlyPlan(selected.monthlyRent, checkIn, checkOut, basis);
   const cleaning = selected.cleaningFee ?? 0;
   const petFee = pet ? (selected.petFee ?? 0) : 0;
-  const total = Math.round((rent + cleaning + petFee) * 100) / 100;
+  const total = Math.round((plan.rentTotal + cleaning + petFee) * 100) / 100;
+  const monthLabel = `${plan.fullMonths} ${plan.fullMonths === 1 ? "month" : "months"}`;
   return (
     <div className="rounded-[12px] border border-line bg-surface-2 p-3 text-[13.5px]">
-      <Line label={`Rent · ${nights} nights`} value={formatMoney(rent)} />
+      <Line
+        label={`Rent · ${monthLabel}`}
+        value={formatMoney(Math.round(plan.fullMonths * selected.monthlyRent * 100) / 100)}
+      />
+      {plan.finalProrated > 0 && (
+        <Line
+          label={`Rent · ${plan.remainderDays} extra ${plan.remainderDays === 1 ? "night" : "nights"}`}
+          value={formatMoney(plan.finalProrated)}
+        />
+      )}
       {cleaning > 0 && <Line label="Cleaning fee" value={formatMoney(cleaning)} />}
       {petFee > 0 && <Line label="Pet fee" value={formatMoney(petFee)} />}
       <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
         <span className="font-semibold text-ink">Estimated total</span>
         <span className="font-semibold tabular-nums text-ink">{formatMoney(total)}</span>
       </div>
+      {plan.fullMonths === 1 && nights < 28 && (
+        <p className="mt-2 text-[12px] text-muted">
+          Stays under a month are billed as one full month.
+        </p>
+      )}
     </div>
   );
 }

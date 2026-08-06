@@ -402,6 +402,7 @@ async function createLeadFromAgent(
       settings,
       `New lead — ${row.guest_name || "guest"}`,
       text,
+      leadId,
     );
   }
 
@@ -458,6 +459,11 @@ export async function convertLeadToReservation(
   const owner = await currentOwner();
   const lead = await getLead(id);
   if (!lead) return { ok: false, error: "Lead not found." };
+  // Without this the action creates a second reservation when called twice —
+  // the UI hides the button once converted, but the action is reachable by
+  // direct POST. approveBookingRequest() guards the same way.
+  if (lead.reservation_id)
+    return { ok: false, error: "This lead already has a reservation." };
   if (!lead.property_id)
     return { ok: false, error: "Assign a property to this lead first." };
   if (!lead.desired_check_in || !lead.desired_check_out)
@@ -488,10 +494,28 @@ export async function convertLeadToReservation(
     .update({
       reservation_id: res.reservation.id,
       stage: "signed",
+      // Clear the attention flag too: whatever was waiting on you (a booking
+      // request, an escalation) is resolved by the booking existing.
+      needs_attention: false,
+      attention_reason: null,
+      last_ai_action: null,
       last_activity_at: new Date().toISOString(),
     })
     .eq("owner_id", owner)
     .eq("id", id);
+
+  // Any pending request for this lead is now moot — settle it so it leaves the
+  // queue instead of offering an Approve that would double-book.
+  await supabase
+    .from("booking_requests")
+    .update({
+      status: "approved",
+      reservation_id: res.reservation.id,
+      decided_at: new Date().toISOString(),
+    })
+    .eq("owner_id", owner)
+    .eq("lead_id", id)
+    .eq("status", "pending");
 
   await logEvent({
     recordType: "lead",
@@ -503,6 +527,8 @@ export async function convertLeadToReservation(
 
   revalidatePath("/");
   revalidatePath(`/leads/${id}`);
+  revalidatePath("/requests");
+  revalidatePath("/", "layout");
   return { ok: true, reservationId: res.reservation.id };
 }
 

@@ -18,6 +18,8 @@ import {
   resolveAttention,
 } from "@/actions/conversation";
 import { Conversation } from "@/components/conversation";
+import { BookingRequestCard } from "@/components/booking-request-card";
+import type { BookingRequestWithContext } from "@/actions/booking-requests";
 import { gradeFromScore, type MatrixResult } from "@/lib/lead-matrix";
 import {
   LEAD_STAGES,
@@ -33,17 +35,21 @@ export function LeadDetail({
   messages,
   templates = [],
   match = null,
+  requests = [],
 }: {
   lead: Lead;
   propertyName: string | null;
   messages: LeadMessage[];
   templates?: EmailTemplate[];
   match?: MatrixResult | null;
+  requests?: BookingRequestWithContext[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
 
+  // At most one request is ever open at a time; it takes over the attention slot.
+  const pendingRequest = requests.find((r) => r.status === "pending") ?? null;
   const reasons = Array.isArray(lead.score_reasons) ? lead.score_reasons : [];
   const range = desiredRange(lead.desired_check_in, lead.desired_check_out);
   // The clickable FF thread: the raw "Reply to This Message" link, falling back to
@@ -115,8 +121,22 @@ export function LeadDetail({
           </section>
         )}
 
+        {/* A pending booking request is the thing needing you — show the actual
+            submitted form with its decision, not the one-line summary. */}
+        {pendingRequest && (
+          <section>
+            <div className="mb-1.5 text-[13px] font-semibold text-ink">
+              ⚠ Booking request
+            </div>
+            <BookingRequestCard
+              request={pendingRequest}
+              onChanged={() => router.refresh()}
+            />
+          </section>
+        )}
+
         {/* needs-attention banner */}
-        {lead.needs_attention && (
+        {lead.needs_attention && !pendingRequest && (
           <section className="card border-warm/40 bg-warm/5 p-4">
             <div className="text-[13px] font-semibold text-ink">
               ⚠ Needs you
@@ -325,6 +345,13 @@ export function LeadDetail({
             >
               View reservation →
             </a>
+          ) : pendingRequest ? (
+            // Defer to the request card above — two buttons that both create a
+            // reservation, one of which ignores what the guest asked for, is a
+            // trap. Approve is the path when a request is open.
+            <p className="text-[13px] text-muted">
+              Approve the booking request above to create the reservation.
+            </p>
           ) : (
             <button
               onClick={() =>

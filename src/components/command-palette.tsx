@@ -19,6 +19,7 @@ type Item = {
 const SCREENS: Item[] = [
   { label: "Home", kind: "Grow", glyph: "⌂", href: "/" },
   { label: "Pipeline", kind: "Grow", glyph: "▦", href: "/pipeline" },
+  { label: "Requests", kind: "Grow", glyph: "◳", href: "/requests" },
   { label: "Replies", kind: "Grow", glyph: "✉", href: "/inbox" },
   { label: "Automations", kind: "Grow", glyph: "⚡", href: "/automations" },
   { label: "Reservations", kind: "Operate", glyph: "▣", href: "/reservations" },

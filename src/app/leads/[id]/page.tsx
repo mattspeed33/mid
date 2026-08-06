@@ -7,6 +7,7 @@ import { getProperty } from "@/actions/properties";
 import { matchLead } from "@/actions/lead-match";
 import { listEvents } from "@/actions/events";
 import { listTemplates } from "@/actions/templates";
+import { listRequestsForLead } from "@/actions/booking-requests";
 import { ActivityFeed } from "@/components/activity-feed";
 import { LeadDetail } from "@/components/lead-detail";
 
@@ -24,13 +25,15 @@ export default async function LeadPage({
   // so the inbox badge must not go stale just because you read it here.
   await markLeadRead(id);
 
-  const [property, events, messages, templates, matches] = await Promise.all([
-    lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
-    listEvents("lead", id),
-    listLeadMessages(id),
-    listTemplates(),
-    matchLead(id),
-  ]);
+  const [property, events, messages, templates, matches, requests] =
+    await Promise.all([
+      lead.property_id ? getProperty(lead.property_id) : Promise.resolve(null),
+      listEvents("lead", id),
+      listLeadMessages(id),
+      listTemplates(),
+      matchLead(id),
+      listRequestsForLead(id),
+    ]);
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-8">
@@ -58,6 +61,7 @@ export default async function LeadPage({
           messages={messages}
           templates={templates}
           match={matches[0] ?? null}
+          requests={requests}
         />
       </div>
 
