@@ -65,7 +65,16 @@ export async function appendLeadMessage(
     last_activity_at: now,
     unread: direction === "in",
   };
-  if (direction === "in") leadPatch.last_inbound_at = now;
+  if (direction === "in") {
+    leadPatch.last_inbound_at = now;
+    // A guest writing back is proof the lead is live, so un-archive it. The
+    // daily cron archives on inactivity alone (autoArchiveStaleLeads), and
+    // archived leads are filtered out of the inbox and its unread badge — so
+    // without this, a reply to an auto-archived lead lights nothing and is
+    // never seen. Same failure that hid a booking request.
+    leadPatch.archived = false;
+    leadPatch.archived_at = null;
+  }
   await supabase.from("leads").update(leadPatch).eq("id", leadId);
   return data.id as string;
 }
