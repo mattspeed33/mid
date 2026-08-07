@@ -29,6 +29,39 @@ function addDaysIso(isoStr: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// Month-grid bar geometry.
+const MAX_LANES = 3; // stacked bars per week row before "+N more"
+const BAR_H = 20;
+const BAR_GAP = 3;
+const DAY_NUM_H = 26; // day-number strip the bars sit below
+
+// Lowest-free-lane packing. The lane belongs to the reservation, not to a week
+// segment, so a stay that wraps across week rows keeps the same vertical slot
+// and still reads as one booking.
+function assignLanes(rows: Reservation[]): Map<string, number> {
+  const sorted = [...rows].sort(
+    (a, b) =>
+      a.check_in.localeCompare(b.check_in) ||
+      b.check_out.localeCompare(a.check_out) ||
+      a.id.localeCompare(b.id),
+  );
+  const lanes = new Map<string, number>();
+  const placed: { lane: number; in: string; out: string }[] = [];
+  for (const r of sorted) {
+    // Half-open [check_in, check_out): back-to-back stays don't collide.
+    const taken = new Set(
+      placed
+        .filter((p) => p.in < r.check_out && r.check_in < p.out)
+        .map((p) => p.lane),
+    );
+    let lane = 0;
+    while (taken.has(lane)) lane += 1;
+    lanes.set(r.id, lane);
+    placed.push({ lane, in: r.check_in, out: r.check_out });
+  }
+  return lanes;
+}
+
 export function CalendarView({
   reservations,
   properties,
@@ -386,12 +419,26 @@ function MonthGrid({
       </div>
     );
   }
+  const monthStart = iso(year, month, 1);
+  const monthEnd = iso(year, month, daysInMonth);
+
+  // Stays touching this month. check_out is exclusive, so the last occupied
+  // night is check_out - 1 — that's what the bar spans.
+  const stays = reservations
+    .map((r) => ({ r, lastNight: addDaysIso(r.check_out, -1) }))
+    .filter(
+      ({ r, lastNight }) => lastNight >= monthStart && r.check_in <= monthEnd,
+    );
+  const lanes = assignLanes(stays.map((s) => s.r));
+
   const firstWeekday = new Date(year, month, 1).getDay(); // 0=Sun
   const cells: (number | null)[] = [
     ...Array.from({ length: firstWeekday }, () => null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
   while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
   return (
     <div className="card overflow-hidden">
@@ -405,54 +452,127 @@ function MonthGrid({
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7">
-        {cells.map((d, i) => {
-          const dayIso = d ? iso(year, month, d) : null;
-          const dayRes = dayIso
-            ? reservations.filter(
-                (r) => r.check_in <= dayIso && dayIso < r.check_out,
-              )
-            : [];
-          return (
+
+      {weeks.map((week, wi) => {
+        const dayIsos = week.map((d) => (d ? iso(year, month, d) : null));
+        const colOf = new Map<string, number>();
+        dayIsos.forEach((day, i) => {
+          if (day) colOf.set(day, i);
+        });
+        const present = dayIsos.filter((d): d is string => d !== null);
+        const weekFirst = present[0];
+        const weekLast = present[present.length - 1];
+
+        // One segment per stay per week, clipped to the week's days.
+        const segments = stays
+          .map(({ r, lastNight }) => {
+            const segStart = r.check_in > weekFirst ? r.check_in : weekFirst;
+            const segEnd = lastNight < weekLast ? lastNight : weekLast;
+            return { r, lastNight, segStart, segEnd };
+          })
+          .filter(
+            (s) =>
+              s.segStart <= s.segEnd && (lanes.get(s.r.id) ?? 0) < MAX_LANES,
+          );
+
+        const laneCount = segments.reduce(
+          (m, s) => Math.max(m, (lanes.get(s.r.id) ?? 0) + 1),
+          0,
+        );
+        const barArea = laneCount * BAR_H + Math.max(0, laneCount - 1) * BAR_GAP;
+
+        return (
+          <div key={wi} className="relative">
+            {/* day cells: gridlines, today tint, day number, "+N more" */}
+            <div className="grid grid-cols-7">
+              {week.map((d, i) => {
+                const dayIso = dayIsos[i];
+                const hidden = dayIso
+                  ? stays.filter(
+                      ({ r }) =>
+                        (lanes.get(r.id) ?? 0) >= MAX_LANES &&
+                        r.check_in <= dayIso &&
+                        dayIso < r.check_out,
+                    ).length
+                  : 0;
+                return (
+                  <div
+                    key={i}
+                    className={`min-h-[92px] border-b border-r border-line/60 p-1.5 ${
+                      dayIso === todayIso ? "bg-accent/5" : ""
+                    }`}
+                  >
+                    {d && (
+                      <div
+                        // fixed height so the bar overlay's DAY_NUM_H offset
+                        // lines up exactly, whatever the inherited line-height
+                        style={{
+                          height: DAY_NUM_H - 6, // cell has p-1.5 (6px) above
+                          lineHeight: `${DAY_NUM_H - 6}px`,
+                        }}
+                        className={`text-[12px] tabular-nums ${
+                          dayIso === todayIso
+                            ? "font-semibold text-accent"
+                            : "text-faint"
+                        }`}
+                      >
+                        {d}
+                      </div>
+                    )}
+                    <div style={{ height: barArea }} aria-hidden />
+                    {hidden > 0 && (
+                      <div className="mt-0.5 text-[11px] text-faint">
+                        +{hidden} more
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* booking bars, overlaid so a stay spans its days as one bar */}
             <div
-              key={i}
-              className={`min-h-[88px] border-b border-r border-line/60 p-1.5 ${
-                dayIso === todayIso ? "bg-accent/5" : ""
-              }`}
+              className="pointer-events-none absolute inset-x-0 grid grid-cols-7"
+              style={{
+                top: DAY_NUM_H,
+                rowGap: BAR_GAP,
+                gridAutoRows: `${BAR_H}px`,
+              }}
             >
-              {d && (
-                <div
-                  className={`mb-1 text-[12px] tabular-nums ${
-                    dayIso === todayIso
-                      ? "font-semibold text-accent"
-                      : "text-faint"
-                  }`}
-                >
-                  {d}
-                </div>
-              )}
-              <div className="space-y-1">
-                {dayRes.slice(0, 3).map((r) => (
+              {segments.map(({ r, lastNight, segStart, segEnd }) => {
+                const startCol = colOf.get(segStart)!;
+                const endCol = colOf.get(segEnd)!;
+                const startsHere = segStart === r.check_in;
+                const endsHere = segEnd === lastNight;
+                const property = name.get(r.property_id);
+                const guest = r.guest_name || r.platform;
+                return (
                   <Link
                     key={r.id}
                     href={`/reservations/${r.id}`}
-                    title={`${name.get(r.property_id) ?? ""} · ${r.guest_name ?? r.platform}`}
-                    className="block truncate rounded px-1 text-[11px] text-white"
-                    style={{ backgroundColor: platformColor(r.platform) }}
+                    title={`${property ? `${property} · ` : ""}${guest}: ${r.check_in} → ${r.check_out}`}
+                    className="pointer-events-auto mx-[3px] flex items-center overflow-hidden px-1.5 text-[11px] text-white"
+                    style={{
+                      gridColumn: `${startCol + 1} / span ${endCol - startCol + 1}`,
+                      gridRow: (lanes.get(r.id) ?? 0) + 1,
+                      height: BAR_H,
+                      backgroundColor: platformColor(r.platform),
+                      borderTopLeftRadius: startsHere ? 9999 : 0,
+                      borderBottomLeftRadius: startsHere ? 9999 : 0,
+                      borderTopRightRadius: endsHere ? 9999 : 0,
+                      borderBottomRightRadius: endsHere ? 9999 : 0,
+                    }}
                   >
-                    {r.guest_name || name.get(r.property_id) || r.platform}
+                    <span className="truncate">
+                      {property ? `${property} · ${guest}` : guest}
+                    </span>
                   </Link>
-                ))}
-                {dayRes.length > 3 && (
-                  <div className="text-[11px] text-faint">
-                    +{dayRes.length - 3} more
-                  </div>
-                )}
-              </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
