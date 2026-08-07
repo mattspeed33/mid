@@ -70,6 +70,8 @@ export function ReservationDetail({
   lease,
   turnover,
   activitySlot,
+  conversationSlot,
+  messageCount,
   basis,
 }: {
   reservation: Reservation;
@@ -80,6 +82,8 @@ export function ReservationDetail({
   lease: Lease | null;
   turnover: Turnover | null;
   activitySlot: ReactNode;
+  conversationSlot: ReactNode;
+  messageCount: number;
   basis: number;
 }) {
   const router = useRouter();
@@ -395,6 +399,14 @@ export function ReservationDetail({
                     basis={basis}
                   />
                 </>
+              ),
+            },
+            {
+              id: "messages",
+              label: "Messages",
+              count: messageCount || undefined,
+              content: (
+                <MainSection title="Conversation">{conversationSlot}</MainSection>
               ),
             },
             {

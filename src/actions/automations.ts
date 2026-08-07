@@ -7,14 +7,12 @@ import { appendLeadMessage } from "@/actions/conversation";
 import { logEvent } from "@/actions/events";
 import { bodyToHtml, deliverEmail, emailConfigured, resolveFrom } from "@/lib/email";
 import { isGmailConnected } from "@/lib/gmail";
-import { newToken } from "@/lib/lead-context";
+import { findOrCreateLeadForReservation, loadProperty } from "@/lib/lead-context";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import {
   DEFAULT_SETTINGS,
   type Automation,
   type EmailTemplate,
-  type Lead,
-  type Property,
   type Reservation,
   type Settings,
 } from "@/lib/types";
@@ -179,43 +177,14 @@ export async function runDueAutomations(): Promise<AutomationRunResult> {
           continue;
         }
 
-        let property: Property | null = null;
-        if (r.property_id) {
-          const { data } = await supabase
-            .from("properties")
-            .select("*")
-            .eq("owner_id", owner)
-            .eq("id", r.property_id)
-            .maybeSingle();
-          property = (data as Property) ?? null;
-        }
+        const property = await loadProperty(owner, r.property_id);
 
-        // find or create the guest's conversation (lead) for this reservation
-        const { data: leadRows } = await supabase
-          .from("leads")
-          .select("*")
-          .eq("owner_id", owner)
-          .eq("reservation_id", r.id)
-          .order("created_at", { ascending: true })
-          .limit(1);
-        let lead = (leadRows?.[0] as Lead) ?? null;
+        // The guest's conversation for this reservation — shared with the
+        // reservation Messages tab, so both write to the same thread.
+        const lead = await findOrCreateLeadForReservation(owner, r, property?.name);
         if (!lead) {
-          const { data: created } = await supabase
-            .from("leads")
-            .insert({
-              owner_id: owner,
-              stage: "active",
-              source: r.platform,
-              reservation_id: r.id,
-              guest_name: r.guest_name,
-              guest_email: r.guest_email,
-              property_id: r.property_id,
-              reply_token: newToken(),
-              auto_engage: false, // booked-guest ops comms — not AI-driven outreach
-            })
-            .select("*")
-            .single();
-          lead = created as Lead;
+          result.errors.push(`${a.name} → ${r.guest_email}: couldn't open a conversation`);
+          continue;
         }
 
         const ctx = buildContext({ reservation: r, property, settings });

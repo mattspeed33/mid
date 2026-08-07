@@ -1,7 +1,13 @@
 import "server-only";
 import { headers } from "next/headers";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_SETTINGS, type Lead, type Property, type Settings } from "@/lib/types";
+import {
+  DEFAULT_SETTINGS,
+  type Lead,
+  type Property,
+  type Reservation,
+  type Settings,
+} from "@/lib/types";
 import type { ConverseKB } from "@/lib/converse-ai";
 
 // Session-less context builders shared by the lead capture path and the
@@ -62,6 +68,52 @@ export async function loadProperty(
     .eq("id", propertyId)
     .maybeSingle();
   return (data as Property) ?? null;
+}
+
+// A reservation's conversation is the lead pointing at it. Look it up, and create
+// one if the booking has never been written to — automations reach here when a
+// rule fires, the Messages tab reaches here on the operator's first send. Both
+// must land on the SAME row, or a guest ends up with two half-threads.
+//
+// auto_engage stays false: this is booked-guest ops comms, not AI outreach. The
+// subject matters — deliverLeadReply falls back to "your inquiry" without one,
+// which reads as nonsense to someone who already booked.
+export async function findOrCreateLeadForReservation(
+  owner: string,
+  r: Reservation,
+  propertyName?: string | null,
+): Promise<Lead | null> {
+  const { data: existing } = await supabase
+    .from("leads")
+    .select("*")
+    .eq("owner_id", owner)
+    .eq("reservation_id", r.id)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  const found = (existing?.[0] as Lead) ?? null;
+  if (found) return found;
+
+  const { data: created, error } = await supabase
+    .from("leads")
+    .insert({
+      owner_id: owner,
+      stage: "active",
+      source: r.platform,
+      reservation_id: r.id,
+      guest_name: r.guest_name,
+      guest_email: r.guest_email,
+      property_id: r.property_id,
+      subject: propertyName ? `Your stay at ${propertyName}` : "Your stay",
+      reply_token: newToken(),
+      auto_engage: false,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    console.warn("findOrCreateLeadForReservation failed:", error.message);
+    return null;
+  }
+  return created as Lead;
 }
 
 // Is this property free for the lead's desired window? null when we can't tell.

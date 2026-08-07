@@ -12,6 +12,7 @@ import {
   appOrigin,
   buildKB,
   buildPropertyFacts,
+  findOrCreateLeadForReservation,
   floorPriceFor,
   loadOwnerSettings,
   loadProperty,
@@ -25,6 +26,7 @@ import type {
   LeadMessage,
   LeadMessageDirection,
   LeadMessageKind,
+  Reservation,
 } from "@/lib/types";
 
 /* ---------- message storage ---------- */
@@ -120,7 +122,7 @@ async function deliverLeadReply(
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "ff_reply_to, ff_message_id, ff_subject, gmail_thread_id, reply_token, guest_email, subject, reservation_id",
+      "ff_reply_to, ff_message_id, ff_subject, gmail_thread_id, reply_token, guest_email, subject, reservation_id, last_inbound_at",
     )
     .eq("id", leadId)
     .maybeSingle();
@@ -130,9 +132,14 @@ async function deliverLeadReply(
     (lead.subject as string | null) ??
     (lead.ff_subject as string | null) ??
     "your inquiry";
-  const subject = subjRaw.toLowerCase().startsWith("re:")
-    ? subjRaw
-    : `Re: ${subjRaw}`;
+  // "Re:" only when there's something to reply to. Threads we open ourselves —
+  // a reservation's first message, an inbox compose-new — have no inbound turn
+  // yet, and leading with "Re:" on a cold email reads as a spam trick.
+  const isReply = !!lead.last_inbound_at;
+  const subject =
+    !isReply || subjRaw.toLowerCase().startsWith("re:")
+      ? subjRaw
+      : `Re: ${subjRaw}`;
   const ffMessageId = (lead.ff_message_id as string | null) ?? null;
 
   // Case 1 — Furnished Finder traveler thread.
@@ -663,6 +670,79 @@ export async function sendOperatorMessage(
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
   return { ok: true };
+}
+
+/* ---------- the reservation lens ---------- */
+
+// Load the booking's thread for the reservation Messages tab. Read-only on
+// purpose: opening a reservation must not mint a lead, or every booking you
+// glance at would show up in the inbox as an empty conversation. The row is
+// created on the first actual send instead (see sendReservationMessage).
+export async function getConversationForReservation(
+  reservationId: string,
+): Promise<{ lead: Lead | null; messages: LeadMessage[] }> {
+  try {
+    const owner = await currentOwner();
+    const { data } = await supabase
+      .from("leads")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("reservation_id", reservationId)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    const lead = (data?.[0] as Lead) ?? null;
+    if (!lead) return { lead: null, messages: [] };
+    return { lead, messages: await listLeadMessages(lead.id) };
+  } catch {
+    return { lead: null, messages: [] };
+  }
+}
+
+// Resolve the lead a reservation's composer writes to, creating it on demand.
+async function leadForReservation(
+  owner: string,
+  reservationId: string,
+): Promise<Lead | null> {
+  const { data } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("owner_id", owner)
+    .eq("id", reservationId)
+    .maybeSingle();
+  const reservation = (data as Reservation) ?? null;
+  if (!reservation) return null;
+  const property = await loadProperty(owner, reservation.property_id);
+  return findOrCreateLeadForReservation(owner, reservation, property?.name);
+}
+
+// Send from the reservation Messages tab. Everything past resolving the thread is
+// the same path the inbox uses, so a message sent here is indistinguishable from
+// one sent there.
+export async function sendReservationMessage(
+  reservationId: string,
+  body: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!body.trim()) return { ok: false, error: "Write a message first." };
+  const owner = await currentOwner();
+  const lead = await leadForReservation(owner, reservationId);
+  if (!lead) return { ok: false, error: "Couldn't open this conversation." };
+  const res = await sendOperatorMessage(lead.id, body);
+  revalidatePath(`/reservations/${reservationId}`);
+  return res;
+}
+
+// Internal note from the reservation Messages tab.
+export async function addReservationNote(
+  reservationId: string,
+  body: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!body.trim()) return { ok: false, error: "Write a note first." };
+  const owner = await currentOwner();
+  const lead = await leadForReservation(owner, reservationId);
+  if (!lead) return { ok: false, error: "Couldn't open this conversation." };
+  const res = await addLeadNote(lead.id, body);
+  revalidatePath(`/reservations/${reservationId}`);
+  return res;
 }
 
 // Approve the AI's staged reply (review mode): turn the draft into a queued turn.

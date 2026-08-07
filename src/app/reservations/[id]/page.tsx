@@ -9,8 +9,11 @@ import { listEvents } from "@/actions/events";
 import { getSettings } from "@/actions/settings";
 import { getLeaseForReservation } from "@/actions/leases";
 import { getTurnoverForReservation } from "@/actions/turnovers";
+import { getConversationForReservation } from "@/actions/conversation";
+import { listTemplates } from "@/actions/templates";
 import { ReservationDetail } from "@/components/reservation-detail";
 import { ActivityFeed } from "@/components/activity-feed";
+import { Conversation } from "@/components/conversation";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +35,8 @@ export default async function ReservationPage({
     settings,
     lease,
     turnover,
+    conversation,
+    templates,
   ] = await Promise.all([
     getProperty(reservation.property_id),
     listReservations({}),
@@ -41,6 +46,8 @@ export default async function ReservationPage({
     getSettings(),
     getLeaseForReservation(id),
     getTurnoverForReservation(id),
+    getConversationForReservation(id),
+    listTemplates(),
   ]);
 
   return (
@@ -53,11 +60,23 @@ export default async function ReservationPage({
       lease={lease}
       turnover={turnover}
       basis={settings.rent_days_basis}
+      messageCount={conversation.messages.length}
       activitySlot={
         <ActivityFeed
           events={events}
           recordType="reservation"
           createdAt={reservation.created_at}
+        />
+      }
+      conversationSlot={
+        <Conversation
+          variant="reservation"
+          reservationId={reservation.id}
+          lead={conversation.lead}
+          messages={conversation.messages}
+          guestName={reservation.guest_name}
+          guestEmail={reservation.guest_email}
+          templates={templates}
         />
       }
     />

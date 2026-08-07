@@ -3,10 +3,16 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { addLeadNote, sendOperatorMessage } from "@/actions/conversation";
+import {
+  addLeadNote,
+  addReservationNote,
+  sendOperatorMessage,
+  sendReservationMessage,
+} from "@/actions/conversation";
 import { deleteLead, updateLeadConversation } from "@/actions/leads";
-import { renderTemplateForLead } from "@/actions/email";
+import { renderTemplateForLead, renderTemplateForReservation } from "@/actions/email";
 import { Badge } from "@/components/status";
+import { TemplatePicker } from "@/components/template-picker";
 import { leadAutonomy } from "@/lib/lead-format";
 import { formatRelative } from "@/lib/format";
 import {
@@ -19,55 +25,90 @@ import {
   type Reservation,
 } from "@/lib/types";
 
-// The one conversation surface, shared by both lenses. The pipeline opens it for
+// The one conversation surface, shared by three lenses. The pipeline opens it for
 // "move the deal" (rail handles stage/score/convert; this is just the transcript +
 // composer). The inbox opens it for "reply now" (this also owns the editable
 // header: guest, subject, channel, linked property/reservation, archive/delete).
-// Either way it's the SAME messages and the SAME composer — messaging belongs to
-// the conversation, not to whichever list you arrived from.
-export function Conversation({
-  lead,
-  messages,
-  templates = [],
-  properties = [],
-  reservations = [],
-  variant,
-  onError,
-}: {
-  lead: Lead;
-  messages: LeadMessage[];
-  templates?: EmailTemplate[];
-  properties?: Property[];
-  reservations?: Reservation[];
-  variant: "inbox" | "pipeline";
-  onError?: (m: string) => void;
-}) {
-  if (variant === "inbox") {
+// A reservation opens it for "talk to the guest I've already booked", without
+// leaving the booking. Either way it's the SAME messages and the SAME composer —
+// messaging belongs to the conversation, not to whichever list you arrived from.
+export function Conversation(
+  props:
+    | {
+        variant: "inbox" | "pipeline";
+        lead: Lead;
+        messages: LeadMessage[];
+        templates?: EmailTemplate[];
+        properties?: Property[];
+        reservations?: Reservation[];
+        onError?: (m: string) => void;
+      }
+    | {
+        variant: "reservation";
+        // Null until the operator sends something — a reservation you only look
+        // at never mints a conversation row.
+        lead: Lead | null;
+        reservationId: string;
+        guestName: string | null;
+        guestEmail: string | null;
+        messages: LeadMessage[];
+        templates?: EmailTemplate[];
+      },
+) {
+  if (props.variant === "reservation") {
+    return (
+      <ReservationConversation
+        lead={props.lead}
+        reservationId={props.reservationId}
+        guestName={props.guestName}
+        guestEmail={props.guestEmail}
+        messages={props.messages}
+        templates={props.templates ?? []}
+      />
+    );
+  }
+  if (props.variant === "inbox") {
     return (
       <InboxConversation
-        lead={lead}
-        messages={messages}
-        templates={templates}
-        properties={properties}
-        reservations={reservations}
-        onError={onError ?? (() => {})}
+        lead={props.lead}
+        messages={props.messages}
+        templates={props.templates ?? []}
+        properties={props.properties ?? []}
+        reservations={props.reservations ?? []}
+        onError={props.onError ?? (() => {})}
       />
     );
   }
   return (
-    <PipelineConversation lead={lead} messages={messages} templates={templates} />
+    <PipelineConversation
+      lead={props.lead}
+      messages={props.messages}
+      templates={props.templates ?? []}
+    />
   );
 }
 
-/* ---------- the message + composer core (shared by both variants) ---------- */
+/* ---------- the message + composer core (shared by all variants) ---------- */
+
+// What the composer is writing to. A reservation may not have a conversation row
+// yet — the send actions create one on the way through, so the operator never has
+// to think about it.
+type ComposerTarget =
+  | { kind: "lead"; lead: Lead }
+  | {
+      kind: "reservation";
+      reservationId: string;
+      lead: Lead | null;
+      guestEmail: string | null;
+    };
 
 function Composer({
-  lead,
+  target,
   templates,
   onError,
   compact,
 }: {
-  lead: Lead;
+  target: ComposerTarget;
   templates: EmailTemplate[];
   onError: (m: string) => void;
   compact?: boolean; // pipeline card styling vs. inbox journal styling
@@ -76,24 +117,61 @@ function Composer({
   const [pending, start] = useTransition();
   const [body, setBody] = useState("");
   const [noteMode, setNoteMode] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  const lead = target.lead;
 
   // Where a reply can actually go: an FF thread target or the guest's email. With
   // neither, sends would silently fail — guide the operator instead.
-  const canReply = !!(lead.ff_reply_to || lead.guest_email);
+  const canReply =
+    !!(lead?.ff_reply_to || lead?.guest_email) ||
+    (target.kind === "reservation" && !!target.guestEmail);
   const ffThreadUrl =
-    lead.ff_thread_url ||
-    (lead.external_id && /^https?:\/\//i.test(lead.external_id)
+    lead?.ff_thread_url ||
+    (lead?.external_id && /^https?:\/\//i.test(lead.external_id)
       ? lead.external_id
       : null);
-  const hasTemplates = templates.some((t) => t.enabled);
+  const enabledTemplates = templates.filter((t) => t.enabled);
+
+  // Splice at the caret rather than overwrite: a template is usually the bones of
+  // a message you're already part-way through, and clobbering what you typed to
+  // get it would be its own bug. Same behavior as the variable chips in the
+  // Automations template editor.
+  function insertAtCaret(text: string) {
+    const el = bodyRef.current;
+    const at = el ? el.selectionStart : body.length;
+    const before = body.slice(0, at);
+    const after = body.slice(at);
+    // Pad so two blocks don't run together, but not on an empty draft.
+    const gap = (s: string, end: boolean) =>
+      !s ? "" : (end ? s.endsWith("\n\n") : s.startsWith("\n\n"))
+        ? ""
+        : (end ? s.endsWith("\n") : s.startsWith("\n"))
+          ? "\n"
+          : "\n\n";
+    const pre = gap(before, true);
+    const post = gap(after, false);
+    setBody(before + pre + text + post + after);
+    const caret = (before + pre + text).length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  }
 
   function applyTemplate(id: string) {
     if (!id) return;
     start(async () => {
-      const r = await renderTemplateForLead(lead.id, id);
+      // Tokens resolve against whatever context exists: the lead once there's a
+      // thread, the reservation itself before there is one.
+      const r = target.lead
+        ? await renderTemplateForLead(target.lead.id, id)
+        : target.kind === "reservation"
+          ? await renderTemplateForReservation(target.reservationId, id)
+          : null;
       if (r) {
-        setBody(r.body);
         setNoteMode(false);
+        insertAtCaret(r.body);
       } else onError("Couldn't load that template.");
     });
   }
@@ -104,9 +182,14 @@ function Composer({
     setBody("");
     start(async () => {
       try {
-        const r = noteMode
-          ? await addLeadNote(lead.id, text)
-          : await sendOperatorMessage(lead.id, text);
+        const r =
+          target.kind === "lead"
+            ? noteMode
+              ? await addLeadNote(target.lead.id, text)
+              : await sendOperatorMessage(target.lead.id, text)
+            : noteMode
+              ? await addReservationNote(target.reservationId, text)
+              : await sendReservationMessage(target.reservationId, text);
         if (!r.ok) {
           setBody(text);
           onError(r.error ?? "Couldn't send.");
@@ -120,9 +203,6 @@ function Composer({
       }
     });
   }
-
-  const chip =
-    "h-8 rounded-[9px] border border-line-strong bg-surface px-2.5 text-[13px] text-muted outline-none transition-colors hover:border-faint focus:border-accent";
 
   // No reply target and trying to reply (not a note): explain + offer the FF thread.
   const blockedReply = !noteMode && !canReply;
@@ -156,18 +236,6 @@ function Composer({
             Internal note
           </button>
         </div>
-        {!noteMode && hasTemplates && (
-          <select value="" onChange={(e) => applyTemplate(e.target.value)} className={chip}>
-            <option value="">Template…</option>
-            {templates
-              .filter((t) => t.enabled)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-          </select>
-        )}
       </div>
 
       {blockedReply && (
@@ -183,13 +251,14 @@ function Composer({
               Reply on Furnished Finder →
             </a>
           ) : (
-            "Add the guest's email above to send. (You can still log an internal note.)"
+            "Add the guest's email to send. (You can still log an internal note.)"
           )}
         </p>
       )}
 
       <div className="relative">
         <textarea
+          ref={bodyRef}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
@@ -204,7 +273,7 @@ function Composer({
           className={
             compact
               ? "w-full resize-y rounded-md border border-line bg-app px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint focus:border-accent"
-              : "h-[84px] w-full resize-none rounded-[14px] px-4 py-3.5 text-[14.5px] leading-relaxed text-ink outline-none transition-all focus:shadow-[0_0_0_3px_rgba(182,90,54,0.08)]"
+              : "h-[124px] w-full resize-none rounded-[14px] px-4 pb-14 pt-3.5 text-[14.5px] leading-relaxed text-ink outline-none transition-all focus:shadow-[0_0_0_3px_rgba(182,90,54,0.08)]"
           }
           style={
             compact
@@ -212,18 +281,48 @@ function Composer({
               : { background: noteMode ? "#FAFAF8" : "#fff", border: "1px solid #D8D4CB" }
           }
         />
-        <button
-          type="button"
-          onClick={send}
-          disabled={pending || !body.trim() || blockedReply}
-          className={
-            compact
-              ? "btn btn-primary mt-2 disabled:opacity-50"
-              : "btn btn-primary absolute bottom-3 right-3 disabled:opacity-50"
-          }
-        >
-          {noteMode ? "Add note" : "Send reply"}
-        </button>
+        {/* Templates are guest-facing copy, so the picker sits out internal notes. */}
+        {compact ? (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            {!noteMode ? (
+              <TemplatePicker
+                templates={enabledTemplates}
+                onPick={applyTemplate}
+                disabled={pending}
+              />
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={send}
+              disabled={pending || !body.trim() || blockedReply}
+              className="btn btn-primary disabled:opacity-50"
+            >
+              {noteMode ? "Add note" : "Send reply"}
+            </button>
+          </div>
+        ) : (
+          <>
+            {!noteMode && (
+              <div className="absolute bottom-3 left-3">
+                <TemplatePicker
+                  templates={enabledTemplates}
+                  onPick={applyTemplate}
+                  disabled={pending}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={send}
+              disabled={pending || !body.trim() || blockedReply}
+              className="btn btn-primary absolute bottom-3 right-3 disabled:opacity-50"
+            >
+              {noteMode ? "Add note" : "Send reply"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -306,10 +405,78 @@ function PipelineConversation({
         </div>
       )}
       <div className="mt-4">
-        <Composer lead={lead} templates={templates} onError={setErr} compact />
+        <Composer
+          target={{ kind: "lead", lead }}
+          templates={templates}
+          onError={setErr}
+          compact
+        />
       </div>
       {err && <p className="mt-2 text-[13px] text-expense">{err}</p>}
     </section>
+  );
+}
+
+/* ---------- reservation lens: transcript + composer inside a record tab ---------- */
+
+// Lives in the reservation's Messages tab. No card chrome — the tab panel is
+// already the frame — and no header, since the rail beside it already says who
+// this guest is and which property they're in.
+function ReservationConversation({
+  lead,
+  reservationId,
+  guestName,
+  guestEmail,
+  messages,
+  templates,
+}: {
+  lead: Lead | null;
+  reservationId: string;
+  guestName: string | null;
+  guestEmail: string | null;
+  messages: LeadMessage[];
+  templates: EmailTemplate[];
+}) {
+  const [err, setErr] = useState<string | null>(null);
+  const who = lead?.guest_name ?? guestName;
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (messages.length) bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
+
+  return (
+    <div>
+      {messages.length === 0 ? (
+        <p className="mb-4 text-[13px] leading-relaxed text-faint">
+          No messages yet.{" "}
+          {guestEmail
+            ? `Sending here starts a conversation with ${who || "the guest"}.`
+            : "Add a guest email on this reservation to send — you can still log an internal note."}
+        </p>
+      ) : (
+        <div className="mb-5 flex flex-col gap-3">
+          {messages.map((m) => (
+            <Bubble key={m.id} m={m} guestName={who} />
+          ))}
+          <div ref={bottomRef} />
+        </div>
+      )}
+      <Composer
+        target={{ kind: "reservation", reservationId, lead, guestEmail }}
+        templates={templates}
+        onError={setErr}
+        compact
+      />
+      {err && <p className="mt-2 text-[13px] text-expense">{err}</p>}
+      {lead && (
+        <p className="mt-3 text-[12px] text-faint">
+          <Link href={`/inbox?c=${lead.id}`} className="hover:text-ink hover:underline">
+            Open in Replies →
+          </Link>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -527,12 +694,13 @@ function InboxConversation({
         </Link>
       </div>
 
-      {/* composer */}
+      {/* composer — above the transcript's z-[1] so the template popover, which
+          opens upward over the last messages, isn't painted behind them */}
       <div
-        className="border-t border-line py-4 pl-12 pr-8"
+        className="relative z-[2] border-t border-line py-4 pl-12 pr-8"
         style={{ background: "rgba(251,248,242,0.72)", backdropFilter: "blur(2px)" }}
       >
-        <Composer lead={lead} templates={templates} onError={onError} />
+        <Composer target={{ kind: "lead", lead }} templates={templates} onError={onError} />
       </div>
 
       {pending && <span className="sr-only">Saving…</span>}
