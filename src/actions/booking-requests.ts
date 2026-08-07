@@ -7,7 +7,8 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { basisForOwner, conflictPayload, findConflict, propertyPricing } from "@/lib/availability";
 import { computeReservationTotal, nightsBetween } from "@/lib/pricing";
-import { loadOwnerSettings } from "@/lib/lead-context";
+import { leadForReservationId, loadOwnerSettings } from "@/lib/lead-context";
+import { appendLeadMessage } from "@/actions/conversation";
 import { sendAudited } from "@/lib/notify";
 import type { BookingRequest, ReservationConflict } from "@/lib/types";
 
@@ -376,7 +377,7 @@ async function emailGuestDecision(
       outcome === "approved"
         ? `Good news ${r.guest_name || "there"} — your booking request is confirmed.\n\n${stay}\n\nYour host will follow up with the lease and payment details.\n\n— ${settings.company_name}`
         : `Hi ${r.guest_name || "there"} — unfortunately your booking request for ${stay} can't be accepted.${reason ? `\n\n${reason}` : ""}\n\nYou're welcome to request different dates.\n\n— ${settings.company_name}`;
-    await sendAudited({
+    const res = await sendAudited({
       ownerId: owner,
       to: r.guest_email,
       subject:
@@ -388,6 +389,22 @@ async function emailGuestDecision(
       leadId: r.lead_id,
       reservationId: r.reservation_id,
     });
+
+    // Put it in the thread. The guest received this, so the operator has to be
+    // able to see it where they see everything else the guest received —
+    // otherwise approving a request looks like it did nothing.
+    const threadId =
+      r.lead_id ??
+      (r.reservation_id
+        ? (await leadForReservationId(owner, r.reservation_id))?.id ?? null
+        : null);
+    if (threadId) {
+      await appendLeadMessage(owner, threadId, "out", body, {
+        aiGenerated: false,
+        posted: res.ok,
+        channel: "email",
+      });
+    }
   } catch (e) {
     console.warn("emailGuestDecision failed:", e instanceof Error ? e.message : e);
   }

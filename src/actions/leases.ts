@@ -6,6 +6,8 @@ import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { startLeadConversation } from "@/actions/leads";
+import { appendLeadMessage } from "@/actions/conversation";
+import { leadForReservationId } from "@/lib/lead-context";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import { renderLeasePdf } from "@/lib/lease-pdf";
@@ -384,7 +386,7 @@ export async function signLease(
         signerName: signer,
         signedAt: signedDate,
       });
-      await deliverEmail(full.owner_id as string, {
+      const sent = await deliverEmail(full.owner_id as string, {
         to: guestEmail,
         subject: "Your signed lease",
         html: bodyToHtml(text, settings.company_name),
@@ -398,6 +400,18 @@ export async function signLease(
           },
         ],
       });
+
+      // Into the thread as well. This one fires from the guest's own signing,
+      // so the transcript is the only place the operator would ever see it.
+      const owner = full.owner_id as string;
+      const lead = await leadForReservationId(owner, lease.reservation_id as string);
+      if (lead) {
+        await appendLeadMessage(owner, lead.id, "out", text, {
+          aiGenerated: false,
+          posted: !sent.error,
+          channel: "email",
+        });
+      }
     }
   } catch (e) {
     console.warn(

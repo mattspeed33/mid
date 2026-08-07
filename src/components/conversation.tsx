@@ -518,24 +518,31 @@ function ReservationConversation({
 
   // Pin to the newest message. Setting scrollTop on the transcript itself (rather
   // than scrollIntoView) keeps the jump inside this box — the page must not move.
-  // The tab panel mounts hidden at zero height, so pinning on mount alone would
-  // scroll nothing; re-pin when the box first gains height, i.e. when the tab is
-  // opened. Deliberately not on every resize, which would fight a manual scroll.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const pin = () => {
       el.scrollTop = el.scrollHeight;
     };
-    let visible = el.clientHeight > 0;
-    if (visible) pin();
-    const ro = new ResizeObserver(() => {
-      const now = el.clientHeight > 0;
-      if (now && !visible) pin();
-      visible = now;
+    // Already on screen (a message was just sent): pin now.
+    if (el.clientHeight > 0) {
+      pin();
+      return;
+    }
+    // Otherwise the tab panel is still [hidden], so the box has no height and
+    // there is nothing to scroll yet. ResizeObserver is no help — it fires
+    // nothing when an element leaves display:none — so watch the panel's hidden
+    // attribute and pin the moment the tab is opened.
+    const panel = el.closest("[role=tabpanel]");
+    if (!panel) return;
+    const mo = new MutationObserver(() => {
+      if (!panel.hasAttribute("hidden")) {
+        pin();
+        mo.disconnect();
+      }
     });
-    ro.observe(el);
-    return () => ro.disconnect();
+    mo.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+    return () => mo.disconnect();
   }, [messages.length]);
 
   // The tab is a fixed-height box: transcript scrolls, composer stays put. The

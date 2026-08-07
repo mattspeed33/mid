@@ -116,6 +116,47 @@ export async function findOrCreateLeadForReservation(
   return created as Lead;
 }
 
+// The same, from a reservation id alone — the entry point for every path that
+// mails a booked guest (the composer, "Send lease", a booking decision). They all
+// have to land on ONE thread: a second lead pointing at the same reservation is
+// invisible to the Messages tab, which reads the oldest, so the email looks like
+// it never sent.
+export async function leadForReservationId(
+  owner: string,
+  reservationId: string,
+): Promise<Lead | null> {
+  const { data } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("owner_id", owner)
+    .eq("id", reservationId)
+    .maybeSingle();
+  const reservation = (data as Reservation) ?? null;
+  if (!reservation) return null;
+  const property = await loadProperty(owner, reservation.property_id);
+  const lead = await findOrCreateLeadForReservation(owner, reservation, property?.name);
+  if (!lead) return null;
+
+  // The lead copies guest details at creation, so a booking that gained an email
+  // afterwards would leave the thread with no way to reach anyone. Carry it over
+  // — otherwise the composer offers a channel the send path can't deliver on.
+  const patch: Record<string, string> = {};
+  if (!lead.guest_email && reservation.guest_email)
+    patch.guest_email = reservation.guest_email;
+  if (!lead.guest_name && reservation.guest_name)
+    patch.guest_name = reservation.guest_name;
+  if (Object.keys(patch).length === 0) return lead;
+
+  const { data: updated } = await supabase
+    .from("leads")
+    .update(patch)
+    .eq("owner_id", owner)
+    .eq("id", lead.id)
+    .select("*")
+    .single();
+  return (updated as Lead) ?? lead;
+}
+
 // Is this property free for the lead's desired window? null when we can't tell.
 export async function propertyAvailable(
   owner: string,

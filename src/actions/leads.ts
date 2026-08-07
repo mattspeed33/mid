@@ -22,6 +22,7 @@ import {
 } from "@/lib/ff-parse";
 import {
   appOrigin,
+  leadForReservationId,
   loadOwnerSettings,
   loadProperty,
   matchPropertyByName,
@@ -189,6 +190,32 @@ export async function startLeadConversation(input: {
   if (!input.guestEmail.trim()) return { ok: false, error: "Add a recipient email." };
   const owner = await currentOwner();
   const now = new Date().toISOString();
+
+  // A booking already has a conversation — join it rather than opening a second
+  // one. Forking here is how "Send lease" used to vanish: the new lead held the
+  // message, while the reservation's Messages tab (and the inbox row the operator
+  // was watching) kept showing the original thread.
+  if (input.reservationId) {
+    const existing = await leadForReservationId(owner, input.reservationId);
+    if (existing) {
+      // Only title an untitled thread. Overwriting would retitle every later
+      // reply, since the subject line is read off the lead.
+      if (!existing.subject && input.subject) {
+        await supabase
+          .from("leads")
+          .update({ subject: input.subject })
+          .eq("owner_id", owner)
+          .eq("id", existing.id);
+      }
+      const sent = await sendOperatorMessage(existing.id, input.body);
+      revalidatePath("/inbox");
+      revalidatePath(`/reservations/${input.reservationId}`);
+      return sent.ok
+        ? { ok: true, leadId: existing.id }
+        : { ok: false, leadId: existing.id, error: sent.error };
+    }
+  }
+
   const { data, error } = await supabase
     .from("leads")
     .insert({

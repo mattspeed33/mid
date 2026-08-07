@@ -69,7 +69,12 @@ export default async function ReservationPage({
         />
       }
       conversationSlot={
+        // Keyed because this one is a CLIENT component crossing into another
+        // client component through a prop slot: it arrives as a reconstructed
+        // list, and React wants a key. activitySlot needs none — it's a server
+        // component, so it arrives already rendered.
         <Conversation
+          key="reservation-conversation"
           variant="reservation"
           reservationId={reservation.id}
           lead={conversation.lead}

@@ -12,8 +12,8 @@ import {
   appOrigin,
   buildKB,
   buildPropertyFacts,
-  findOrCreateLeadForReservation,
   floorPriceFor,
+  leadForReservationId,
   loadOwnerSettings,
   loadProperty,
   newToken,
@@ -28,7 +28,6 @@ import type {
   LeadMessageDirection,
   LeadMessageKind,
   ReplyChannel,
-  Reservation,
 } from "@/lib/types";
 
 /* ---------- message storage ---------- */
@@ -716,52 +715,30 @@ export async function getConversationForReservation(
       .select("*")
       .eq("owner_id", owner)
       .eq("reservation_id", reservationId)
-      .order("created_at", { ascending: true })
-      .limit(1);
-    const lead = (data?.[0] as Lead) ?? null;
+      .order("created_at", { ascending: true });
+    const leads = (data ?? []) as Lead[];
+    const lead = leads[0] ?? null;
     if (!lead) return { lead: null, messages: [] };
-    return { lead, messages: await listLeadMessages(lead.id) };
+
+    // Read across every thread on this booking, not just the primary. Send paths
+    // now converge on one lead, but sends made before they did left messages in
+    // forked threads — and a message the guest definitely received should never
+    // be invisible here. Replies still go to the primary, so the split heals.
+    const { data: rows } = await supabase
+      .from("lead_messages")
+      .select("*")
+      .eq("owner_id", owner)
+      .in(
+        "lead_id",
+        leads.map((l) => l.id),
+      )
+      .order("created_at", { ascending: true });
+    return { lead, messages: (rows ?? []) as LeadMessage[] };
   } catch {
     return { lead: null, messages: [] };
   }
 }
 
-// Resolve the lead a reservation's composer writes to, creating it on demand.
-async function leadForReservation(
-  owner: string,
-  reservationId: string,
-): Promise<Lead | null> {
-  const { data } = await supabase
-    .from("reservations")
-    .select("*")
-    .eq("owner_id", owner)
-    .eq("id", reservationId)
-    .maybeSingle();
-  const reservation = (data as Reservation) ?? null;
-  if (!reservation) return null;
-  const property = await loadProperty(owner, reservation.property_id);
-  const lead = await findOrCreateLeadForReservation(owner, reservation, property?.name);
-  if (!lead) return null;
-
-  // The lead copies guest details at creation, so a booking that gained an email
-  // afterwards would leave the thread with no way to reach anyone. Carry it over
-  // — otherwise the composer offers a channel the send path can't deliver on.
-  const patch: Record<string, string> = {};
-  if (!lead.guest_email && reservation.guest_email)
-    patch.guest_email = reservation.guest_email;
-  if (!lead.guest_name && reservation.guest_name)
-    patch.guest_name = reservation.guest_name;
-  if (Object.keys(patch).length === 0) return lead;
-
-  const { data: updated } = await supabase
-    .from("leads")
-    .update(patch)
-    .eq("owner_id", owner)
-    .eq("id", lead.id)
-    .select("*")
-    .single();
-  return (updated as Lead) ?? lead;
-}
 
 // Send from the reservation Messages tab. Everything past resolving the thread is
 // the same path the inbox uses, so a message sent here is indistinguishable from
@@ -773,7 +750,7 @@ export async function sendReservationMessage(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!body.trim()) return { ok: false, error: "Write a message first." };
   const owner = await currentOwner();
-  const lead = await leadForReservation(owner, reservationId);
+  const lead = await leadForReservationId(owner, reservationId);
   if (!lead) return { ok: false, error: "Couldn't open this conversation." };
   const res = await sendOperatorMessage(lead.id, body, channel);
   revalidatePath(`/reservations/${reservationId}`);
@@ -787,7 +764,7 @@ export async function addReservationNote(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!body.trim()) return { ok: false, error: "Write a note first." };
   const owner = await currentOwner();
-  const lead = await leadForReservation(owner, reservationId);
+  const lead = await leadForReservationId(owner, reservationId);
   if (!lead) return { ok: false, error: "Couldn't open this conversation." };
   const res = await addLeadNote(lead.id, body);
   revalidatePath(`/reservations/${reservationId}`);
