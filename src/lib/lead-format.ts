@@ -6,7 +6,25 @@ import type {
   LeadAutonomy,
   LeadDraftStatus,
   LeadTier,
+  ReplyChannel,
 } from "@/lib/types";
+
+// The delivery targets this conversation actually has, richest first. Order is
+// load-bearing: the head of the list is the default, and Furnished Finder leads
+// it so a lead that arrived on the platform keeps replying there unless the
+// operator says otherwise. Pure, so the composer and the send path agree on what
+// exists without a round trip.
+export function replyChannels(
+  lead: Pick<Lead, "ff_reply_to" | "guest_email"> | null,
+): { id: ReplyChannel; label: string; to: string }[] {
+  if (!lead) return [];
+  const out: { id: ReplyChannel; label: string; to: string }[] = [];
+  if (lead.ff_reply_to)
+    out.push({ id: "furnished_finder", label: "Furnished Finder", to: lead.ff_reply_to });
+  if (lead.guest_email)
+    out.push({ id: "email", label: "Email", to: lead.guest_email });
+  return out;
+}
 
 // Days of silence before an unanswered intro reads as cold. Mirrors the
 // auto-archive window so "No response" lines up with what gets swept.

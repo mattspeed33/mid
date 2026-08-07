@@ -13,7 +13,7 @@ import { deleteLead, updateLeadConversation } from "@/actions/leads";
 import { renderTemplateForLead, renderTemplateForReservation } from "@/actions/email";
 import { Badge } from "@/components/status";
 import { TemplatePicker } from "@/components/template-picker";
-import { leadAutonomy } from "@/lib/lead-format";
+import { leadAutonomy, replyChannels } from "@/lib/lead-format";
 import { formatRelative } from "@/lib/format";
 import {
   PLATFORMS,
@@ -22,6 +22,7 @@ import {
   type LeadMessage,
   type Platform,
   type Property,
+  type ReplyChannel,
   type Reservation,
 } from "@/lib/types";
 
@@ -121,11 +122,25 @@ function Composer({
 
   const lead = target.lead;
 
-  // Where a reply can actually go: an FF thread target or the guest's email. With
-  // neither, sends would silently fail — guide the operator instead.
-  const canReply =
-    !!(lead?.ff_reply_to || lead?.guest_email) ||
-    (target.kind === "reservation" && !!target.guestEmail);
+  // Where a reply can actually go. A booking with no conversation row yet still
+  // has the reservation's guest email, so the composer can offer it before the
+  // lead exists.
+  const channels = replyChannels(
+    target.kind === "reservation"
+      ? {
+          ff_reply_to: lead?.ff_reply_to ?? null,
+          // The booking's email counts even if the thread predates it — the send
+          // path backfills the lead from the reservation on its way through.
+          guest_email: lead?.guest_email ?? target.guestEmail,
+        }
+      : lead,
+  );
+  const [channel, setChannel] = useState<ReplyChannel | null>(null);
+  // Default to the head of the list (Furnished Finder when the lead has it), but
+  // never strand a stale pick if the lead changes underneath.
+  const activeChannel =
+    channels.find((c) => c.id === channel)?.id ?? channels[0]?.id ?? null;
+  const canReply = channels.length > 0;
   const ffThreadUrl =
     lead?.ff_thread_url ||
     (lead?.external_id && /^https?:\/\//i.test(lead.external_id)
@@ -182,14 +197,15 @@ function Composer({
     setBody("");
     start(async () => {
       try {
+        const ch = activeChannel ?? undefined;
         const r =
           target.kind === "lead"
             ? noteMode
               ? await addLeadNote(target.lead.id, text)
-              : await sendOperatorMessage(target.lead.id, text)
+              : await sendOperatorMessage(target.lead.id, text, ch)
             : noteMode
               ? await addReservationNote(target.reservationId, text)
-              : await sendReservationMessage(target.reservationId, text);
+              : await sendReservationMessage(target.reservationId, text, ch);
         if (!r.ok) {
           setBody(text);
           onError(r.error ?? "Couldn't send.");
@@ -236,6 +252,40 @@ function Composer({
             Internal note
           </button>
         </div>
+
+        {/* Where the reply goes. With two targets it's a choice the operator has
+            to make — replying on Furnished Finder keeps the thread on-platform,
+            replying by email doesn't. With one, it's still worth stating: the
+            difference matters enough that guessing silently would be worse. */}
+        {!noteMode && channels.length > 1 && (
+          <div className="flex gap-1 rounded-[11px] bg-surface-2 p-1">
+            {channels.map((c) => {
+              const on = c.id === activeChannel;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setChannel(c.id)}
+                  title={`Send to ${c.to}`}
+                  aria-pressed={on}
+                  className="rounded-lg px-3 py-[7px] text-[12.5px] font-semibold transition-colors"
+                  style={
+                    on
+                      ? { background: "#fff", color: "#141312", boxShadow: "0 1px 3px rgba(43,38,32,0.1)" }
+                      : { color: "#6B6A66" }
+                  }
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!noteMode && channels.length === 1 && (
+          <span className="text-[12px] text-faint" title={`Send to ${channels[0].to}`}>
+            via {channels[0].label}
+          </span>
+        )}
       </div>
 
       {blockedReply && (
@@ -328,7 +378,25 @@ function Composer({
   );
 }
 
-function Bubble({ m, guestName }: { m: LeadMessage; guestName: string | null }) {
+// Only the two channels the picker can produce get a byline marker. Rows from
+// before it existed carry a legacy platform string, and labelling those would be
+// claiming a delivery route we never actually chose.
+const CHANNEL_LABEL: Record<string, string> = {
+  furnished_finder: "Furnished Finder",
+  email: "Email",
+};
+
+function Bubble({
+  m,
+  guestName,
+  showChannel,
+}: {
+  m: LeadMessage;
+  guestName: string | null;
+  // True only when this conversation has more than one target — otherwise the
+  // marker restates what the composer already says.
+  showChannel?: boolean;
+}) {
   if (m.kind === "note") {
     return (
       <div className="my-1.5 flex justify-center">
@@ -343,6 +411,7 @@ function Bubble({ m, guestName }: { m: LeadMessage; guestName: string | null }) 
   }
   const out = m.direction === "out";
   const who = out ? (m.ai_generated ? "Modernova AI" : "You") : guestName || "Guest";
+  const via = showChannel && m.posted_at ? CHANNEL_LABEL[m.channel] : undefined;
   return (
     <div className={`flex ${out ? "justify-end" : "justify-start"}`}>
       <div
@@ -352,6 +421,7 @@ function Bubble({ m, guestName }: { m: LeadMessage; guestName: string | null }) 
         <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11.5px] font-semibold text-faint">
           <span>{who}</span>
           <span>· {formatRelative(m.posted_at ?? m.created_at)}</span>
+          {via && <span>· {via}</span>}
           {out && !m.posted_at && <span style={{ color: "#C24A20" }}>· unsent</span>}
         </div>
         <div
@@ -400,7 +470,12 @@ function PipelineConversation({
       ) : (
         <div className="flex flex-col gap-3">
           {messages.map((m) => (
-            <Bubble key={m.id} m={m} guestName={lead.guest_name} />
+            <Bubble
+              key={m.id}
+              m={m}
+              guestName={lead.guest_name}
+              showChannel={replyChannels(lead).length > 1}
+            />
           ))}
         </div>
       )}
@@ -439,43 +514,73 @@ function ReservationConversation({
 }) {
   const [err, setErr] = useState<string | null>(null);
   const who = lead?.guest_name ?? guestName;
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Pin to the newest message. Setting scrollTop on the transcript itself (rather
+  // than scrollIntoView) keeps the jump inside this box — the page must not move.
+  // The tab panel mounts hidden at zero height, so pinning on mount alone would
+  // scroll nothing; re-pin when the box first gains height, i.e. when the tab is
+  // opened. Deliberately not on every resize, which would fight a manual scroll.
   useEffect(() => {
-    if (messages.length) bottomRef.current?.scrollIntoView({ block: "end" });
+    const el = scrollRef.current;
+    if (!el) return;
+    const pin = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+    let visible = el.clientHeight > 0;
+    if (visible) pin();
+    const ro = new ResizeObserver(() => {
+      const now = el.clientHeight > 0;
+      if (now && !visible) pin();
+      visible = now;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [messages.length]);
 
+  // The tab is a fixed-height box: transcript scrolls, composer stays put. The
+  // offset clears the record top bar, tab strip and section heading above it, so
+  // the composer sits inside the window however long the thread gets.
   return (
-    <div>
-      {messages.length === 0 ? (
-        <p className="mb-4 text-[13px] leading-relaxed text-faint">
-          No messages yet.{" "}
-          {guestEmail
-            ? `Sending here starts a conversation with ${who || "the guest"}.`
-            : "Add a guest email on this reservation to send — you can still log an internal note."}
-        </p>
-      ) : (
-        <div className="mb-5 flex flex-col gap-3">
-          {messages.map((m) => (
-            <Bubble key={m.id} m={m} guestName={who} />
-          ))}
-          <div ref={bottomRef} />
-        </div>
-      )}
-      <Composer
-        target={{ kind: "reservation", reservationId, lead, guestEmail }}
-        templates={templates}
-        onError={setErr}
-        compact
-      />
-      {err && <p className="mt-2 text-[13px] text-expense">{err}</p>}
-      {lead && (
-        <p className="mt-3 text-[12px] text-faint">
-          <Link href={`/inbox?c=${lead.id}`} className="hover:text-ink hover:underline">
-            Open in Replies →
-          </Link>
-        </p>
-      )}
+    <div className="flex h-[calc(100dvh-15rem)] min-h-[360px] flex-col">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
+        {messages.length === 0 ? (
+          <p className="text-[13px] leading-relaxed text-faint">
+            No messages yet.{" "}
+            {guestEmail
+              ? `Sending here starts a conversation with ${who || "the guest"}.`
+              : "Add a guest email on this reservation to send — you can still log an internal note."}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {messages.map((m) => (
+              <Bubble
+                key={m.id}
+                m={m}
+                guestName={who}
+                showChannel={replyChannels(lead).length > 1}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 shrink-0 border-t border-line pt-4">
+        <Composer
+          target={{ kind: "reservation", reservationId, lead, guestEmail }}
+          templates={templates}
+          onError={setErr}
+          compact
+        />
+        {err && <p className="mt-2 text-[13px] text-expense">{err}</p>}
+        {lead && (
+          <p className="mt-3 text-[12px] text-faint">
+            <Link href={`/inbox?c=${lead.id}`} className="hover:text-ink hover:underline">
+              Open in Replies →
+            </Link>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -681,7 +786,14 @@ function InboxConversation({
             No messages yet. Write a reply below to start the conversation.
           </p>
         ) : (
-          messages.map((m) => <Bubble key={m.id} m={m} guestName={lead.guest_name} />)
+          messages.map((m) => (
+            <Bubble
+              key={m.id}
+              m={m}
+              guestName={lead.guest_name}
+              showChannel={replyChannels(lead).length > 1}
+            />
+          ))
         )}
         <div ref={bottomRef} />
       </div>

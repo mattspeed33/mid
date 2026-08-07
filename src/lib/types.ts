@@ -692,6 +692,13 @@ export type LeadMessageDirection = "in" | "out";
 export const LEAD_MESSAGE_KINDS = ["message", "note"] as const;
 export type LeadMessageKind = (typeof LEAD_MESSAGE_KINDS)[number];
 
+// Where an outbound reply goes. Furnished Finder means the platform's relay
+// address (in-thread when we have the message id to reply to); email means the
+// guest's own inbox. A lead can offer both once a guest shares a real address,
+// and which one you pick is a judgment call — so the operator makes it, not us.
+export const REPLY_CHANNELS = ["furnished_finder", "email"] as const;
+export type ReplyChannel = (typeof REPLY_CHANNELS)[number];
+
 export interface LeadMessage {
   id: string;
   owner_id: string;

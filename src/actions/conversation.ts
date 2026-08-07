@@ -21,11 +21,13 @@ import {
   propertyAvailable,
   vacancyAnalysis,
 } from "@/lib/lead-context";
+import { replyChannels } from "@/lib/lead-format";
 import type {
   Lead,
   LeadMessage,
   LeadMessageDirection,
   LeadMessageKind,
+  ReplyChannel,
   Reservation,
 } from "@/lib/types";
 
@@ -41,7 +43,12 @@ export async function appendLeadMessage(
   leadId: string,
   direction: LeadMessageDirection,
   body: string,
-  opts?: { aiGenerated?: boolean; posted?: boolean; kind?: LeadMessageKind },
+  opts?: {
+    aiGenerated?: boolean;
+    posted?: boolean;
+    kind?: LeadMessageKind;
+    channel?: ReplyChannel | null;
+  },
 ): Promise<string | null> {
   const now = new Date().toISOString();
   const { data, error } = await supabase
@@ -54,6 +61,9 @@ export async function appendLeadMessage(
       body,
       ai_generated: opts?.aiGenerated ?? direction === "out",
       posted_at: opts?.posted || direction === "in" ? now : null,
+      // Only stamp what we know. Leaving it off keeps the column default rather
+      // than asserting a channel a failed send never actually used.
+      ...(opts?.channel ? { channel: opts.channel } : {}),
     })
     .select("id")
     .single();
@@ -106,19 +116,28 @@ export async function addLeadNote(
   return { ok: true };
 }
 
-// Deliver an outbound reply to a lead, choosing transport by what the lead has —
-// the single send path for both lenses (pipeline + inbox). Returns false (and
-// logs) when there's no deliverable target. Three cases:
-//   1. Furnished Finder traveler thread (ff_message_id): reply IN-thread as plain
-//      text from the owner's Gmail (FF relays it; HTML gets mangled).
-//   2. Direct recipient (housing-request ff_reply_to OR an inbox conversation's
-//      guest_email): send via the shared email router (Gmail-primary, Resend
-//      fallback) with a token reply-to so the reply routes back, and audit it.
+// Deliver an outbound reply to a lead — the single send path for all three
+// lenses (pipeline, inbox, reservation). Returns which channel it actually went
+// out on so the caller can stamp the message row; `channel: null` means nothing
+// was sent.
+//
+// `channel` is the operator's explicit pick from the composer. When it's absent
+// (the AI engine, the unsent-outbox retry) or names a target this lead doesn't
+// have, we fall back to the lead's default — Furnished Finder when it has a
+// relay address, otherwise the guest's own inbox.
+//
+// Two deliveries, keyed by where the message is going:
+//   1. Furnished Finder relay. With a message id to reply to, that's an IN-thread
+//      plain-text send from the owner's Gmail (FF relays it; HTML gets mangled).
+//      Without one — a housing-request lead — it's an ordinary send to the relay.
+//   2. The guest's own email: the shared router (Gmail-primary, Resend fallback)
+//      with a token reply-to so their reply routes back, and an audit row.
 async function deliverLeadReply(
   ownerId: string,
   leadId: string,
   body: string,
-): Promise<boolean> {
+  channel?: ReplyChannel,
+): Promise<{ ok: boolean; channel: ReplyChannel | null }> {
   const { data: lead } = await supabase
     .from("leads")
     .select(
@@ -126,7 +145,7 @@ async function deliverLeadReply(
     )
     .eq("id", leadId)
     .maybeSingle();
-  if (!lead) return false;
+  if (!lead) return { ok: false, channel: null };
   const settings = await loadOwnerSettings(ownerId);
   const subjRaw =
     (lead.subject as string | null) ??
@@ -142,15 +161,17 @@ async function deliverLeadReply(
       : `Re: ${subjRaw}`;
   const ffMessageId = (lead.ff_message_id as string | null) ?? null;
 
-  // Case 1 — Furnished Finder traveler thread.
-  if (ffMessageId) {
-    const replyTo = lead.ff_reply_to as string | null;
-    if (!replyTo) {
-      console.warn(`deliverLeadReply: lead ${leadId} has no ff_reply_to; not sent`);
-      return false;
-    }
+  const available = replyChannels(lead as Pick<Lead, "ff_reply_to" | "guest_email">);
+  const chosen = available.find((c) => c.id === channel) ?? available[0];
+  if (!chosen) {
+    console.warn(`deliverLeadReply: lead ${leadId} has no reply target; not sent`);
+    return { ok: false, channel: null };
+  }
+
+  // Case 1 — in-thread on the Furnished Finder relay.
+  if (chosen.id === "furnished_finder" && ffMessageId) {
     const res = await sendGmail(ownerId, {
-      to: replyTo,
+      to: chosen.to,
       subject,
       fromName: settings.from_name || settings.company_name || "Modernova",
       text: body,
@@ -160,7 +181,7 @@ async function deliverLeadReply(
     });
     if (res.error) {
       console.warn("deliverLeadReply (FF) send failed:", res.error);
-      return false;
+      return { ok: false, channel: null };
     }
     if (res.threadId && !lead.gmail_thread_id) {
       await supabase
@@ -168,15 +189,11 @@ async function deliverLeadReply(
         .update({ gmail_thread_id: res.threadId })
         .eq("id", leadId);
     }
-    return true;
+    return { ok: true, channel: "furnished_finder" };
   }
 
-  // Case 2 — direct recipient (housing-request lead or inbox conversation).
-  const to = (lead.ff_reply_to as string | null) ?? (lead.guest_email as string | null);
-  if (!to) {
-    console.warn(`deliverLeadReply: lead ${leadId} has no reply target; not sent`);
-    return false;
-  }
+  // Case 2 — the guest's own inbox, or an FF relay with no thread to reply into.
+  const to = chosen.to;
   let token = (lead.reply_token as string | null) ?? null;
   if (!token) {
     token = newToken();
@@ -203,7 +220,7 @@ async function deliverLeadReply(
   });
   if (res.error) {
     console.warn("deliverLeadReply (direct) send failed:", res.error);
-    return false;
+    return { ok: false, channel: null };
   }
   if (
     res.via === "gmail" &&
@@ -215,7 +232,7 @@ async function deliverLeadReply(
       .update({ gmail_thread_id: res.gmailThreadId })
       .eq("id", leadId);
   }
-  return true;
+  return { ok: true, channel: chosen.id };
 }
 
 // True when `body` equals the lead's most-recent inbound turn — used to dedup the
@@ -415,13 +432,14 @@ export async function advanceConversation(
       const sent = await deliverLeadReply(owner, leadId, result.reply);
       await appendLeadMessage(owner, leadId, "out", result.reply, {
         aiGenerated: true,
-        posted: sent,
+        posted: sent.ok,
+        channel: sent.channel,
       });
       await logEvent({
         recordType: "lead",
         recordId: leadId,
         verb: "sent",
-        detail: `AI replied (${action})${sent ? "" : " — send failed, will retry"}`,
+        detail: `AI replied (${action})${sent.ok ? "" : " — send failed, will retry"}`,
         actor: "AI",
         ownerId: owner,
       });
@@ -540,7 +558,7 @@ export async function findOpenLeadByGuest(
 export async function retryUnsentReplies(owner: string): Promise<number> {
   const { data } = await supabase
     .from("lead_messages")
-    .select("id, lead_id, body")
+    .select("id, lead_id, body, channel")
     .eq("owner_id", owner)
     .eq("direction", "out")
     .is("posted_at", null)
@@ -548,11 +566,19 @@ export async function retryUnsentReplies(owner: string): Promise<number> {
     .limit(25);
   let sent = 0;
   for (const m of data ?? []) {
-    const ok = await deliverLeadReply(owner, m.lead_id as string, m.body as string);
-    if (ok) {
+    // Retry on the channel it was written for. Rows predating the channel picker
+    // carry a legacy value that isn't a ReplyChannel; those fall back to the
+    // lead's default inside deliverLeadReply.
+    const res = await deliverLeadReply(
+      owner,
+      m.lead_id as string,
+      m.body as string,
+      m.channel as ReplyChannel,
+    );
+    if (res.ok) {
       await supabase
         .from("lead_messages")
-        .update({ posted_at: new Date().toISOString() })
+        .update({ posted_at: new Date().toISOString(), channel: res.channel })
         .eq("id", m.id as string);
       sent++;
     }
@@ -640,6 +666,7 @@ export async function pauseLead(
 export async function sendOperatorMessage(
   leadId: string,
   body: string,
+  channel?: ReplyChannel,
 ): Promise<{ ok: boolean; error?: string }> {
   const text = body.trim();
   if (!text) return { ok: false, error: "Write a message first." };
@@ -651,10 +678,11 @@ export async function sendOperatorMessage(
     .eq("id", leadId)
     .maybeSingle();
   if (!lead) return { ok: false, error: "Lead not found." };
-  const sent = await deliverLeadReply(owner, leadId, text);
+  const sent = await deliverLeadReply(owner, leadId, text, channel);
   await appendLeadMessage(owner, leadId, "out", text, {
     aiGenerated: false,
-    posted: sent,
+    posted: sent.ok,
+    channel: sent.channel ?? channel ?? null,
   });
   await supabase
     .from("leads")
@@ -712,7 +740,27 @@ async function leadForReservation(
   const reservation = (data as Reservation) ?? null;
   if (!reservation) return null;
   const property = await loadProperty(owner, reservation.property_id);
-  return findOrCreateLeadForReservation(owner, reservation, property?.name);
+  const lead = await findOrCreateLeadForReservation(owner, reservation, property?.name);
+  if (!lead) return null;
+
+  // The lead copies guest details at creation, so a booking that gained an email
+  // afterwards would leave the thread with no way to reach anyone. Carry it over
+  // — otherwise the composer offers a channel the send path can't deliver on.
+  const patch: Record<string, string> = {};
+  if (!lead.guest_email && reservation.guest_email)
+    patch.guest_email = reservation.guest_email;
+  if (!lead.guest_name && reservation.guest_name)
+    patch.guest_name = reservation.guest_name;
+  if (Object.keys(patch).length === 0) return lead;
+
+  const { data: updated } = await supabase
+    .from("leads")
+    .update(patch)
+    .eq("owner_id", owner)
+    .eq("id", lead.id)
+    .select("*")
+    .single();
+  return (updated as Lead) ?? lead;
 }
 
 // Send from the reservation Messages tab. Everything past resolving the thread is
@@ -721,12 +769,13 @@ async function leadForReservation(
 export async function sendReservationMessage(
   reservationId: string,
   body: string,
+  channel?: ReplyChannel,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!body.trim()) return { ok: false, error: "Write a message first." };
   const owner = await currentOwner();
   const lead = await leadForReservation(owner, reservationId);
   if (!lead) return { ok: false, error: "Couldn't open this conversation." };
-  const res = await sendOperatorMessage(lead.id, body);
+  const res = await sendOperatorMessage(lead.id, body, channel);
   revalidatePath(`/reservations/${reservationId}`);
   return res;
 }
