@@ -6,12 +6,13 @@ import {
 import { emailStatus } from "@/actions/email";
 import { gmailStatus } from "@/actions/gmail";
 import { getLeaseTemplate } from "@/actions/leases";
+import { appOrigin } from "@/lib/lead-context";
 import { SettingsView } from "@/components/settings-view";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [settings, entityPrefs, email, gmail, stripeStatus, leaseTemplate] =
+  const [settings, entityPrefs, email, gmail, stripeStatus, leaseTemplate, origin] =
     await Promise.all([
       getSettings(),
       getEntityPrefs(),
@@ -19,6 +20,9 @@ export default async function SettingsPage() {
       gmailStatus(),
       getEntityStripeStatus(),
       getLeaseTemplate(),
+      // Resolved server-side from the request host so the webhook URL shown to
+      // the operator is the real one for wherever this is running, not a guess.
+      appOrigin(),
     ]);
   return (
     <SettingsView
@@ -29,6 +33,7 @@ export default async function SettingsPage() {
       gmail={gmail}
       leaseBody={leaseTemplate.body}
       entityStripeStatus={stripeStatus}
+      webhookUrl={`${origin}/api/webhooks/stripe`}
     />
   );
 }

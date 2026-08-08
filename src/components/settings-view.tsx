@@ -69,6 +69,7 @@ export function SettingsView({
   gmail,
   leaseBody,
   entityStripeStatus,
+  webhookUrl,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
@@ -77,6 +78,7 @@ export function SettingsView({
   gmail: { connected: boolean; email: string | null; configured: boolean };
   leaseBody: string;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
+  webhookUrl: string;
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
@@ -749,6 +751,7 @@ export function SettingsView({
             label: "Entities",
             content: (
               <div className="space-y-4">
+                <StripeWebhookHelp webhookUrl={webhookUrl} onToast={setToast} />
                 {ENTITIES.map((e) => {
                   const pref = prefs[e];
                   const color = pref?.color ?? SWATCHES[0];
@@ -886,6 +889,84 @@ function Card({
   className?: string;
 }) {
   return <div className={`card p-4${className ? ` ${className}` : ""}`}>{children}</div>;
+}
+
+// The events the webhook route actually handles. Listed verbatim so the operator
+// selects the right ones in Stripe instead of guessing or subscribing to all.
+const STRIPE_EVENTS = [
+  "checkout.session.completed",
+  "invoice.paid",
+  "invoice.payment_failed",
+];
+
+// Sits once above the entity cards, not inside each one: the endpoint URL is
+// identical for every entity, and repeating it per card reads as though they
+// might differ. What *is* per-entity — the secret key and signing secret — stays
+// on the card it belongs to.
+function StripeWebhookHelp({
+  webhookUrl,
+  onToast,
+}: {
+  webhookUrl: string;
+  onToast: (m: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      onToast("Couldn't copy — select the URL and copy it manually.");
+    }
+  }
+
+  return (
+    <Card>
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+        Stripe webhook
+      </div>
+      <p className="text-[12.5px] leading-relaxed text-muted">
+        Each entity below can bill through its own Stripe account. To connect
+        one: in Stripe open{" "}
+        <span className="text-ink">Developers → Webhooks → Add endpoint</span>,
+        paste this URL, select the events listed below, then put the signing
+        secret Stripe hands back into that entity&apos;s{" "}
+        <span className="text-ink">Webhook signing secret</span> field.
+      </p>
+
+      <div className="mt-2.5 flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-sm border border-line-strong bg-surface px-2 py-1.5 text-[12px] text-ink">
+          {webhookUrl}
+        </code>
+        <button
+          type="button"
+          onClick={copyUrl}
+          className="shrink-0 text-[12px] font-medium text-accent transition-opacity hover:opacity-80"
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+
+      <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted">
+        Events to select:{" "}
+        {STRIPE_EVENTS.map((ev, i) => (
+          <span key={ev}>
+            <code className="text-ink">{ev}</code>
+            {i < STRIPE_EVENTS.length - 1 ? ", " : ""}
+          </span>
+        ))}
+      </p>
+      <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">
+        The URL is the same for every entity — that&apos;s expected. Each Stripe
+        account still needs its own endpoint, because the signing secret is what
+        matches an incoming payment back to the right entity. An entity with no
+        keys of its own falls back to the deployment&apos;s Stripe environment
+        variables.
+      </p>
+    </Card>
+  );
 }
 
 function EntityStripe({
