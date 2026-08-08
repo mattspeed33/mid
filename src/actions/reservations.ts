@@ -240,11 +240,33 @@ export async function updateReservation(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+
+  // The guest's email lives in two places: here, and on the conversation thread
+  // that actually addresses the outbound mail (deliverLeadReply reads
+  // leads.guest_email). Correcting it on the booking has to reach the thread, or
+  // the operator fixes a typo in the field they can see and every later message
+  // still goes to the address they just replaced.
+  //
+  // Every thread on this booking, not just the primary: sends made before the
+  // paths converged left forked leads behind, and a stale address on any of them
+  // is a message to the wrong inbox.
+  if ("guest_email" in patch) {
+    const { error: leadErr } = await supabase
+      .from("leads")
+      .update({ guest_email: patch.guest_email ?? null })
+      .eq("owner_id", owner)
+      .eq("reservation_id", id);
+    // Non-fatal: the booking edit itself succeeded, and failing it here would
+    // roll back nothing while telling the operator their save didn't work.
+    if (leadErr) console.warn("guest_email lead sync failed:", leadErr.message);
+  }
+
   await logPatch("reservation", id, patch);
   revalidatePath("/reservations");
   revalidatePath(`/reservations/${id}`);
   revalidatePath("/calendar");
   revalidatePath("/");
+  revalidatePath("/inbox");
   return { ok: true, reservation: data as Reservation };
 }
 
