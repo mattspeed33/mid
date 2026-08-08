@@ -463,10 +463,14 @@ export type IconName =
 export function FieldRow({
   icon,
   label,
+  dense,
   children,
 }: {
   icon: IconName;
   label: string;
+  // Narrower label column, for rows sitting side by side in a grid rather than
+  // stacked down the 320px rail the default width is tuned for.
+  dense?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -474,7 +478,11 @@ export function FieldRow({
       <span className="flex w-[18px] shrink-0 justify-center text-faint">
         <FieldIcon name={icon} />
       </span>
-      <span className="w-[104px] shrink-0 text-[13px] text-muted">{label}</span>
+      <span
+        className={`${dense ? "w-[68px]" : "w-[104px]"} shrink-0 text-[13px] text-muted`}
+      >
+        {label}
+      </span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -645,12 +653,16 @@ export function DateField({
   busy?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center">
+    // min-w-0 + w-full: a native date input's intrinsic width is far wider than
+    // its text (it reserves room for the picker button), and it won't shrink on
+    // its own. Left unconstrained it overflows its column and paints over the
+    // next field — visible as jumbled labels wherever fields sit side by side.
+    <span className="flex w-full min-w-0 items-center">
       <input
         type="date"
         value={value}
         onChange={(e) => onSave(e.target.value)}
-        className="field-touch -ml-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] tabular-nums text-ink transition-colors hover:bg-hover focus:border-accent focus:outline-none"
+        className="field-touch -ml-1.5 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] tabular-nums text-ink transition-colors hover:bg-hover focus:border-accent focus:outline-none"
       />
       {busy && <span className="ml-1 text-faint">…</span>}
     </span>

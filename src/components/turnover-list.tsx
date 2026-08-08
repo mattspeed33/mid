@@ -114,7 +114,10 @@ export function TurnoverList({ items }: { items: TurnoverWithContext[] }) {
               )}
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line pt-3 sm:grid-cols-3">
+            {/* Two columns, not three — same reason as the booking-request card:
+                this sits in a ~630px container, and a third column squeezed the
+                scheduled date down to "mm/dd/yy". */}
+            <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line pt-3 sm:grid-cols-2">
               <FieldRow icon="user" label="Cleaner">
                 <TextField
                   value={t.cleaner_name}

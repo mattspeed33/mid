@@ -194,8 +194,12 @@ export function BookingRequestCard({
         </div>
       )}
 
-      <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-4">
-        <FieldRow icon="calendar" label="Check-in">
+      {/* Two columns, never four. A label+value row needs ~250px and this card
+          sits in a max-width container about 630px wide whatever the viewport —
+          so the old lg:grid-cols-4 gave each value ~35px and printed the dates
+          over the next field's label. */}
+      <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 border-t border-line pt-3 sm:grid-cols-2">
+        <FieldRow icon="calendar" label="Check-in" dense>
           {isPending ? (
             <DateField
               value={r.check_in}
@@ -208,7 +212,7 @@ export function BookingRequestCard({
             </span>
           )}
         </FieldRow>
-        <FieldRow icon="calendar" label="Check-out">
+        <FieldRow icon="calendar" label="Check-out" dense>
           {isPending ? (
             <DateField
               value={r.check_out}
@@ -221,7 +225,7 @@ export function BookingRequestCard({
             </span>
           )}
         </FieldRow>
-        <FieldRow icon="user" label="Guests">
+        <FieldRow icon="user" label="Guests" dense>
           {isPending ? (
             <NumberField
               value={r.guests}
@@ -232,7 +236,7 @@ export function BookingRequestCard({
             <span className="text-[13px] text-ink">{r.guests ?? "—"}</span>
           )}
         </FieldRow>
-        <FieldRow icon="tag" label="Pet">
+        <FieldRow icon="tag" label="Pet" dense>
           {isPending ? (
             <button
               onClick={() => patch({ bringing_pet: !r.bringing_pet })}
