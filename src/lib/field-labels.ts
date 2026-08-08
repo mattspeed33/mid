@@ -33,6 +33,11 @@ export const FIELD_LABELS: Record<string, string> = {
   check_in: "Check-in",
   check_out: "Check-out",
   total_rent: "Total rent",
+  // Guest intake (guest_intakes) — same labels the intake form asks with.
+  date_of_birth: "Date of birth",
+  phone: "Phone",
+  employer: "Employer",
+  employer_phone: "Employer phone",
 };
 
 export function fieldLabel(key: string): string {

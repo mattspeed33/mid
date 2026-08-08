@@ -52,6 +52,12 @@ export function BookingRequestCard({
   const [error, setError] = useState<string | null>(null);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
+  // Approval succeeded but one of its automated follow-ups didn't. Holding this
+  // on the card is the whole point — see approve().
+  const [autoErrors, setAutoErrors] = useState<{
+    reservationId: string;
+    errors: string[];
+  } | null>(null);
 
   const meta = BOOKING_REQUEST_STATUS_META[r.status];
   const isPending = r.status === "pending";
@@ -85,10 +91,23 @@ export function BookingRequestCard({
     start(async () => {
       setError(null);
       setConflict(null);
+      setAutoErrors(null);
       const res = await approveBookingRequest(r.id);
       if (!res.ok) {
         if (res.conflict) setConflict(res.conflict);
         else setError(res.error ?? "Couldn't approve this request.");
+        return;
+      }
+      // The booking is made either way. But if an automated follow-up failed —
+      // no payment link, no lease — navigating away would scroll that past the
+      // one person who can fix it. Stay put and say so.
+      if (res.automationErrors?.length) {
+        setAutoErrors({
+          reservationId: res.reservationId,
+          errors: res.automationErrors,
+        });
+        router.refresh();
+        onChanged?.();
         return;
       }
       router.push(`/reservations/${res.reservationId}`);
@@ -306,6 +325,31 @@ export function BookingRequestCard({
         >
           View reservation →
         </Link>
+      )}
+
+      {autoErrors && (
+        <div
+          role="status"
+          className="mt-3 rounded-md border border-line-strong bg-accent-soft p-3"
+        >
+          <p className="text-[13px] font-semibold text-ink">
+            Booked — but {autoErrors.errors.length === 1 ? "one step" : "some steps"}{" "}
+            didn&apos;t finish
+          </p>
+          <ul className="mt-1.5 space-y-1">
+            {autoErrors.errors.map((e, i) => (
+              <li key={i} className="text-[12.5px] leading-relaxed text-expense">
+                {e}
+              </li>
+            ))}
+          </ul>
+          <Link
+            href={`/reservations/${autoErrors.reservationId}`}
+            className="mt-2 inline-block text-[12.5px] font-semibold text-accent"
+          >
+            Open the reservation to finish up →
+          </Link>
+        </div>
       )}
 
       <div className="mt-2 empty:mt-0">

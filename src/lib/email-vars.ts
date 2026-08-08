@@ -36,6 +36,7 @@ export const EMAIL_VARIABLES: { token: string; label: string }[] = [
   { token: "company_name", label: "Company name" },
   { token: "lease_link", label: "Lease link" },
   { token: "stripe_checkout_link", label: "Stripe checkout link" },
+  { token: "intake_link", label: "Guest-details form link" },
 ];
 
 function wifi(network: string | null, password: string | null): string {
@@ -49,10 +50,15 @@ export function buildContext({
   reservation,
   property,
   settings,
+  intakeUrl,
 }: {
   reservation: Reservation | null;
   property: Property | null;
   settings: Settings;
+  // The intake link isn't a reservation column — it's derived from the
+  // guest_intakes row — so callers that have one pass it in. Optional, so every
+  // existing caller keeps working and {intake_link} resolves to "".
+  intakeUrl?: string | null;
 }): Record<string, string> {
   const cleaning = reservation?.cleaning_fee ?? property?.cleaning_fee ?? null;
   const pet = reservation?.pet_fee ?? property?.pet_fee ?? null;
@@ -117,6 +123,7 @@ export function buildContext({
     company_name: settings.company_name,
     lease_link: reservation?.lease_url ?? "",
     stripe_checkout_link: reservation?.checkout_url ?? "",
+    intake_link: intakeUrl ?? "",
   };
 }
 
@@ -150,6 +157,7 @@ export const SAMPLE_CONTEXT: Record<string, string> = {
   company_name: "Modernova",
   lease_link: "https://modernovahomes.com/lease/abc123",
   stripe_checkout_link: "https://checkout.stripe.com/c/pay/abc123",
+  intake_link: "https://modernovahomes.com/intake/abc123",
 };
 
 export function renderTemplate(

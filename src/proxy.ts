@@ -9,6 +9,7 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/lease/(.*)", // public lease sign page (token-scoped)
   "/portal/(.*)", // public tenant portal (token-scoped)
+  "/intake/(.*)", // public guest-details form (token-scoped)
   "/api/cron/(.*)",
   "/api/webhooks/(.*)",
   "/api/oauth/google/callback",

@@ -509,8 +509,29 @@ export const AUTOMATION_TRIGGERS = [
   "before_check_in",
   "on_check_in",
   "before_check_out",
+  "on_booking_approved",
 ] as const;
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
+
+// The three date-based triggers run off the daily cron; on_booking_approved
+// fires inline from approveBookingRequest. Only the former use offset_days.
+export const DATE_AUTOMATION_TRIGGERS = [
+  "before_check_in",
+  "on_check_in",
+  "before_check_out",
+] as const;
+
+// Actions a rule can take *before* its template goes out. Only meaningful for
+// on_booking_approved — the artifacts they produce are what the template's
+// {stripe_checkout_link} / {lease_link} / {intake_link} tokens render from.
+export const AUTOMATION_ACTIONS = ["payment_link", "lease", "intake"] as const;
+export type AutomationAction = (typeof AUTOMATION_ACTIONS)[number];
+
+export const AUTOMATION_ACTION_LABELS: Record<AutomationAction, string> = {
+  payment_link: "Create the Stripe payment link",
+  lease: "Generate the lease",
+  intake: "Send the guest-details form",
+};
 
 export interface Automation {
   id: string;
@@ -520,6 +541,7 @@ export interface Automation {
   template_id: string | null;
   trigger: AutomationTrigger;
   offset_days: number;
+  actions: AutomationAction[];
   filter_platform: Platform | null;
   filter_property_id: string | null;
   created_at: string;
@@ -566,6 +588,40 @@ export interface Lease {
   created_at: string;
   updated_at: string;
 }
+
+// ---------- Guest intake ----------
+// Mirrors supabase/migrations/20260809000000_guest_intake.sql.
+
+export const INTAKE_STATUSES = ["sent", "opened", "submitted"] as const;
+export type IntakeStatus = (typeof INTAKE_STATUSES)[number];
+
+export interface GuestIntake {
+  id: string;
+  owner_id: string;
+  reservation_id: string;
+  token: string; // public access key for /intake/<token>
+  status: IntakeStatus;
+  date_of_birth: string | null;
+  phone: string | null;
+  employer: string | null;
+  employer_phone: string | null;
+  // Object path in the PRIVATE guest-documents bucket, never a public URL.
+  id_doc_path: string | null;
+  id_doc_name: string | null;
+  id_doc_type: string | null;
+  id_doc_size: number | null;
+  opened_at: string | null;
+  submitted_at: string | null;
+  submitted_ip: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// The subset the operator can correct by hand from the reservation rail.
+export type IntakeEditable = Pick<
+  GuestIntake,
+  "date_of_birth" | "phone" | "employer" | "employer_phone"
+>;
 
 // ---------- Leads / pipeline (the AI GTM CRM spine) ----------
 // Mirrors supabase/migrations/20260629000000_leads.sql.

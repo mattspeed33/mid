@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { logEvent } from "@/actions/events";
+import { runApprovalAutomations } from "@/actions/automations";
 import { createReservation, updateReservation } from "@/actions/reservations";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
@@ -202,7 +203,7 @@ export async function updateBookingRequest(
 }
 
 export type ApproveRequestResult =
-  | { ok: true; reservationId: string }
+  | { ok: true; reservationId: string; automationErrors?: string[] }
   | { ok: false; error?: string; conflict?: ReservationConflict };
 
 // Approve → the reservation exists. Mirrors Airbnb: accepting the request *is*
@@ -296,14 +297,30 @@ export async function approveBookingRequest(
     detail: "From an approved booking request",
   });
 
-  await emailGuestDecision(owner, r, "approved", null);
+  // Fire any "when a booking request is approved" rules: the payment link, the
+  // lease and the guest-details form, delivered by the rule's own template.
+  // Wrapped, because a Stripe outage or a missing lease template must never
+  // roll back an approval that has already created the reservation.
+  const auto = await runApprovalAutomations(owner, reservationId).catch((e) => ({
+    ran: false,
+    emailed: false,
+    errors: [e instanceof Error ? e.message : String(e)],
+  }));
+
+  // Exactly one confirmation email. The automation's version carries the links,
+  // so it wins; with no rule enabled this is byte-for-byte the old behavior.
+  if (!auto.emailed) await emailGuestDecision(owner, r, "approved", null);
 
   revalidatePath("/requests");
   revalidatePath(`/leads/${r.lead_id}`);
   revalidatePath("/reservations");
   revalidatePath("/");
   revalidatePath("/", "layout"); // pending-request badge
-  return { ok: true, reservationId };
+  return {
+    ok: true,
+    reservationId,
+    ...(auto.errors.length ? { automationErrors: auto.errors } : {}),
+  };
 }
 
 // Decline leaves the lead where it is: turning down these dates is not losing

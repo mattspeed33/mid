@@ -9,7 +9,14 @@ import { linkPayout } from "@/actions/transactions";
 import { generateCheckoutLink } from "@/actions/stripe";
 import { generateLease, sendLease } from "@/actions/leases";
 import {
+  generateIntakeLink,
+  sendIntakeLink,
+  updateIntakeField,
+} from "@/actions/guest-intake";
+import {
   PLATFORMS,
+  type GuestIntake,
+  type IntakeEditable,
   type Lease,
   type Platform,
   type Reservation,
@@ -53,6 +60,16 @@ import {
 
 type Editable = Omit<Reservation, "id" | "created_at" | "updated_at">;
 
+// Where the guest is in the intake, in one line the operator can scan.
+function intakeStatusLabel(intake: GuestIntake | null): string {
+  if (!intake) return "Not sent";
+  if (intake.status === "submitted" && intake.submitted_at)
+    return `Submitted ${formatDate(intake.submitted_at.slice(0, 10))}`;
+  if (intake.status === "opened" && intake.opened_at)
+    return `Opened ${formatDate(intake.opened_at.slice(0, 10))}`;
+  return `Sent ${formatDate(intake.created_at.slice(0, 10))}`;
+}
+
 const PRICING_INPUTS: (keyof Editable)[] = [
   "check_in",
   "check_out",
@@ -69,6 +86,7 @@ export function ReservationDetail({
   candidates,
   lease,
   turnover,
+  intake,
   activitySlot,
   conversationSlot,
   messageCount,
@@ -81,6 +99,7 @@ export function ReservationDetail({
   candidates: Transaction[];
   lease: Lease | null;
   turnover: Turnover | null;
+  intake: GuestIntake | null;
   activitySlot: ReactNode;
   conversationSlot: ReactNode;
   messageCount: number;
@@ -95,7 +114,70 @@ export function ReservationDetail({
   const [generating, setGenerating] = useState(false);
   const [leaseState, setLeaseState] = useState<Lease | null>(lease);
   const [leaseBusy, setLeaseBusy] = useState<null | "gen" | "send">(null);
+  const [intakeState, setIntakeState] = useState<GuestIntake | null>(intake);
+  const [intakeBusy, setIntakeBusy] = useState<null | "send" | "copy">(null);
+  const [savingIntake, setSavingIntake] = useState<keyof IntakeEditable | null>(
+    null,
+  );
   const [pending, startTransition] = useTransition();
+
+  // Intake fields live on guest_intakes, not reservations, so they save through
+  // their own action — but the optimistic/rollback/toast shape matches save().
+  async function saveIntake<K extends keyof IntakeEditable>(
+    key: K,
+    value: IntakeEditable[K],
+  ) {
+    if (!intakeState || intakeState[key] === value) return;
+    setSavingIntake(key);
+    const prev = intakeState;
+    setIntakeState({ ...intakeState, [key]: value });
+    try {
+      const res = await updateIntakeField(r.id, { [key]: value });
+      if (!res.ok) {
+        setIntakeState(prev);
+        setToast(res.error ?? `Couldn't save ${fieldLabel(key)}.`);
+      }
+    } catch (e) {
+      setIntakeState(prev);
+      setToast(`Couldn't save ${fieldLabel(key)} — check your connection.`);
+      console.error(e);
+    } finally {
+      setSavingIntake(null);
+    }
+  }
+
+  async function doSendIntake() {
+    setIntakeBusy("send");
+    try {
+      const res = await sendIntakeLink(r.id);
+      if (res.ok) {
+        setToast("Guest-details form emailed.");
+        router.refresh();
+      } else {
+        setToast(res.error || "Couldn't send the form.");
+      }
+    } finally {
+      setIntakeBusy(null);
+    }
+  }
+
+  async function doCopyIntakeLink() {
+    setIntakeBusy("copy");
+    try {
+      const res = await generateIntakeLink(r.id);
+      if (!res.ok || !res.url) {
+        setToast(res.error || "Couldn't build the link.");
+        return;
+      }
+      await navigator.clipboard.writeText(res.url);
+      setToast("Link copied.");
+      if (!intakeState && res.intake) setIntakeState(res.intake);
+    } catch {
+      setToast("Couldn't copy to the clipboard.");
+    } finally {
+      setIntakeBusy(null);
+    }
+  }
 
   async function doGenerateLease() {
     setLeaseBusy("gen");
@@ -313,6 +395,87 @@ export function ReservationDetail({
             />
           </div>
         )}
+      </RailSection>
+
+      <RailSection label="Guest details">
+        <FieldRow icon="calendar" label="Date of birth">
+          {/* "" renders as the empty native date input — DateField's value is
+              non-null because reservation dates always are; a DOB may not be. */}
+          <DateField
+            value={intakeState?.date_of_birth ?? ""}
+            busy={savingIntake === "date_of_birth"}
+            onSave={(v) => saveIntake("date_of_birth", v || null)}
+          />
+        </FieldRow>
+        <FieldRow icon="phone" label="Phone">
+          <TextField
+            value={intakeState?.phone ?? null}
+            busy={savingIntake === "phone"}
+            onSave={(v) => saveIntake("phone", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="building" label="Employer">
+          <TextField
+            value={intakeState?.employer ?? null}
+            busy={savingIntake === "employer"}
+            onSave={(v) => saveIntake("employer", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="phone" label="Employer phone">
+          <TextField
+            value={intakeState?.employer_phone ?? null}
+            busy={savingIntake === "employer_phone"}
+            onSave={(v) => saveIntake("employer_phone", v)}
+          />
+        </FieldRow>
+        <FieldRow icon="note" label="ID document">
+          {intakeState?.id_doc_path ? (
+            // Opens /api/guest-doc/<id>, which mints a 5-minute signed URL —
+            // there is no durable link to a guest's ID anywhere.
+            <a
+              href={`/api/guest-doc/${intakeState.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block truncate px-1.5 py-1 text-[13px] text-ink hover:text-accent"
+            >
+              {intakeState.id_doc_name ?? "View document"} ↗
+            </a>
+          ) : (
+            <span className="block px-1.5 py-1 text-[13px] text-faint">
+              Not uploaded yet
+            </span>
+          )}
+        </FieldRow>
+        <FieldRow icon="clock" label="Status">
+          <span className="block px-1.5 py-1 text-[13px] text-ink">
+            {intakeStatusLabel(intakeState)}
+          </span>
+        </FieldRow>
+        <div className="flex flex-wrap items-center gap-x-3 px-1 pt-1">
+          <button
+            onClick={doSendIntake}
+            disabled={intakeBusy !== null || !r.guest_email}
+            className="text-[12px] text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
+          >
+            {intakeBusy === "send"
+              ? "Sending…"
+              : intakeState
+                ? "Resend the form"
+                : "Send the guest-details form"}
+          </button>
+          <button
+            onClick={doCopyIntakeLink}
+            disabled={intakeBusy !== null}
+            className="text-[12px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            {intakeBusy === "copy" ? "Copying…" : "Copy link"}
+          </button>
+          {!r.guest_email && (
+            <span className="text-[12px] text-faint">
+              Add a guest email to send it
+            </span>
+          )}
+        </div>
       </RailSection>
 
       <RailSection label="Booking links">

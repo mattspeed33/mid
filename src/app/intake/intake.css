@@ -1,0 +1,82 @@
+/*
+  Guest-intake form. Wears the same `.gp-scope` skin as the booking portal (see
+  ../portal/portal.css) — the guest already met that surface when they booked,
+  and a different-looking page asking for their passport is exactly the wrong
+  moment to change costume. Only the step choreography lives here.
+*/
+
+/* Each question mounts fresh (keyed by step), so this fires on mount rather
+   than on a class flip — the default state is visible, so a step can never
+   ship blank if the animation doesn't run. Direction-aware: forward rises,
+   Back settles down. The global prefers-reduced-motion block in globals.css
+   flattens animation-duration to 0.01ms, which turns both into a jump cut. */
+@keyframes gi-step-forward {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gi-step-back {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gi-step {
+  animation: gi-step-forward 280ms var(--ease-out-quint) both;
+}
+
+.gi-step[data-dir="back"] {
+  animation-name: gi-step-back;
+}
+
+/* The one control the whole page exists for. `.btn-accent` is white on
+   #FF6A3D (~2.6:1) — under the 3:1 floor even for large text — so the CTA
+   fills with the accent's own pressed shade (#E5471A, ~3.7:1 against white)
+   at 16px/600. Same orange family, same hover behavior, legible. */
+.gi-cta {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+}
+
+.gi-cta:not(:disabled):hover {
+  background: #cf3f13;
+  border-color: #cf3f13;
+}
+
+/* Native file inputs can't be styled and read as clerical. The visible drop
+   zone is the label; this keeps the input operable for keyboard and screen
+   readers instead of hiding it with display:none. */
+.gi-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Placeholders inherit --color-faint (#9b9b9b = 2.8:1) elsewhere in the portal.
+   On a form collecting identity documents every hint has to be readable, so
+   this surface pins them to --color-muted (#717171 = 5.3:1). */
+.gi-scope input::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}

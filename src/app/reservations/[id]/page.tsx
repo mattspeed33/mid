@@ -11,6 +11,7 @@ import { getLeaseForReservation } from "@/actions/leases";
 import { getTurnoverForReservation } from "@/actions/turnovers";
 import { getConversationForReservation } from "@/actions/conversation";
 import { listTemplates } from "@/actions/templates";
+import { getIntakeForReservation } from "@/actions/guest-intake";
 import { ReservationDetail } from "@/components/reservation-detail";
 import { ActivityFeed } from "@/components/activity-feed";
 import { Conversation } from "@/components/conversation";
@@ -37,6 +38,7 @@ export default async function ReservationPage({
     turnover,
     conversation,
     templates,
+    intake,
   ] = await Promise.all([
     getProperty(reservation.property_id),
     listReservations({}),
@@ -48,6 +50,7 @@ export default async function ReservationPage({
     getTurnoverForReservation(id),
     getConversationForReservation(id),
     listTemplates(),
+    getIntakeForReservation(id),
   ]);
 
   return (
@@ -59,6 +62,7 @@ export default async function ReservationPage({
       candidates={candidates}
       lease={lease}
       turnover={turnover}
+      intake={intake}
       basis={settings.rent_days_basis}
       messageCount={conversation.messages.length}
       activitySlot={
