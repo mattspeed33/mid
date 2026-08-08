@@ -143,6 +143,64 @@ export async function setLeadArchived(
   revalidatePath(`/leads/${id}`);
 }
 
+// Correct the address a lead's replies go to.
+//
+// Until this existed the email was read-only everywhere except a reservation,
+// so a lead that arrived with a typo'd or dead address could never be reached —
+// and there was nothing to edit at all before the lead was booked.
+//
+// Mirrors updateReservation's sync in the other direction: the guest's email is
+// stored on both rows, so whichever one the operator edits has to push to the
+// other or they drift apart again, which is the bug this pairs with.
+export async function updateLeadEmail(
+  id: string,
+  email: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const owner = await currentOwner();
+  const trimmed = email?.trim() || null;
+  // Deliberately permissive — just enough to catch a fat-fingered address, not
+  // a full RFC validator that rejects real mail.
+  if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed))
+    return { ok: false, error: "That doesn't look like an email address." };
+
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id, reservation_id")
+    .eq("owner_id", owner)
+    .eq("id", id)
+    .maybeSingle();
+  if (!lead) return { ok: false, error: "Lead not found." };
+
+  const { error } = await supabase
+    .from("leads")
+    .update({ guest_email: trimmed })
+    .eq("owner_id", owner)
+    .eq("id", id);
+  if (error) return { ok: false, error: error.message };
+
+  if (lead.reservation_id) {
+    const { error: resErr } = await supabase
+      .from("reservations")
+      .update({ guest_email: trimmed })
+      .eq("owner_id", owner)
+      .eq("id", lead.reservation_id as string);
+    if (resErr) console.warn("guest_email reservation sync failed:", resErr.message);
+  }
+
+  await logEvent({
+    recordType: "lead",
+    recordId: id,
+    verb: "updated",
+    field: "guest_email",
+    detail: trimmed ? `Email set to ${trimmed}` : "Email cleared",
+    ownerId: owner,
+  });
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/inbox");
+  if (lead.reservation_id) revalidatePath(`/reservations/${lead.reservation_id}`);
+  return { ok: true };
+}
+
 /* ---------- conversation editing (inbox lens) ---------- */
 
 // Edit the conversation-level fields the inbox reading pane exposes (guest, subject,

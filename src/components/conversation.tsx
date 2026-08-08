@@ -129,9 +129,13 @@ function Composer({
     target.kind === "reservation"
       ? {
           ff_reply_to: lead?.ff_reply_to ?? null,
-          // The booking's email counts even if the thread predates it — the send
-          // path backfills the lead from the reservation on its way through.
-          guest_email: lead?.guest_email ?? target.guestEmail,
+          // The booking's email counts even if the thread predates it. Prefer the
+          // reservation's, which is the copy the operator can actually edit —
+          // updateReservation syncs it onto the lead, but a thread last written
+          // before that sync existed can still be holding a stale address.
+          guest_email: target.guestEmail ?? lead?.guest_email ?? null,
+          // Viewing from a reservation means booked, so email leads.
+          reservation_id: target.reservationId,
         }
       : lead,
   );

@@ -9,21 +9,33 @@ import type {
   ReplyChannel,
 } from "@/lib/types";
 
-// The delivery targets this conversation actually has, richest first. Order is
-// load-bearing: the head of the list is the default, and Furnished Finder leads
-// it so a lead that arrived on the platform keeps replying there unless the
-// operator says otherwise. Pure, so the composer and the send path agree on what
-// exists without a round trip.
+// The delivery targets this conversation actually has. Order is load-bearing:
+// the head of the list is the composer's default.
+//
+// Which one leads depends on where the guest is in the relationship. An open
+// inquiry keeps replying on Furnished Finder, because that's where they wrote
+// from and where they're watching for an answer. Once they're booked, the
+// platform relay stops being the right place to discuss a stay they've already
+// committed to — lease, payment and check-in details belong in their own inbox,
+// which is also the address the operator maintains on the reservation.
+//
+// Both channels stay available either way; this only decides which is preselected.
+// Pure, so the composer and the send path agree without a round trip.
 export function replyChannels(
-  lead: Pick<Lead, "ff_reply_to" | "guest_email"> | null,
+  lead:
+    | (Pick<Lead, "ff_reply_to" | "guest_email"> & {
+        reservation_id?: string | null;
+      })
+    | null,
 ): { id: ReplyChannel; label: string; to: string }[] {
   if (!lead) return [];
-  const out: { id: ReplyChannel; label: string; to: string }[] = [];
-  if (lead.ff_reply_to)
-    out.push({ id: "furnished_finder", label: "Furnished Finder", to: lead.ff_reply_to });
-  if (lead.guest_email)
-    out.push({ id: "email", label: "Email", to: lead.guest_email });
-  return out;
+  const ff = lead.ff_reply_to
+    ? [{ id: "furnished_finder" as const, label: "Furnished Finder", to: lead.ff_reply_to }]
+    : [];
+  const email = lead.guest_email
+    ? [{ id: "email" as const, label: "Email", to: lead.guest_email }]
+    : [];
+  return lead.reservation_id ? [...email, ...ff] : [...ff, ...email];
 }
 
 // Days of silence before an unanswered intro reads as cold. Mirrors the

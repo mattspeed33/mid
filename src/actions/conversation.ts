@@ -160,7 +160,13 @@ async function deliverLeadReply(
       : `Re: ${subjRaw}`;
   const ffMessageId = (lead.ff_message_id as string | null) ?? null;
 
-  const available = replyChannels(lead as Pick<Lead, "ff_reply_to" | "guest_email">);
+  // reservation_id is part of the ordering: a booked guest defaults to their own
+  // inbox, an open inquiry to the Furnished Finder relay. Same function the
+  // composer used, so the channel the operator saw preselected is the one that
+  // sends when they don't override it.
+  const available = replyChannels(
+    lead as Pick<Lead, "ff_reply_to" | "guest_email" | "reservation_id">,
+  );
   const chosen = available.find((c) => c.id === channel) ?? available[0];
   if (!chosen) {
     console.warn(`deliverLeadReply: lead ${leadId} has no reply target; not sent`);

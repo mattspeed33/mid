@@ -10,6 +10,7 @@ import {
   convertLeadToReservation,
   moveLeadStage,
   setLeadArchived,
+  updateLeadEmail,
 } from "@/actions/leads";
 import {
   approveQueuedReply,
@@ -300,16 +301,14 @@ export function LeadDetail({
             </Row>
             <Row label="Source">{lead.source}</Row>
             <Row label="Email">
-              {lead.guest_email ? (
-                <a
-                  href={`mailto:${lead.guest_email}`}
-                  className="text-accent hover:underline"
-                >
-                  {lead.guest_email}
-                </a>
-              ) : (
-                "—"
-              )}
+              <EditableEmail
+                value={lead.guest_email}
+                disabled={pending}
+                onSave={(v) => run(async () => {
+                  const res = await updateLeadEmail(lead.id, v);
+                  if (!res.ok) throw new Error(res.error ?? "Couldn't save that email.");
+                })}
+              />
             </Row>
             <Row label="Phone">
               {lead.guest_phone ? (
@@ -421,6 +420,79 @@ export function LeadDetail({
         )}
       </aside>
     </div>
+  );
+}
+
+// Click-to-edit email. Reads as the mailto link it has always been until you
+// click it, so the rail stays scannable and the affordance only costs a hover.
+// Saves on blur or Enter, reverts on Escape.
+function EditableEmail({
+  value,
+  disabled,
+  onSave,
+}: {
+  value: string | null;
+  disabled?: boolean;
+  onSave: (v: string | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+
+  function commit() {
+    setEditing(false);
+    const next = draft.trim() || null;
+    if (next !== value) onSave(next);
+  }
+
+  if (!editing) {
+    return (
+      <span className="inline-flex max-w-full items-baseline gap-1.5">
+        {value ? (
+          <a
+            href={`mailto:${value}`}
+            className="min-w-0 truncate text-accent hover:underline"
+          >
+            {value}
+          </a>
+        ) : (
+          <span className="text-faint">—</span>
+        )}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            setDraft(value ?? "");
+            setEditing(true);
+          }}
+          className="shrink-0 text-[11.5px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+        >
+          {value ? "Edit" : "Add"}
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <input
+      autoFocus
+      type="email"
+      inputMode="email"
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          setDraft(value ?? "");
+          setEditing(false);
+        }
+      }}
+      placeholder="guest@example.com"
+      className="field-touch w-full rounded-md border border-line-strong bg-app px-2 py-1 text-right text-[13px] text-ink outline-none placeholder:text-faint focus:border-accent"
+    />
   );
 }
 
