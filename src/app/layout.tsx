@@ -9,6 +9,7 @@ import { getSettings } from "@/actions/settings";
 import { unreadConversationCount } from "@/actions/inbox";
 import { pendingTurnoverCount } from "@/actions/turnovers";
 import { pendingRequestCount } from "@/actions/booking-requests";
+import { failedPaymentCount } from "@/actions/payments";
 
 // medianOS type: Space Mono (display + numbers), Space Grotesk (UI/body),
 // IBM Plex Mono (micro labels / eyebrows).
@@ -46,6 +47,7 @@ export default async function RootLayout({
   const inboxUnread = userId ? await unreadConversationCount() : 0;
   const pendingTurnovers = userId ? await pendingTurnoverCount() : 0;
   const pendingRequests = userId ? await pendingRequestCount() : 0;
+  const failedPayments = userId ? await failedPaymentCount() : 0;
   return (
     <ClerkProvider>
       <html
@@ -63,6 +65,7 @@ export default async function RootLayout({
                 inboxUnread={inboxUnread}
                 pendingTurnovers={pendingTurnovers}
                 pendingRequests={pendingRequests}
+                failedPayments={failedPayments}
               />
               <main className="app-main flex-1 overflow-x-hidden">
                 {children}

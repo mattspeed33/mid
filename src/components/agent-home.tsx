@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDate, formatMoney, formatRelative } from "@/lib/format";
 import type { BookingRequestWithContext } from "@/actions/booking-requests";
+import type { PaymentActivityItem } from "@/actions/payments";
 import { StatusIcon, Badge } from "@/components/status";
 import { PageHeader } from "@/components/page-header";
 import type { Lead, LeadAutonomy } from "@/lib/types";
@@ -21,6 +22,7 @@ export function AgentHome({
   activity,
   attention,
   requests = [],
+  payments = [],
   pipelineValue,
   activeCount,
   hasLeads,
@@ -32,6 +34,7 @@ export function AgentHome({
   activity: AiActivityItem[];
   attention: Lead[];
   requests?: BookingRequestWithContext[];
+  payments?: PaymentActivityItem[];
   pipelineValue: number;
   activeCount: number;
   hasLeads: boolean;
@@ -83,6 +86,10 @@ export function AgentHome({
 
         {/* Needs you — the action list leads, because that's why you're here. */}
         <NeedsYou attention={attention} />
+
+        {/* Money moving. Sits under the action lists: a failed payment needs
+            you, but the rest is news rather than work. */}
+        <PaymentActivity items={payments} />
 
         {/* Value + proof-of-work. Pipeline value (money in play) is the headline. */}
         <div className="mt-5 card flex flex-col divide-y divide-line sm:flex-row sm:divide-x sm:divide-y-0">
@@ -210,6 +217,72 @@ function PendingRequests({
           {requests.length - 6} more waiting → Open requests
         </Link>
       )}
+    </section>
+  );
+}
+
+// What Stripe has done lately. Failures float to the top and carry the warm
+// outline — they're the only rows here that are work rather than news. Renders
+// nothing until Stripe has actually done something, so a workspace that hasn't
+// taken a payment yet doesn't get an empty panel explaining itself.
+function PaymentActivity({ items }: { items: PaymentActivityItem[] }) {
+  if (items.length === 0) return null;
+
+  const failed = items.filter((i) => i.tone === "failed");
+  const rest = items.filter((i) => i.tone !== "failed");
+  const ordered = [...failed, ...rest].slice(0, 6);
+
+  return (
+    <section
+      className="mt-6 card p-0"
+      style={
+        failed.length
+          ? { boxShadow: "0 0 0 1px var(--color-warm), var(--shadow-card)" }
+          : undefined
+      }
+    >
+      <h2 className="flex items-center justify-between px-5 py-3.5 font-serif text-[17px] font-semibold text-ink">
+        <span>Payments</span>
+        {failed.length > 0 && <Badge tone="expense">{failed.length} failed</Badge>}
+      </h2>
+      <ul className="border-t border-line">
+        {ordered.map((p) => (
+          <li key={p.id} className="border-b border-line last:border-0">
+            <Link
+              href={`/reservations/${p.reservationId}`}
+              className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-hover"
+            >
+              <span className="flex min-w-0 items-start gap-2.5">
+                <span
+                  aria-hidden
+                  className="mt-[5px] h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    background:
+                      p.tone === "failed"
+                        ? "var(--color-expense)"
+                        : p.tone === "received"
+                          ? "var(--color-income)"
+                          : "var(--color-faint)",
+                  }}
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-[14px] font-semibold text-ink">
+                    {p.detail}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[12.5px] text-muted">
+                    {p.guestName ?? "Guest"}
+                    {p.propertyName ? ` · ${p.propertyName}` : ""} ·{" "}
+                    {formatRelative(p.createdAt)}
+                  </span>
+                </span>
+              </span>
+              <span className="shrink-0 text-[12.5px] font-semibold text-accent">
+                {p.tone === "failed" ? "Fix →" : "Open →"}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

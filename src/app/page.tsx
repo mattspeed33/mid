@@ -4,6 +4,7 @@ import { getSettings } from "@/actions/settings";
 import { gmailStatus } from "@/actions/gmail";
 import { computeAgentMetrics, listAiActivity } from "@/actions/agent-activity";
 import { listBookingRequests } from "@/actions/booking-requests";
+import { listPaymentActivity } from "@/actions/payments";
 import { AgentHome } from "@/components/agent-home";
 import { OnboardingWizard } from "@/components/onboarding-wizard";
 import type { OnboardingStep } from "@/components/onboarding-checklist";
@@ -20,7 +21,7 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [leads, properties, settings, gmail, metrics, activity, requests] =
+  const [leads, properties, settings, gmail, metrics, activity, requests, payments] =
     await Promise.all([
       listLeads(),
       listProperties(),
@@ -29,6 +30,7 @@ export default async function HomePage({
       computeAgentMetrics(),
       listAiActivity(12),
       listBookingRequests(),
+      listPaymentActivity(8),
     ]);
 
   // Brand-new (or never-finished) owners see the dashboard blurred behind a
@@ -93,6 +95,7 @@ export default async function HomePage({
         activity={activity}
         attention={attention}
         requests={pendingRequests}
+        payments={payments}
         pipelineValue={pipelineValue}
         activeCount={active.length}
         hasLeads={leads.length > 0}

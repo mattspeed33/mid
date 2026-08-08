@@ -60,11 +60,15 @@ export function Sidebar({
   inboxUnread = 0,
   pendingTurnovers = 0,
   pendingRequests = 0,
+  failedPayments = 0,
 }: {
   brand: { name: string; subtitle: string };
   inboxUnread?: number;
   pendingTurnovers?: number;
   pendingRequests?: number;
+  // Only failures get a badge. A payment landing is good news, and good news
+  // shouldn't wear the same nag as something waiting on you.
+  failedPayments?: number;
 }) {
   const pathname = usePathname();
   const settingsActive =
@@ -214,6 +218,12 @@ export function Sidebar({
                   )}
                   {href === "/turnovers" && (
                     <NavBadge count={turnoversDue} noun="needing scheduling" />
+                  )}
+                  {href === "/reservations" && (
+                    <NavBadge
+                      count={failedPayments}
+                      noun="with a failed payment"
+                    />
                   )}
                 </Link>
               );
