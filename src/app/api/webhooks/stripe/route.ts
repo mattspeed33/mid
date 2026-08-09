@@ -37,13 +37,28 @@ async function reservationForSubscription(
   if (!subscriptionId) return null;
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
   const reservationId = sub.metadata?.reservation_id;
-  if (!reservationId) return null;
+  // Both misses below used to return null and let the handler no-op with a 200,
+  // so a payment could be verified, accepted, and then silently dropped with no
+  // trace anywhere. Say so — this is the difference between "no event arrived"
+  // and "the event arrived and we couldn't place it".
+  if (!reservationId) {
+    console.warn(
+      `[stripe] subscription ${subscriptionId} has no reservation_id metadata — payment not recorded`,
+    );
+    return null;
+  }
   const { data } = await supabase
     .from("reservations")
     .select("id, owner_id, check_in, check_out, monthly_rent, property_id, guest_name")
     .eq("id", reservationId)
     .maybeSingle();
-  return (data as ReservationRow) ?? null;
+  if (!data) {
+    console.warn(
+      `[stripe] subscription ${subscriptionId} points at reservation ${reservationId}, which no longer exists`,
+    );
+    return null;
+  }
+  return data as ReservationRow;
 }
 
 // Turn the subscription (created by the Payment Link, first month + fees already
@@ -116,6 +131,12 @@ export async function POST(req: Request) {
     }
   }
   if (!event || !stripe) {
+    // No configured account's secret verified this. Almost always means the
+    // sending account has no endpoint here, or its stored signing secret is
+    // stale — both otherwise invisible, so say which accounts we even tried.
+    console.warn(
+      `[stripe] signature did not verify against any of ${contexts.length} configured account(s)`,
+    );
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 

@@ -55,18 +55,31 @@ export async function listStripeContexts(): Promise<
   try {
     const { data } = await supabase
       .from("entity_prefs")
-      .select("stripe_secret_key, stripe_webhook_secret");
-    for (const row of data ?? [])
-      add(
-        row.stripe_secret_key
-          ? decryptSecret(row.stripe_secret_key as string)
-          : null,
-        row.stripe_webhook_secret
-          ? decryptSecret(row.stripe_webhook_secret as string)
-          : null,
-      );
+      .select("entity, stripe_secret_key, stripe_webhook_secret");
+    for (const row of data ?? []) {
+      // Per-row, deliberately. decryptSecret throws on a value encrypted under a
+      // different TOKEN_ENC_KEY, and one bad row used to abort this whole loop —
+      // which silently dropped EVERY entity's Stripe account, so every incoming
+      // webhook failed signature verification at once with no obvious cause.
+      // One undecryptable entity should cost that entity, not all of them.
+      try {
+        add(
+          row.stripe_secret_key
+            ? decryptSecret(row.stripe_secret_key as string)
+            : null,
+          row.stripe_webhook_secret
+            ? decryptSecret(row.stripe_webhook_secret as string)
+            : null,
+        );
+      } catch (err) {
+        console.warn(
+          `listStripeContexts: skipping entity "${row.entity}" — its stored keys could not be decrypted (TOKEN_ENC_KEY rotated?):`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
   } catch (err) {
-    console.warn("listStripeContexts failed:", err);
+    console.warn("listStripeContexts failed to read entity_prefs:", err);
   }
   return out;
 }

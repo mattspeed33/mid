@@ -7,6 +7,7 @@ import {
 } from "@/actions/reservations";
 import { linkPayout } from "@/actions/transactions";
 import { generateCheckoutLink } from "@/actions/stripe";
+import { reconcileReservationPayments } from "@/actions/reconcile";
 import { generateLease, sendLease } from "@/actions/leases";
 import {
   generateIntakeLink,
@@ -31,6 +32,7 @@ import { reservationPhase } from "@/lib/reservation-phase";
 import { ConflictNotice } from "@/components/conflict-notice";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
+import { paidToDate, payTone } from "@/lib/payment-status";
 import {
   buildMonthlyPlan,
   buildPaymentSchedule,
@@ -112,6 +114,7 @@ export function ReservationDetail({
   const [conflict, setConflict] = useState<ReservationConflict | null>(null);
   const [saving, setSaving] = useState<keyof Editable | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [leaseState, setLeaseState] = useState<Lease | null>(lease);
   const [leaseBusy, setLeaseBusy] = useState<null | "gen" | "send">(null);
   const [intakeState, setIntakeState] = useState<GuestIntake | null>(intake);
@@ -213,6 +216,34 @@ export function ReservationDetail({
     }
   }
 
+  // Ask Stripe what actually happened, rather than trusting that every webhook
+  // arrived. The button exists because a missed delivery is otherwise invisible.
+  async function doReconcile() {
+    setSyncing(true);
+    try {
+      const res = await reconcileReservationPayments(r.id);
+      if (!res.ok) {
+        setToast(res.error || "Couldn't sync from Stripe.");
+        return;
+      }
+      const parts: string[] = [];
+      if (res.imported > 0)
+        parts.push(
+          `Recorded ${res.imported} payment${res.imported === 1 ? "" : "s"} (${formatMoney(res.paidTotal)}).`,
+        );
+      else if (res.alreadyKnown > 0) parts.push("Already up to date.");
+      else parts.push("Stripe has no payments for this reservation yet.");
+      if (res.warnings.length) parts.push(res.warnings[0]);
+      setToast(parts.join(" "));
+      router.refresh();
+    } catch (e) {
+      setToast("Couldn't reach Stripe.");
+      console.error(e);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function generateLink() {
     setGenerating(true);
     try {
@@ -284,22 +315,11 @@ export function ReservationDetail({
   }
 
   const linkedTotal = linkedPayouts.reduce((s, t) => s + Number(t.amount), 0);
-  const paidState =
-    r.total_rent == null
-      ? linkedPayouts.length
-        ? "Linked"
-        : "Unlinked"
-      : linkedTotal >= r.total_rent
-        ? "Paid"
-        : linkedPayouts.length
-          ? "Partially paid"
-          : "Unpaid";
-  const paidTone: "income" | "expense" | undefined =
-    paidState === "Paid"
-      ? "income"
-      : paidState === "Unpaid"
-        ? "expense"
-        : undefined;
+  // Paid-to-date, not paid-in-full. A three-month stay isn't "unpaid" in month
+  // one — what matters is whether the guest is current on the schedule so far.
+  const pay = paidToDate(r, linkedTotal, basis);
+  const paidState = pay.label;
+  const paidTone = payTone(pay.state);
 
   const title = r.guest_name || "Reservation";
   const nav = siblingNav(siblingIds, r.id, (id) => `/reservations/${id}`);
@@ -659,12 +679,24 @@ export function ReservationDetail({
                     <MainSection
                       title="Payout reconciliation"
                       action={
-                        r.total_rent != null && (
-                          <span className="text-[12px] text-faint tabular-nums">
-                            {formatMoney(linkedTotal)} of{" "}
-                            {formatMoney(r.total_rent)}
-                          </span>
-                        )
+                        <span className="flex items-center gap-3">
+                          {pay.state !== "unknown" && (
+                            <span className="text-[12px] tabular-nums text-faint">
+                              {formatMoney(pay.paid)} of {formatMoney(pay.dueToDate)}{" "}
+                              due so far
+                              {pay.shortfall > 0
+                                ? ` · ${formatMoney(pay.shortfall)} short`
+                                : ""}
+                            </span>
+                          )}
+                          <button
+                            onClick={doReconcile}
+                            disabled={syncing}
+                            className="shrink-0 text-[12px] text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
+                          >
+                            {syncing ? "Syncing…" : "Sync from Stripe"}
+                          </button>
+                        </span>
                       }
                     >
                       {linkedPayouts.length > 0 && (
