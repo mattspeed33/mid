@@ -124,11 +124,19 @@ export async function reconcileReservationPayments(
     .map((s) => (typeof s.customer === "string" ? s.customer : s.customer?.id))
     .find(Boolean);
   if (customerId && reservation.stripe_customer_id !== customerId) {
-    await supabase
+    const { error } = await supabase
       .from("reservations")
       .update({ stripe_customer_id: customerId })
       .eq("owner_id", owner)
       .eq("id", reservationId);
+    // Don't fail the sync over a convenience link — but say so. A silent write
+    // failure here is exactly how the column being missing went unnoticed.
+    if (error) {
+      console.warn("reconcile: couldn't store stripe_customer_id:", error.message);
+      warnings.push(
+        "Recorded the payments, but couldn't save the Stripe customer link — is the stripe_customer_id migration applied?",
+      );
+    }
   }
 
   for (const sub of subscriptions) {
