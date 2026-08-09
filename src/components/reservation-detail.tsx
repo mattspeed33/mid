@@ -89,6 +89,7 @@ export function ReservationDetail({
   lease,
   turnover,
   intake,
+  stripeCustomerUrl,
   activitySlot,
   conversationSlot,
   messageCount,
@@ -102,6 +103,8 @@ export function ReservationDetail({
   lease: Lease | null;
   turnover: Turnover | null;
   intake: GuestIntake | null;
+  // Null until the guest actually checks out — there's no customer before then.
+  stripeCustomerUrl: string | null;
   activitySlot: ReactNode;
   conversationSlot: ReactNode;
   messageCount: number;
@@ -620,14 +623,26 @@ export function ReservationDetail({
                           {status.label}
                         </span>
                         {r.checkout_url ? (
-                          <a
-                            href={r.checkout_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[12px] text-accent transition-opacity hover:opacity-80"
-                          >
-                            Open payment link →
-                          </a>
+                          <span className="flex items-center gap-3">
+                            {stripeCustomerUrl && (
+                              <a
+                                href={stripeCustomerUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[12px] text-muted transition-colors hover:text-ink"
+                              >
+                                Stripe customer ↗
+                              </a>
+                            )}
+                            <a
+                              href={r.checkout_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[12px] text-accent transition-opacity hover:opacity-80"
+                            >
+                              Open payment link →
+                            </a>
+                          </span>
                         ) : (
                           <span className="text-[12px] text-faint">
                             No payment link yet

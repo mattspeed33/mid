@@ -118,6 +118,19 @@ export async function reconcileReservationPayments(
   let anyPaid = false;
   let latestFailed = false;
 
+  // The customer only exists once someone checks out, so this is often the
+  // first chance to learn it — and it's what the dashboard deep link needs.
+  const customerId = subscriptions
+    .map((s) => (typeof s.customer === "string" ? s.customer : s.customer?.id))
+    .find(Boolean);
+  if (customerId && reservation.stripe_customer_id !== customerId) {
+    await supabase
+      .from("reservations")
+      .update({ stripe_customer_id: customerId })
+      .eq("owner_id", owner)
+      .eq("id", reservationId);
+  }
+
   for (const sub of subscriptions) {
     // A subscription that was never capped keeps billing past checkout. That's
     // the checkout.session.completed handler's job and it clearly didn't run.

@@ -156,6 +156,8 @@ export interface Reservation {
   rent_is_custom: boolean;
   lease_url: string | null;
   checkout_url: string | null; // manual Stripe Payment Link for now
+  // Learned at checkout (webhook) or on reconcile; null until the guest pays.
+  stripe_customer_id: string | null;
   notes: string | null;
   // Carried over from the booking request when one is approved.
   guests: number | null;

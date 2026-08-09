@@ -108,6 +108,22 @@ async function scheduleStayBilling(
     : `Billing scheduled — ${plan.fullMonths} month(s), ends ${r.check_out}`;
 }
 
+// Stamp the Stripe customer onto the reservation, once. Best-effort: a missing
+// deep link is not worth failing a payment record over.
+async function rememberCustomer(
+  reservationId: string,
+  customer: string | { id?: string } | null | undefined,
+): Promise<void> {
+  const id = typeof customer === "string" ? customer : customer?.id;
+  if (!id) return;
+  const { error } = await supabase
+    .from("reservations")
+    .update({ stripe_customer_id: id })
+    .eq("id", reservationId)
+    .is("stripe_customer_id", null);
+  if (error) console.warn("[stripe] couldn't store customer id:", error.message);
+}
+
 export async function POST(req: Request) {
   const contexts = await listStripeContexts();
   if (contexts.length === 0) {
@@ -146,6 +162,9 @@ export async function POST(req: Request) {
       const subId =
         typeof session.subscription === "string" ? session.subscription : null;
       const r = await reservationForSubscription(stripe, subId);
+      // Remember who paid, so the reservation can deep-link to their Stripe
+      // customer page. This is the first moment the customer exists.
+      if (r) await rememberCustomer(r.id, session.customer);
       if (r && subId && r.check_out) {
         let detail: string;
         if (r.monthly_rent && r.monthly_rent > 0) {
@@ -177,6 +196,7 @@ export async function POST(req: Request) {
         typeof invoice.subscription === "string" ? invoice.subscription : null;
       const r = await reservationForSubscription(stripe, subId);
       const amount = (invoice.amount_paid ?? 0) / 100;
+      if (r) await rememberCustomer(r.id, invoice.customer);
       if (r && amount > 0 && invoice.id) {
         // Mark the reservation paid (clears any prior failure on retry success).
         await supabase

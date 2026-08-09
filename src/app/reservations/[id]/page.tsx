@@ -12,6 +12,8 @@ import { getTurnoverForReservation } from "@/actions/turnovers";
 import { getConversationForReservation } from "@/actions/conversation";
 import { listTemplates } from "@/actions/templates";
 import { getIntakeForReservation } from "@/actions/guest-intake";
+import { customerDashboardUrl, stripeAccountMode } from "@/lib/stripe";
+import { currentOwner } from "@/lib/owner";
 import { ReservationDetail } from "@/components/reservation-detail";
 import { ActivityFeed } from "@/components/activity-feed";
 import { Conversation } from "@/components/conversation";
@@ -53,6 +55,15 @@ export default async function ReservationPage({
     getIntakeForReservation(id),
   ]);
 
+  // Deep link to this guest's Stripe customer page. Resolved server-side
+  // because the live/test segment depends on which key the property's entity
+  // uses, and the client must never see the key.
+  let stripeCustomerUrl: string | null = null;
+  if (reservation.stripe_customer_id) {
+    const mode = await stripeAccountMode(await currentOwner(), property?.entity ?? null);
+    if (mode) stripeCustomerUrl = customerDashboardUrl(reservation.stripe_customer_id, mode);
+  }
+
   return (
     <ReservationDetail
       reservation={reservation}
@@ -63,6 +74,7 @@ export default async function ReservationPage({
       lease={lease}
       turnover={turnover}
       intake={intake}
+      stripeCustomerUrl={stripeCustomerUrl}
       basis={settings.rent_days_basis}
       messageCount={conversation.messages.length}
       activitySlot={

@@ -12,6 +12,46 @@ export function stripeConfigured(): boolean {
   return !!process.env.STRIPE_SECRET_KEY;
 }
 
+/* ---------- dashboard deep links ---------- */
+
+// Which Stripe mode an entity's key is in, without constructing a client or
+// making a request — the dashboard URL for a test-mode object needs a /test/
+// segment, and a live link into a test account just 404s.
+export async function stripeAccountMode(
+  owner: string,
+  entity: Entity | null,
+): Promise<"live" | "test" | null> {
+  let secretKey = process.env.STRIPE_SECRET_KEY ?? null;
+  if (entity) {
+    const { data } = await supabase
+      .from("entity_prefs")
+      .select("stripe_secret_key")
+      .eq("owner_id", owner)
+      .eq("entity", entity)
+      .maybeSingle();
+    if (data?.stripe_secret_key) {
+      try {
+        secretKey = decryptSecret(data.stripe_secret_key as string);
+      } catch {
+        // Encrypted under a rotated key — fall back to the env account rather
+        // than breaking the page over a dashboard link.
+      }
+    }
+  }
+  if (!secretKey) return null;
+  if (secretKey.startsWith("sk_test") || secretKey.startsWith("rk_test")) return "test";
+  return "live";
+}
+
+export function customerDashboardUrl(
+  customerId: string,
+  mode: "live" | "test",
+): string {
+  return mode === "test"
+    ? `https://dashboard.stripe.com/test/customers/${customerId}`
+    : `https://dashboard.stripe.com/customers/${customerId}`;
+}
+
 // Resolve the Stripe client (and that account's webhook secret) for one owner's
 // entity: the entity's own keys if set, else the global env fallback.
 export async function resolveEntityStripe(
