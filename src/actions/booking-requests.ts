@@ -6,6 +6,7 @@ import { runApprovalAutomations } from "@/actions/automations";
 import { createReservation, updateReservation } from "@/actions/reservations";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { trustedOwner } from "@/lib/trusted-owner";
 import { basisForOwner, conflictPayload, findConflict, propertyPricing } from "@/lib/availability";
 import { computeReservationTotal, nightsBetween } from "@/lib/pricing";
 import { leadForReservationId, loadOwnerSettings } from "@/lib/lead-context";
@@ -210,8 +211,9 @@ export type ApproveRequestResult =
 // the booking. Lease and payment links are sent afterwards from the reservation.
 export async function approveBookingRequest(
   id: string,
+  ownerId?: string,
 ): Promise<ApproveRequestResult> {
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { data: req, error: reqErr } = await supabase
     .from("booking_requests")
     .select("*, leads(reservation_id)")
@@ -240,12 +242,15 @@ export async function approveBookingRequest(
       error: "This lead already has a reservation.",
     };
 
-  const created = await createReservation({
-    propertyId: r.property_id,
-    checkIn: r.check_in,
-    checkOut: r.check_out,
-    guestName: r.guest_name,
-  });
+  const created = await createReservation(
+    {
+      propertyId: r.property_id,
+      checkIn: r.check_in,
+      checkOut: r.check_out,
+      guestName: r.guest_name,
+    },
+    ownerId,
+  );
   // The dates were free when the guest asked; they may not be now.
   if (!created.ok) return { ok: false, conflict: created.conflict };
   const reservationId = created.reservation.id;
@@ -254,12 +259,16 @@ export async function approveBookingRequest(
   // Zeroing pet_fee for a guest with no pet re-derives total_rent through
   // updateReservation's pricing rule, so they aren't charged for a pet they
   // never declared.
-  await updateReservation(reservationId, {
-    guest_email: r.guest_email,
-    guests: r.guests,
-    bringing_pet: r.bringing_pet,
-    ...(r.bringing_pet ? {} : { pet_fee: 0 }),
-  });
+  await updateReservation(
+    reservationId,
+    {
+      guest_email: r.guest_email,
+      guests: r.guests,
+      bringing_pet: r.bringing_pet,
+      ...(r.bringing_pet ? {} : { pet_fee: 0 }),
+    },
+    ownerId,
+  );
 
   const now = new Date().toISOString();
   const { error: upErr } = await supabase
@@ -285,12 +294,14 @@ export async function approveBookingRequest(
     .eq("id", r.lead_id);
 
   await logEvent({
+    ownerId: owner,
     recordType: "lead",
     recordId: r.lead_id,
     verb: "linked",
     detail: "Booking request approved — reservation created",
   });
   await logEvent({
+    ownerId: owner,
     recordType: "reservation",
     recordId: reservationId,
     verb: "created",
@@ -301,7 +312,7 @@ export async function approveBookingRequest(
   // lease and the guest-details form, delivered by the rule's own template.
   // Wrapped, because a Stripe outage or a missing lease template must never
   // roll back an approval that has already created the reservation.
-  const auto = await runApprovalAutomations(owner, reservationId).catch((e) => ({
+  const auto = await runApprovalAutomations(owner, reservationId, ownerId).catch((e) => ({
     ran: false,
     emailed: false,
     errors: [e instanceof Error ? e.message : String(e)],
@@ -328,8 +339,9 @@ export async function approveBookingRequest(
 export async function declineBookingRequest(
   id: string,
   reason?: string,
+  ownerId?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { data: req, error: reqErr } = await supabase
     .from("booking_requests")
     .select("*")
@@ -363,6 +375,7 @@ export async function declineBookingRequest(
     .eq("id", r.lead_id);
 
   await logEvent({
+    ownerId: owner,
     recordType: "lead",
     recordId: r.lead_id,
     verb: "updated",

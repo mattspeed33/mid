@@ -7,7 +7,8 @@ import { currentOwner } from "@/lib/owner";
 import { getSettings } from "@/actions/settings";
 import { startLeadConversation } from "@/actions/leads";
 import { appendLeadMessage } from "@/actions/conversation";
-import { leadForReservationId } from "@/lib/lead-context";
+import { leadForReservationId, loadOwnerSettings } from "@/lib/lead-context";
+import { trustedOwner } from "@/lib/trusted-owner";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
 import { buildContext, renderTemplate } from "@/lib/email-vars";
 import { renderLeasePdf } from "@/lib/lease-pdf";
@@ -85,9 +86,9 @@ async function senderSettingsFor(owner: string): Promise<{
 
 /* ---------- template ---------- */
 
-export async function getLeaseTemplate(): Promise<{ body: string }> {
+export async function getLeaseTemplate(ownerId?: string): Promise<{ body: string }> {
   try {
-    const owner = await currentOwner();
+    const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
     const { data } = await supabase
       .from("lease_templates")
       .select("body")
@@ -188,7 +189,10 @@ async function loadReservationContext(owner: string, reservationId: string) {
       .maybeSingle();
     property = (data as Property) ?? null;
   }
-  const settings = await getSettings();
+  // loadOwnerSettings, not getSettings(): this function takes an owner and is
+  // called from session-less paths, where getSettings() would fail-soft to
+  // DEFAULT_SETTINGS and render a lease under the wrong company name.
+  const settings = await loadOwnerSettings(owner);
   return { reservation, property, settings };
 }
 
@@ -220,12 +224,15 @@ export interface LeaseResult {
 // Generate (or regenerate) the lease for a reservation: merge the template with
 // the booking's data, snapshot it, and point reservation.lease_url at the public
 // page. Regenerating voids any prior unsigned lease.
-export async function generateLease(reservationId: string): Promise<LeaseResult> {
-  const owner = await currentOwner();
+export async function generateLease(
+  reservationId: string,
+  ownerId?: string,
+): Promise<LeaseResult> {
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const ctx = await loadReservationContext(owner, reservationId);
   if (!ctx) return { ok: false, error: "Reservation not found." };
 
-  const { body: templateBody } = await getLeaseTemplate();
+  const { body: templateBody } = await getLeaseTemplate(ownerId);
   const merged = renderTemplate(
     templateBody,
     buildContext({

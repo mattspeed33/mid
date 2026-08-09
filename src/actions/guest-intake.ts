@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { trustedOwner } from "@/lib/trusted-owner";
 import { logEvent } from "@/actions/events";
 import { startLeadConversation } from "@/actions/leads";
 import { appendLeadMessage } from "@/actions/conversation";
@@ -40,9 +41,10 @@ export interface IntakeLinkResult {
 
 export async function getIntakeForReservation(
   reservationId: string,
+  ownerId?: string,
 ): Promise<GuestIntake | null> {
   try {
-    const owner = await currentOwner();
+    const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
     const { data, error } = await supabase
       .from("guest_intakes")
       .select("*")
@@ -67,8 +69,9 @@ export async function getIntakeForReservation(
 // double-click can't create a second intake.
 export async function generateIntakeLink(
   reservationId: string,
+  ownerId?: string,
 ): Promise<IntakeLinkResult> {
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
 
   const { data: reservation } = await supabase
     .from("reservations")
@@ -78,7 +81,7 @@ export async function generateIntakeLink(
     .maybeSingle();
   if (!reservation) return { ok: false, error: "Reservation not found." };
 
-  const existing = await getIntakeForReservation(reservationId);
+  const existing = await getIntakeForReservation(reservationId, ownerId);
   if (existing) {
     return {
       ok: true,

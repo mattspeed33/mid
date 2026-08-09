@@ -8,6 +8,8 @@ import { converseAI, type ConverseTurn } from "@/lib/converse-ai";
 import { enrichLeadAI, scoreLeadAI } from "@/lib/lead-ai";
 import { sendGmail } from "@/lib/gmail";
 import { bodyToHtml, deliverEmail } from "@/lib/email";
+import { notifySlackInboundMessage } from "@/lib/slack-notify";
+import { trustedOwner } from "@/lib/trusted-owner";
 import {
   appOrigin,
   buildKB,
@@ -47,6 +49,10 @@ export async function appendLeadMessage(
     posted?: boolean;
     kind?: LeadMessageKind;
     channel?: ReplyChannel | null;
+    // Suppress the Slack card for this turn. Used for a brand-new lead's very
+    // first inbound message, which the "new lead" card already carries — without
+    // this the operator gets two near-identical cards back to back.
+    notify?: boolean;
   },
 ): Promise<string | null> {
   const now = new Date().toISOString();
@@ -87,6 +93,14 @@ export async function appendLeadMessage(
     leadPatch.archived_at = null;
   }
   await supabase.from("leads").update(leadPatch).eq("id", leadId);
+
+  // Slack, for a guest actually writing in. This is the right hook precisely
+  // because it sits after the lastInboundMatches() dedup in both ingest paths —
+  // hooking the routes instead would re-post on every webhook re-delivery.
+  // Notes are direction "out", so the direction check already excludes them.
+  if (direction === "in" && opts?.notify !== false) {
+    await notifySlackInboundMessage(ownerId, leadId, body);
+  }
   return data.id as string;
 }
 
@@ -618,8 +632,12 @@ export async function ingestLeadReplyByToken(
 // Operator hands an imported/idle lead to the AI: enable autonomy and take a turn.
 export async function engageLead(
   leadId: string,
+  ownerId?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const owner = await currentOwner();
+  // The ownerId param, not owner-from-the-lead-row: this is an authorization
+  // decision, and deriving the owner from the row would let any signed-in user
+  // resume the AI on any lead by guessing an id.
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { data: lead } = await supabase
     .from("leads")
     .select("id")
@@ -642,8 +660,11 @@ export async function engageLead(
 // this lead) and clear any pending draft/attention. engageLead is the inverse.
 export async function pauseLead(
   leadId: string,
+  ownerId?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const owner = await currentOwner();
+  // See engageLead: authorization, so the owner must be vouched for, not read
+  // off the record being acted on.
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { data: lead } = await supabase
     .from("leads")
     .select("id")

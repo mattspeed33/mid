@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import {
   DEFAULT_SETTINGS,
   type Lead,
+  type LeadAutonomy,
   type Property,
   type Reservation,
   type Settings,
@@ -339,4 +340,22 @@ export async function buildPropertyFacts(
   if (utils.length) lines.push(`- Utilities: ${utils.join("; ")}`);
 
   return lines.join("\n");
+}
+
+// Set the global AI autonomy for an owner without a session.
+//
+// Deliberately here rather than as a new export on actions/settings.ts: an
+// action export is a POST endpoint, and updateSettings takes an arbitrary
+// Partial<Settings>, so an owner-parameterised version of it would let a forged
+// request rewrite any owner's entire settings row. A lib/ function is only
+// reachable from server code that already imported it — the Slack route, after
+// verifying the request signature.
+export async function setLeadAutonomyForOwner(
+  owner: string,
+  mode: LeadAutonomy,
+): Promise<void> {
+  const { error } = await supabase
+    .from("settings")
+    .upsert({ owner_id: owner, lead_autonomy: mode }, { onConflict: "owner_id" });
+  if (error) throw new Error(error.message);
 }

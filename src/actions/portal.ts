@@ -8,6 +8,7 @@ import { geocodeArea, jitter } from "@/lib/geocode";
 import { basisForOwner, propertyPricing } from "@/lib/availability";
 import { computeReservationTotal, RENT_DAYS_BASIS } from "@/lib/pricing";
 import { operatorEmail, sendAudited } from "@/lib/notify";
+import { notifySlackBookingRequest } from "@/lib/slack-notify";
 
 // The public tenant booking portal (token-scoped, no login). Owner is resolved
 // from the lead row — same session-less pattern as signLease/markPortalOpened.
@@ -381,7 +382,9 @@ export async function submitBookingRequest(
     basis,
   );
 
-  const { error: reqErr } = await supabase
+  // .select() so we get the new row's id — the Slack Approve button needs
+  // something to address, and without this the id never exists in scope.
+  const { data: reqRow, error: reqErr } = await supabase
     .from("booking_requests")
     .insert({
       owner_id: owner,
@@ -397,7 +400,9 @@ export async function submitBookingRequest(
       guest_email: email.trim() || null,
       guest_phone: phone.trim() || null,
       quoted_total: quotedTotal,
-    });
+    })
+    .select("id")
+    .single();
   // The request row IS the submission — if it didn't land, telling the guest
   // "request received" would be a lie.
   if (reqErr) {
@@ -432,6 +437,12 @@ export async function submitBookingRequest(
     console.error("submitBookingRequest: lead update failed:", leadErr.message);
 
   await emailOperator(owner, lead.id as string, prop.name as string, checkIn, checkOut, name, free);
+  // No conflict flag: submitBookingRequest returns early when the dates are
+  // already taken, so a request that reaches here is always on free dates.
+  // Dates can go stale later, and that surfaces at approve time instead.
+  if (reqRow?.id) {
+    await notifySlackBookingRequest(owner, reqRow.id as string);
+  }
 
   await logEvent({
     recordType: "lead",

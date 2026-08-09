@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { logEvent } from "@/actions/events";
 import { formatMoney } from "@/lib/format";
 import { buildMonthlyPlan } from "@/lib/pricing";
+import { notifySlackPayment } from "@/lib/slack-notify";
 
 export const dynamic = "force-dynamic";
 
@@ -145,6 +146,7 @@ export async function POST(req: Request) {
           detail,
           actor: "Stripe",
         });
+        await notifySlackPayment(r.owner_id, "scheduled", r.id, detail);
       }
     } else if (event.type === "invoice.paid") {
       const invoice = event.data.object as Stripe.Invoice & {
@@ -203,6 +205,14 @@ export async function POST(req: Request) {
             detail: `Payment received — ${formatMoney(amount)}`,
             actor: "Stripe",
           });
+          // Inside the invoice-id dedupe block on purpose: Stripe retries
+          // deliveries, and the transaction guard doubles as the Slack guard.
+          await notifySlackPayment(
+            r.owner_id,
+            "received",
+            r.id,
+            `Payment received — ${formatMoney(amount)}`,
+          );
           revalidatePath("/transactions");
           revalidatePath(`/reservations/${r.id}`);
           revalidatePath("/");
@@ -229,6 +239,7 @@ export async function POST(req: Request) {
           detail: "Payment failed",
           actor: "Stripe",
         });
+        await notifySlackPayment(r.owner_id, "failed", r.id, "Payment failed");
         revalidatePath("/");
       }
     }

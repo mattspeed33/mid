@@ -13,6 +13,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/cron/(.*)",
   "/api/webhooks/(.*)",
   "/api/oauth/google/callback",
+  "/api/oauth/slack/callback",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

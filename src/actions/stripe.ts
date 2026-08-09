@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { trustedOwner } from "@/lib/trusted-owner";
 import {
   createSubscriptionLink,
   resolveEntityStripe,
@@ -25,8 +26,9 @@ export async function isStripeReady(): Promise<boolean> {
 // the reservation's checkout_url (which {stripe_checkout_link} renders from).
 export async function generateCheckoutLink(
   reservationId: string,
+  ownerId?: string,
 ): Promise<CheckoutResult> {
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { data: resRow } = await supabase
     .from("reservations")
     .select("*")

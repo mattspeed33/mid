@@ -317,6 +317,11 @@ const ACTION_LABEL: Record<AutomationAction, string> = {
 export async function runApprovalAutomations(
   owner: string,
   reservationId: string,
+  // Set only when running outside a session (the Slack approve button). The
+  // three generators below are currentOwner()-scoped, so they need the same
+  // trusted id threaded down or they'd throw and the guest would get a
+  // confirmation email with no links in it.
+  ownerId?: string,
 ): Promise<ApprovalRunResult> {
   const result: ApprovalRunResult = { ran: false, emailed: false, errors: [] };
 
@@ -355,13 +360,13 @@ export async function runApprovalAutomations(
     for (const action of a.actions ?? []) {
       try {
         if (action === "payment_link") {
-          const res = await generateCheckoutLink(reservationId);
+          const res = await generateCheckoutLink(reservationId, ownerId);
           if (!res.ok) result.errors.push(`${ACTION_LABEL[action]}: ${res.error}`);
         } else if (action === "lease") {
-          const res = await generateLease(reservationId);
+          const res = await generateLease(reservationId, ownerId);
           if (!res.ok) result.errors.push(`${ACTION_LABEL[action]}: ${res.error}`);
         } else if (action === "intake") {
-          const res = await generateIntakeLink(reservationId);
+          const res = await generateIntakeLink(reservationId, ownerId);
           if (res.ok && res.url) intakeUrl = res.url;
           else result.errors.push(`${ACTION_LABEL[action]}: ${res.error}`);
         }

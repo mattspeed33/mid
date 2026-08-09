@@ -31,6 +31,7 @@ import {
   portalUrl,
 } from "@/lib/lead-context";
 import { notifyOwner } from "@/lib/notify";
+import { notifySlackNewLead } from "@/lib/slack-notify";
 import type { GmailMessage } from "@/lib/gmail";
 import { WON_STAGES, isWonStage } from "@/lib/types";
 import type { Lead, LeadIngestPayload, LeadStage } from "@/lib/types";
@@ -433,6 +434,9 @@ async function createLeadFromAgent(
     await appendLeadMessage(ownerId, leadId, "in", payload.message, {
       aiGenerated: false,
       posted: true,
+      // The "new lead" card below already carries this inquiry — without this
+      // a new lead posts two near-identical Slack cards back to back.
+      notify: false,
     });
   }
   await enrichAndScoreLead(leadId);
@@ -489,6 +493,7 @@ async function createLeadFromAgent(
       text,
       leadId,
     );
+    await notifySlackNewLead(ownerId, leadId);
   }
 
   return { leadId, portalUrl: portalUrl(origin, tok) };

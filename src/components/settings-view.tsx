@@ -20,6 +20,7 @@ import {
 } from "@/actions/settings";
 import { sendTest } from "@/actions/email";
 import { disconnectGmailAction, startGmailConnect } from "@/actions/gmail";
+import { disconnectSlackAction, startSlackConnect } from "@/actions/slack";
 import { previewFirstResponse } from "@/actions/leads";
 import {
   FieldRow,
@@ -70,6 +71,8 @@ export function SettingsView({
   leaseBody,
   entityStripeStatus,
   webhookUrl,
+  slack,
+  slackUrls,
 }: {
   settings: Settings;
   entityPrefs: EntityPref[];
@@ -79,9 +82,19 @@ export function SettingsView({
   leaseBody: string;
   entityStripeStatus: Record<string, { secret: boolean; webhook: boolean }>;
   webhookUrl: string;
+  slack: {
+    connected: boolean;
+    teamName: string | null;
+    channelName: string | null;
+    configured: boolean;
+  };
+  // Resolved server-side from the request host, so the operator copies the URL
+  // for whatever deployment they're actually looking at.
+  slackUrls: { redirect: string; interactivity: string };
 }) {
   const [s, setS] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
+  const [slackBusy, setSlackBusy] = useState(false);
   const [voice, setVoice] = useState(settings.ai_voice_sample ?? "");
   const [signoff, setSignoff] = useState(settings.ai_signoff ?? "");
   const [outreachTone, setOutreachTone] = useState(settings.outreach_tone ?? "");
@@ -166,6 +179,28 @@ export function SettingsView({
     } catch {
       setToast("Couldn't disconnect Gmail.");
       setGmailBusy(false);
+    }
+  }
+
+  async function connectSlack() {
+    setSlackBusy(true);
+    const res = await startSlackConnect();
+    if (res.url) {
+      window.location.href = res.url; // off to Slack consent
+    } else {
+      setToast(res.error || "Couldn't start the Slack connect.");
+      setSlackBusy(false);
+    }
+  }
+
+  async function disconnectSlack() {
+    setSlackBusy(true);
+    try {
+      await disconnectSlackAction();
+      window.location.reload();
+    } catch {
+      setToast("Couldn't disconnect Slack.");
+      setSlackBusy(false);
     }
   }
 
@@ -874,9 +909,187 @@ export function SettingsView({
               <LeaseComposer leaseBody={leaseBody} leaseIntake={s.lease_intake} />
             ),
           },
+          {
+            id: "slack",
+            label: "Slack",
+            content: (
+              <SlackSettings
+                slack={slack}
+                urls={slackUrls}
+                busy={slackBusy}
+                onConnect={connectSlack}
+                onDisconnect={disconnectSlack}
+                onToast={setToast}
+              />
+            ),
+          },
         ]}
       />
       <RecordToast message={toast} onDismiss={() => setToast(null)} />
+    </div>
+  );
+}
+
+// What the Slack app needs to know about us, and what we need from it. Both
+// URLs are resolved server-side from the request host so they're correct for
+// whatever deployment is open — same reason StripeWebhookHelp does it.
+const SLACK_EVENTS = [
+  "New lead captured",
+  "Guest replies",
+  "Booking request submitted",
+  "Payment received, scheduled, or failed",
+];
+
+function SlackSettings({
+  slack,
+  urls,
+  busy,
+  onConnect,
+  onDisconnect,
+  onToast,
+}: {
+  slack: {
+    connected: boolean;
+    teamName: string | null;
+    channelName: string | null;
+    configured: boolean;
+  };
+  urls: { redirect: string; interactivity: string };
+  busy: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  onToast: (m: string) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <Card>
+        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Workspace
+        </div>
+        {slack.connected ? (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] text-muted">
+              <span className="text-income">●</span> Connected to{" "}
+              <span className="text-ink">{slack.teamName ?? "your workspace"}</span>
+              {slack.channelName ? (
+                <>
+                  {" "}
+                  — posting to{" "}
+                  <span className="text-ink">#{slack.channelName}</span>
+                </>
+              ) : null}
+            </span>
+            <button
+              onClick={onDisconnect}
+              disabled={busy}
+              className="shrink-0 rounded-md border border-line px-2.5 py-1 text-[12px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+            >
+              Disconnect
+            </button>
+          </div>
+        ) : slack.configured ? (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] text-muted">
+              Get a message when something happens, and answer booking requests
+              without opening the app. You pick the channel during install.
+            </span>
+            <button
+              onClick={onConnect}
+              disabled={busy}
+              className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Connecting…" : "Add to Slack"}
+            </button>
+          </div>
+        ) : (
+          <p className="text-[12.5px] leading-relaxed text-muted">
+            Slack isn&apos;t configured yet. It needs{" "}
+            <code className="text-ink">SLACK_CLIENT_ID</code>,{" "}
+            <code className="text-ink">SLACK_CLIENT_SECRET</code> and{" "}
+            <code className="text-ink">SLACK_SIGNING_SECRET</code> set on the
+            deployment — see the setup steps below.
+          </p>
+        )}
+
+        <p className="mt-3 border-t border-line pt-3 text-[12px] leading-relaxed text-muted">
+          You&apos;ll be notified about: {SLACK_EVENTS.join(" · ")}. Anyone who
+          can see the channel can press the buttons, so use a private channel if
+          that matters.
+        </p>
+      </Card>
+
+      <Card>
+        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Setting up the Slack app
+        </div>
+        <p className="text-[12.5px] leading-relaxed text-muted">
+          One-time, at{" "}
+          <span className="text-ink">api.slack.com/apps → Create New App</span>.
+          Paste the two URLs below into it, then put the app&apos;s Client ID,
+          Client Secret and Signing Secret on this deployment as environment
+          variables.
+        </p>
+
+        <CopyRow
+          label="OAuth redirect URL"
+          hint="OAuth & Permissions → Redirect URLs"
+          value={urls.redirect}
+          onToast={onToast}
+        />
+        <CopyRow
+          label="Interactivity request URL"
+          hint="Interactivity & Shortcuts → turn on, then Request URL"
+          value={urls.interactivity}
+          onToast={onToast}
+        />
+
+        <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
+          Bot token scopes: <code className="text-ink">chat:write</code>,{" "}
+          <code className="text-ink">chat:write.public</code>,{" "}
+          <code className="text-ink">incoming-webhook</code>. Slack requires
+          https for both URLs, so a local dev server needs a tunnel.
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+function CopyRow({
+  label,
+  hint,
+  value,
+  onToast,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  onToast: (m: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3">
+      <div className="text-[12px] font-medium text-ink">{label}</div>
+      <div className="text-[11.5px] text-muted">{hint}</div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-sm border border-line-strong bg-surface px-2 py-1.5 text-[12px] text-ink">
+          {value}
+        </code>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            } catch {
+              onToast("Couldn't copy — select the URL and copy it manually.");
+            }
+          }}
+          className="shrink-0 text-[12px] font-medium text-accent transition-opacity hover:opacity-80"
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
     </div>
   );
 }

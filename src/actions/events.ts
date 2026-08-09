@@ -117,6 +117,10 @@ export async function logPatch(
   recordId: string,
   patch: Record<string, unknown>,
   actor = "You",
+  // Session-less callers must pass this. Without it logEvent falls through to
+  // currentOwner(), throws, and swallows its own error — so every field event
+  // from a webhook-driven update would vanish silently.
+  ownerId?: string,
 ): Promise<void> {
   const entries = summarizePatch(patch);
   await Promise.all(
@@ -128,6 +132,7 @@ export async function logPatch(
         field: e.field,
         detail: e.detail,
         actor,
+        ownerId,
       }),
     ),
   );

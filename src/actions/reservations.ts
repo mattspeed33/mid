@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { logEvent, logPatch } from "@/actions/events";
 import { supabase } from "@/lib/supabase";
 import { currentOwner } from "@/lib/owner";
+import { trustedOwner } from "@/lib/trusted-owner";
 import { fetchFeed } from "@/lib/ical";
 import { computeReservationTotal } from "@/lib/pricing";
 import {
@@ -120,8 +121,9 @@ export interface CreateReservationInput {
 
 export async function createReservation(
   input: CreateReservationInput,
+  ownerId?: string,
 ): Promise<CreateReservationResult> {
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const { propertyId, checkIn, checkOut } = input;
   if (!checkIn || !checkOut || Date.parse(checkOut) <= Date.parse(checkIn)) {
     throw new Error("Check-out must be after check-in.");
@@ -136,7 +138,10 @@ export async function createReservation(
   }
   // Snapshot the property's pricing at booking and derive the prorated total.
   const pricing = await propertyPricing(owner, propertyId);
-  const basis = (await getSettings()).rent_days_basis;
+  // basisForOwner, not getSettings(): getSettings() is session-scoped and
+  // fail-softs to DEFAULT_SETTINGS, so a session-less create would silently
+  // price at the default 30.5-day basis instead of this owner's.
+  const basis = await basisForOwner(owner);
   const total_rent = computeReservationTotal(
     { ...pricing, check_in: checkIn, check_out: checkOut },
     basis,
@@ -159,6 +164,7 @@ export async function createReservation(
     .single();
   if (error) throw new Error(error.message);
   await logEvent({
+    ownerId: owner,
     recordType: "reservation",
     recordId: data.id,
     verb: "created",
@@ -176,10 +182,11 @@ export type UpdateReservationResult =
 export async function updateReservation(
   id: string,
   patch: Partial<Omit<Reservation, "id" | "created_at" | "updated_at">>,
+  ownerId?: string,
 ): Promise<UpdateReservationResult> {
   // Keep total_rent in sync with the pricing inputs. A manual total edit marks
   // the reservation custom (stops auto-sync); clearing that flag re-derives it.
-  const owner = await currentOwner();
+  const owner = ownerId ? trustedOwner(ownerId) : await currentOwner();
   const finalPatch: Record<string, unknown> = { ...patch };
   const { data: cur } = await supabase
     .from("reservations")
@@ -227,7 +234,8 @@ export async function updateReservation(
     if ("total_rent" in patch) {
       finalPatch.rent_is_custom = true; // explicit override
     } else if (needsRecompute) {
-      const basis = (await getSettings()).rent_days_basis;
+      // Owner-explicit for the same reason as createReservation above.
+      const basis = await basisForOwner(owner);
       finalPatch.total_rent = computeReservationTotal(merged, basis);
     }
   }
@@ -261,7 +269,7 @@ export async function updateReservation(
     if (leadErr) console.warn("guest_email lead sync failed:", leadErr.message);
   }
 
-  await logPatch("reservation", id, patch);
+  await logPatch("reservation", id, patch, "You", owner);
   revalidatePath("/reservations");
   revalidatePath(`/reservations/${id}`);
   revalidatePath("/calendar");
