@@ -12,6 +12,7 @@ import { getTurnoverForReservation } from "@/actions/turnovers";
 import { getConversationForReservation } from "@/actions/conversation";
 import { listTemplates } from "@/actions/templates";
 import { getIntakeForReservation } from "@/actions/guest-intake";
+import { getRequestForReservation } from "@/actions/booking-requests";
 import { customerDashboardUrl, stripeAccountMode } from "@/lib/stripe";
 import { currentOwner } from "@/lib/owner";
 import { ReservationDetail } from "@/components/reservation-detail";
@@ -41,6 +42,7 @@ export default async function ReservationPage({
     conversation,
     templates,
     intake,
+    request,
   ] = await Promise.all([
     getProperty(reservation.property_id),
     listReservations({}),
@@ -53,6 +55,7 @@ export default async function ReservationPage({
     getConversationForReservation(id),
     listTemplates(),
     getIntakeForReservation(id),
+    getRequestForReservation(id),
   ]);
 
   // Deep link to this guest's Stripe customer page. Resolved server-side
@@ -74,6 +77,7 @@ export default async function ReservationPage({
       lease={lease}
       turnover={turnover}
       intake={intake}
+      request={request}
       stripeCustomerUrl={stripeCustomerUrl}
       basis={settings.rent_days_basis}
       messageCount={conversation.messages.length}

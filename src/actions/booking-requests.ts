@@ -114,6 +114,30 @@ export async function listRequestsForLead(
   return withContext(owner, (data ?? []) as unknown as RequestRow[]);
 }
 
+// The request this booking came from, for the reservation's lifecycle checklist.
+// Null is a normal answer: manual and iCal-synced reservations never had one.
+//
+// Not listRequestsForLead — that runs withContext(), a pricing lookup per
+// property, to compute a current_total the checklist never shows.
+export async function getRequestForReservation(
+  reservationId: string,
+): Promise<BookingRequest | null> {
+  try {
+    const owner = await currentOwner();
+    const { data, error } = await supabase
+      .from("booking_requests")
+      .select("*")
+      .eq("owner_id", owner)
+      .eq("reservation_id", reservationId)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (error) return null;
+    return ((data ?? [])[0] as BookingRequest) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Sidebar nav badge. Matches what the queue shows for pending — including on
 // archived leads — as a head-only count, since this runs on every page load
 // from the layout and listBookingRequests() would do a pricing lookup per

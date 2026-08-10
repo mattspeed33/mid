@@ -270,12 +270,24 @@ export function Tabs({
   tabs,
   idBase = "rec",
   orientation = "horizontal",
+  active: activeProp,
+  onActiveChange,
 }: {
   tabs: { id: string; label: string; count?: number; content: ReactNode }[];
   idBase?: string;
   orientation?: "horizontal" | "vertical";
+  // Controlled when both are supplied — lets something outside the bar (a
+  // checklist row saying "lease not signed") steer which panel is open.
+  // Omit them and the bar keeps owning its own state, as every caller did.
+  active?: string;
+  onActiveChange?: (id: string) => void;
 }) {
-  const [active, setActive] = useState(tabs[0]?.id);
+  const [uncontrolled, setUncontrolled] = useState(tabs[0]?.id);
+  const active = activeProp ?? uncontrolled;
+  const setActive = (id: string) => {
+    setUncontrolled(id);
+    onActiveChange?.(id);
+  };
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const vertical = orientation === "vertical";
 

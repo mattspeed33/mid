@@ -16,6 +16,7 @@ import {
 } from "@/actions/guest-intake";
 import {
   PLATFORMS,
+  type BookingRequest,
   type GuestIntake,
   type IntakeEditable,
   type Lease,
@@ -33,6 +34,8 @@ import { ConflictNotice } from "@/components/conflict-notice";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fieldLabel } from "@/lib/field-labels";
 import { paidToDate, payTone } from "@/lib/payment-status";
+import { buildLifecycle } from "@/lib/reservation-lifecycle";
+import { LifecycleChecklist } from "@/components/lifecycle-checklist";
 import {
   buildMonthlyPlan,
   buildPaymentSchedule,
@@ -89,6 +92,7 @@ export function ReservationDetail({
   lease,
   turnover,
   intake,
+  request,
   stripeCustomerUrl,
   activitySlot,
   conversationSlot,
@@ -102,6 +106,8 @@ export function ReservationDetail({
   candidates: Transaction[];
   lease: Lease | null;
   turnover: Turnover | null;
+  // Null for manual and iCal-synced bookings, which never had a portal request.
+  request: BookingRequest | null;
   intake: GuestIntake | null;
   // Null until the guest actually checks out — there's no customer before then.
   stripeCustomerUrl: string | null;
@@ -126,6 +132,9 @@ export function ReservationDetail({
     null,
   );
   const [pending, startTransition] = useTransition();
+  // Held here rather than inside Tabs so the lifecycle checklist can send you to
+  // the tab that clears a pending step.
+  const [tab, setTab] = useState("overview");
 
   // Intake fields live on guest_intakes, not reservations, so they save through
   // their own action — but the optimistic/rollback/toast shape matches save().
@@ -323,6 +332,17 @@ export function ReservationDetail({
   const pay = paidToDate(r, linkedTotal, basis);
   const paidState = pay.label;
   const paidTone = payTone(pay.state);
+
+  // Built from live component state (leaseState, not the lease prop) so that
+  // generating or sending a lease updates the checklist without a refetch.
+  const lifecycle = buildLifecycle({
+    reservation: r,
+    request,
+    lease: leaseState,
+    pay,
+    linkedPayouts,
+    turnover,
+  });
 
   const title = r.guest_name || "Reservation";
   const nav = siblingNav(siblingIds, r.id, (id) => `/reservations/${id}`);
@@ -554,12 +574,16 @@ export function ReservationDetail({
       />
       <RecordBody rail={rail}>
         <Tabs
+          active={tab}
+          onActiveChange={setTab}
           tabs={[
             {
               id: "overview",
               label: "Overview",
               content: (
                 <>
+                  <LifecycleChecklist steps={lifecycle} onJump={setTab} />
+
                   <Highlights
                     items={[
                       {
